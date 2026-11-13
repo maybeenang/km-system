@@ -40,14 +40,18 @@ const ENV = {
   DB: {} as D1Database,
 };
 
-async function makeToken(permissions: string[] = Object.values(PERMISSIONS), branchIds = [1]) {
+async function makeToken(
+  permissions: string[] = Object.values(PERMISSIONS),
+  branchIds = [1],
+  roleName = "super-admin"
+) {
   const secret = new TextEncoder().encode(ENV.JWT_SECRET);
   return new SignJWT({
     sub: "1",
     username: "superadmin",
     name: "Super Admin",
     roleId: 1,
-    roleName: "super-admin",
+    roleName,
     permissions,
     branchIds,
   })
@@ -469,7 +473,7 @@ describe("Work Orders Routes", () => {
 
     expect((await req("/api/work-orders/abc", { method: "PATCH", body: JSON.stringify({}) }, token)).status).toBe(400);
 
-    const basicToken = await makeToken([]);
+    const basicToken = await makeToken([], [1], "karyawan");
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ totalAmount: 50000 }) }, basicToken)).status).toBe(403);
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "HUTANG" }) }, basicToken)).status).toBe(403);
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) }, basicToken)).status).toBe(403);
@@ -551,5 +555,56 @@ describe("Audit Logs Routes", () => {
     mockQueue.push([{ id: 1, action: "CREATE", entity: "work_orders", userName: "SA" }]);
     const res = await req("/api/audit-logs?startDate=2026-01-01&endDate=2026-12-31&cursor=5", {}, token);
     expect(res.status).toBe(200);
+  });
+});
+
+describe("Attendances, Locations & Closings Routes", () => {
+  it("POST /api/attendances/check-in, pause, check-out & GET /me", async () => {
+    const token = await makeToken();
+
+    mockQueue.push([]);
+    expect((await req("/api/attendances/me", {}, token)).status).toBe(200);
+
+    mockQueue.push([], [{ id: 1, status: "CHECKED_IN" }], []);
+    expect((await req("/api/attendances/check-in", { method: "POST", body: JSON.stringify({ branchId: 1 }) }, token)).status).toBe(201);
+
+    mockQueue.push([{ id: 1 }]);
+    expect((await req("/api/attendances/check-in", { method: "POST", body: JSON.stringify({ branchId: 1 }) }, token)).status).toBe(409);
+
+    mockQueue.push([{ id: 1, status: "CHECKED_IN" }], [{ id: 1, status: "PAUSED" }], []);
+    expect((await req("/api/attendances/pause", { method: "POST" }, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1, status: "PAUSED" }], [{ id: 1, status: "CHECKED_OUT" }], []);
+    expect((await req("/api/attendances/check-out", { method: "POST" }, token)).status).toBe(200);
+  });
+
+  it("POST & GET /api/locations", async () => {
+    const token = await makeToken();
+
+    mockQueue.push([]);
+    expect((await req("/api/locations", { method: "POST", body: JSON.stringify({ lat: "-6.2", lng: "106.8" }) }, token)).status).toBe(400);
+
+    mockQueue.push([{ id: 1, status: "CHECKED_IN" }], [{ id: 10, lat: "-6.2", lng: "106.8" }]);
+    expect((await req("/api/locations", { method: "POST", body: JSON.stringify({ lat: "-6.2", lng: "106.8" }) }, token)).status).toBe(201);
+
+    mockQueue.push([{ attendanceId: 1, userId: 1, userName: "SA", branchId: 1, status: "CHECKED_IN" }], [{ attendanceId: 1, lat: "-6.2", lng: "106.8" }]);
+    expect((await req("/api/locations", {}, token)).status).toBe(200);
+  });
+
+  it("GET & POST /api/closings", async () => {
+    const token = await makeToken([PERMISSIONS.REPORT_VIEW_PROFIT, PERMISSIONS.BRANCH_VIEW_ALL]);
+
+    mockQueue.push([{ id: 1, period: "2026-11" }]);
+    expect((await req("/api/closings?branchId=1", {}, token)).status).toBe(200);
+
+    mockQueue.push(
+      [{ id: 1 }, { id: 2 }],
+      [{ id: 1, type: "INCOME", amount: 300000 }, { id: 2, type: "EXPENSE", amount: 100000 }],
+      [{ id: 1, period: "2026-11", totalJobs: 2, netProfit: 200000 }],
+      [],
+      [],
+      []
+    );
+    expect((await req("/api/closings", { method: "POST", body: JSON.stringify({ branchId: 1, period: "2026-11" }) }, token)).status).toBe(201);
   });
 });

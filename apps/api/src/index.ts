@@ -11,6 +11,9 @@ import settingsRoutes from "./routes/settings";
 import workOrdersRoutes from "./routes/work-orders";
 import expensesRoutes from "./routes/expenses";
 import auditLogsRoutes from "./routes/audit-logs";
+import attendancesRoutes from "./routes/attendances";
+import locationsRoutes from "./routes/locations";
+import closingsRoutes from "./routes/closings";
 import type { AppEnv } from "./types/env";
 
 const app = new Hono<AppEnv>();
@@ -43,5 +46,8 @@ app.route("/api/settings", settingsRoutes);
 app.route("/api/work-orders", workOrdersRoutes);
 app.route("/api/expenses", expensesRoutes);
 app.route("/api/audit-logs", auditLogsRoutes);
+app.route("/api/attendances", attendancesRoutes);
+app.route("/api/locations", locationsRoutes);
+app.route("/api/closings", closingsRoutes);
 
 export default app;

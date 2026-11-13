@@ -7,7 +7,7 @@ Ringkasan progres pengembangan untuk handoff antar session.
 - `.agents/skills/hono`: skill Hono terpasang lokal untuk project ini.
 
 ## 2. Database (`apps/api/src/db/`)
-Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (`0001_*`):
+Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (`0002_married_mulholland_black.sql`):
 - `branches`: `id`, `name`, `createdAt`
 - `clients`: `id`, `name`, `showroomName` (nullable), `phone`, `address`, `createdAt`
 - `roles`: `super-admin`, `owner`, `karyawan`
@@ -15,15 +15,18 @@ Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal
 - `user_permissions`: direct permission per user (additive terhadap `role_permissions`)
 - `users`: tambah kolom `phone` (nullable)
 - `user_branches`: mapping user ke cabang
-- `work_orders`: `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`ASSIGNED | DOING | REJECTED | DONE`)
-- `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId` (nullable FK ke `work_orders.id`)
-- `setting_keys` & `setting_values`: CMS settings (global + override per `branchId`)
-- `audit_logs`: log aktivitas
+- `work_orders`: `assignedTo`, `closingId`, `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`ASSIGNED | DOING | REJECTED | DONE`)
+- `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId`, `closingId`
+- `setting_keys` & `setting_values`: CMS settings (`isSystem`, `isLocked`, global + override per `branchId`)
+- `monthly_closings`: arsip tutup buku bulanan per cabang
+- `attendances` & `location_logs`: absensi (`CHECKED_IN | PAUSED | CHECKED_OUT`) & tracking GPS real-time
+- `audit_logs`: log aktivitas permanen
 
 Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
 - Default branch: `Cabang Pusat` (`id: 1`)
 - Default client: `Pelanggan Umum` (`id: 1`)
 - Default user: `username: "superadmin"`, `password: "password123"` (role `super-admin`, branch `1`)
+- System setting keys (`is_system = 1`): `base_price`, `company_name`, `tracking_interval_minutes`, `damage_types`, `expense_categories`
 
 ## 3. REST API (`apps/api/src/`)
 - `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`

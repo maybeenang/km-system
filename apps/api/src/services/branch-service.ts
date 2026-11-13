@@ -1,0 +1,93 @@
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { buildPaginatedResponse } from "@bengkel/shared";
+import { branches } from "../db/schema";
+import { logAudit } from "../lib/audit";
+
+export async function listBranches(
+  db: DrizzleD1Database,
+  params: {
+    canViewAll: boolean;
+    userBranchIds: number[];
+    cursor?: number;
+    limit: number;
+  }
+) {
+  if (!params.canViewAll && params.userBranchIds.length === 0) {
+    return { data: [], nextCursor: null, hasMore: false };
+  }
+
+  const conditions = [];
+  if (!params.canViewAll) {
+    conditions.push(inArray(branches.id, params.userBranchIds));
+  }
+  if (params.cursor) conditions.push(lt(branches.id, params.cursor));
+
+  const rows = await db
+    .select()
+    .from(branches)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(branches.id))
+    .limit(params.limit + 1);
+
+  return buildPaginatedResponse(rows, params.limit);
+}
+
+export async function createBranch(
+  db: DrizzleD1Database,
+  userId: number,
+  name: string
+) {
+  const [created] = await db.insert(branches).values({ name }).returning();
+  await logAudit(db, {
+    userId,
+    action: "CREATE",
+    entity: "branches",
+    entityId: created.id,
+    payload: { name },
+  });
+  return created;
+}
+
+export async function updateBranch(
+  db: DrizzleD1Database,
+  id: number,
+  userId: number,
+  name: string
+) {
+  const [updated] = await db
+    .update(branches)
+    .set({ name })
+    .where(eq(branches.id, id))
+    .returning();
+  if (!updated) return null;
+
+  await logAudit(db, {
+    userId,
+    action: "UPDATE",
+    entity: "branches",
+    entityId: id,
+    payload: { name },
+  });
+  return updated;
+}
+
+export async function deleteBranch(
+  db: DrizzleD1Database,
+  id: number,
+  userId: number
+) {
+  const [deleted] = await db
+    .delete(branches)
+    .where(eq(branches.id, id))
+    .returning();
+  if (!deleted) return null;
+
+  await logAudit(db, {
+    userId,
+    action: "DELETE",
+    entity: "branches",
+    entityId: id,
+  });
+  return deleted;
+}

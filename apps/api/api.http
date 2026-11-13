@@ -162,3 +162,56 @@ Content-Type: application/json
 ### Expenses - Profit Report
 GET {{baseUrl}}/api/expenses/profit?branchId=1
 Authorization: Bearer {{token}}
+
+### Audit Logs - List
+GET {{baseUrl}}/api/audit-logs?startDate=2026-01-01&endDate=2026-12-31&limit=20
+Authorization: Bearer {{token}}
+
+### Attendances - Current Status
+GET {{baseUrl}}/api/attendances/me
+Authorization: Bearer {{token}}
+
+### Attendances - Check-in
+POST {{baseUrl}}/api/attendances/check-in
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "branchId": 1
+}
+
+### Attendances - Pause / Resume
+POST {{baseUrl}}/api/attendances/pause
+Authorization: Bearer {{token}}
+
+### Attendances - Check-out
+POST {{baseUrl}}/api/attendances/check-out
+Authorization: Bearer {{token}}
+
+### Locations - Send GPS
+POST {{baseUrl}}/api/locations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "lat": "-6.200000",
+  "lng": "106.816666"
+}
+
+### Locations - List Active
+GET {{baseUrl}}/api/locations
+Authorization: Bearer {{token}}
+
+### Closings - List
+GET {{baseUrl}}/api/closings?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
+### Closings - Close Period
+POST {{baseUrl}}/api/closings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "branchId": 1,
+  "period": "2026-11"
+}

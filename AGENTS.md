@@ -29,6 +29,7 @@
 - Protect routes with `authMiddleware` and `requirePermission(...)` from `@bengkel/shared`.
 - Scope branch-level data queries to `user.branchIds` unless the user has `branch.view_all`.
 - Record significant mutations (WO, expenses, access changes) to `audit_logs`.
+- Always update `apps/api/api.http` whenever backend endpoints are added or changed.
 - Use Hono CLI (`npx hono routes`, `npx hono request`, `npx hono batch`) to inspect and test endpoints without starting a dev server when possible.
 
 ### Database (`apps/api/src/db`)
