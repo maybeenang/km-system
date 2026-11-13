@@ -45,5 +45,21 @@ Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
 - `apps/api/api.http`: file REST Client untuk test endpoint
 - Unit test & coverage (`pnpm --filter @bengkel/api test:coverage`): >95% coverage
 
-## 4. Next Step
-- **Frontend (`apps/web`)**: Login page, AuthContext, Protected Routes, Dashboard, Infinite Scroll dengan TanStack Query.
+## 4. Frontend (`apps/web/`)
+- **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
+- **UI System**: shadcn/ui (`button`, `input`, `label`, `field`, `drawer`, `native-select`, `alert`, `tabs`) + komponen reusable (`FormField`, `BottomSheet`, `PageHeader`, `SurfaceCard`, `InfoRow`, `SettingsMenuItem`), font `@fontsource-variable/plus-jakarta-sans`.
+- **Arsitektur**:
+  - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts`, `branch-service.ts`, `user-service.ts`
+  - `apps/web/src/hooks/`: `use-settings.ts`, `use-branches.ts`, `use-users.ts` (pakai `useQueryClient()`)
+  - `apps/web/src/components/<feature>/`: form sheet terpisah (`CreateKeySheet`, `EditValueSheet`, `CreateBranchSheet`, `EditBranchSheet`, `CreateUserSheet`, `EditUserSheet`)
+- **Halaman Selesai**:
+  - `/login` (`login-page.tsx`)
+  - `/profile` (`profile-page.tsx`)
+  - `/settings` (`settings-page.tsx`)
+  - `/settings/cms` (`cms-page.tsx` — `?tab=all|single|list`, dynamic input sesuai tipe)
+  - `/settings/branches` (`branches-page.tsx` — infinite scroll CRUD)
+  - `/settings/users` (`users-page.tsx` — infinite scroll CRUD + role/branches/direct permissions)
+
+## 5. Next Step
+- **Sub-halaman Kontrol Sistem**: `/settings/roles`, `/settings/permissions`, `/settings/audit-logs`.
+- **Halaman Operasional Utama**: Dashboard (`/`), Work Orders (`/work-orders`), Clients (`/clients`), Expenses (`/expenses`).

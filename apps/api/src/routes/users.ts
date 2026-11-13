@@ -11,6 +11,7 @@ import {
 } from "@bengkel/shared";
 import { users, roles, userBranches, userPermissions } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { logAudit } from "../lib/audit";
 import type { AppEnv } from "../types/env";
 
 const createUserSchema = z.object({
@@ -205,6 +206,22 @@ usersRoute.patch("/:id", zValidator("json", updateUserSchema), async (c) => {
         );
     }
   }
+
+  const actor = c.get("user");
+  await logAudit(db, {
+    userId: Number(actor.sub),
+    action: "UPDATE",
+    entity: "users",
+    entityId: id,
+    payload: {
+      name: body.name,
+      phone: body.phone,
+      roleId: body.roleId,
+      isActive: body.isActive,
+      branchIds: body.branchIds,
+      permissionIds: body.permissionIds,
+    },
+  });
 
   return c.json({ data: updated });
 });

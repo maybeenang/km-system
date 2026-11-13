@@ -9,6 +9,7 @@ function createChain(result: unknown) {
   const chain: Record<string, unknown> = {
     from: () => chain,
     innerJoin: () => chain,
+    leftJoin: () => chain,
     where: () => chain,
     orderBy: () => chain,
     limit: () => chain,
@@ -278,6 +279,12 @@ describe("RBAC Routes", () => {
 
     mockQueue.push([{ id: 1 }], [], []);
     expect((await req("/api/rbac/roles/1/permissions", { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) }, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1 }]);
+    expect((await req("/api/rbac/roles", { method: "POST", body: JSON.stringify({ name: "super-admin" }) }, token)).status).toBe(409);
+
+    mockQueue.push([], [{ id: 4, name: "supervisor", description: null }], []);
+    expect((await req("/api/rbac/roles", { method: "POST", body: JSON.stringify({ name: "supervisor", permissionIds: [1] }) }, token)).status).toBe(201);
   });
 });
 
@@ -535,5 +542,14 @@ describe("Negative Validation (Zod 400)", () => {
     expect((await req("/api/settings/keys", { method: "POST", body: JSON.stringify({ key: "", type: "invalid" }) }, token)).status).toBe(400);
     expect((await req("/api/work-orders", { method: "POST", body: JSON.stringify({ branchId: -1, plateNumber: "" }) }, token)).status).toBe(400);
     expect((await req("/api/expenses", { method: "POST", body: JSON.stringify({ branchId: 1, title: "X", amount: -100 }) }, token)).status).toBe(400);
+  });
+});
+
+describe("Audit Logs Routes", () => {
+  it("GET /api/audit-logs", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+    mockQueue.push([{ id: 1, action: "CREATE", entity: "work_orders", userName: "SA" }]);
+    const res = await req("/api/audit-logs?startDate=2026-01-01&endDate=2026-12-31&cursor=5", {}, token);
+    expect(res.status).toBe(200);
   });
 });

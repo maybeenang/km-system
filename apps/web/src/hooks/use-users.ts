@@ -1,0 +1,85 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  rbacService,
+  userService,
+  type UpdateUserPayload,
+} from "@/services/user-service";
+
+export function useUsersInfiniteQuery(limit = 20) {
+  return useInfiniteQuery({
+    queryKey: ["users"],
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => userService.list(pageParam, limit),
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+}
+
+export function useCreateUserMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: userService.create,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useUpdateUserMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: UpdateUserPayload }) =>
+      userService.update(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useRolesQuery() {
+  return useQuery({
+    queryKey: ["rbac", "roles"],
+    queryFn: rbacService.listRoles,
+  });
+}
+
+export function usePermissionsQuery() {
+  return useQuery({
+    queryKey: ["rbac", "permissions"],
+    queryFn: rbacService.listPermissions,
+  });
+}
+
+export function useCreateRoleMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: rbacService.createRole,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useUpdateRolePermissionsMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      roleId,
+      permissionIds,
+    }: {
+      roleId: number;
+      permissionIds: number[];
+    }) => rbacService.updateRolePermissions(roleId, permissionIds),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
+      onSuccess?.();
+    },
+  });
+}

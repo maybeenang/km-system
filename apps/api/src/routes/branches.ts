@@ -10,6 +10,7 @@ import {
 } from "@bengkel/shared";
 import { branches } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { logAudit } from "../lib/audit";
 import type { AppEnv } from "../types/env";
 
 const branchSchema = z.object({
@@ -52,7 +53,15 @@ branchesRoute.post(
     const { name } = c.req.valid("json");
     const db = drizzle(c.env.DB);
 
+    const user = c.get("user");
     const [created] = await db.insert(branches).values({ name }).returning();
+    await logAudit(db, {
+      userId: Number(user.sub),
+      action: "CREATE",
+      entity: "branches",
+      entityId: created.id,
+      payload: { name },
+    });
     return c.json({ data: created }, 201);
   }
 );
@@ -75,6 +84,14 @@ branchesRoute.patch(
       .returning();
 
     if (!updated) return c.json({ error: "Branch not found" }, 404);
+    const user = c.get("user");
+    await logAudit(db, {
+      userId: Number(user.sub),
+      action: "UPDATE",
+      entity: "branches",
+      entityId: id,
+      payload: { name },
+    });
     return c.json({ data: updated });
   }
 );
@@ -93,6 +110,13 @@ branchesRoute.delete(
       .returning();
 
     if (!deleted) return c.json({ error: "Branch not found" }, 404);
+    const user = c.get("user");
+    await logAudit(db, {
+      userId: Number(user.sub),
+      action: "DELETE",
+      entity: "branches",
+      entityId: id,
+    });
     return c.json({ ok: true });
   }
 );

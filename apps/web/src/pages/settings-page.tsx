@@ -6,10 +6,75 @@ import {
   KeyRound,
   ShieldCheck,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
+
+type SettingsSection = {
+  title: string;
+  items: Array<{
+    icon: LucideIcon;
+    title: string;
+    description: string;
+    path: string;
+  }>;
+};
+
+const SETTINGS_SECTIONS: SettingsSection[] = [
+  {
+    title: "Data dasar",
+    items: [
+      {
+        icon: Database,
+        title: "CMS",
+        description: "Kelola pengaturan dinamis aplikasi & opsi form",
+        path: "/settings/cms",
+      },
+      {
+        icon: Building2,
+        title: "Cabang",
+        description: "Kelola daftar cabang bengkel",
+        path: "/settings/branches",
+      },
+    ],
+  },
+  {
+    title: "Hak akses",
+    items: [
+      {
+        icon: KeyRound,
+        title: "Permission",
+        description: "Daftar hak akses sistem",
+        path: "/settings/permissions",
+      },
+      {
+        icon: ShieldCheck,
+        title: "Role",
+        description: "Atur permission bawaan per role",
+        path: "/settings/roles",
+      },
+      {
+        icon: Users,
+        title: "User",
+        description: "Kelola akun, cabang, dan permission langsung",
+        path: "/settings/users",
+      },
+    ],
+  },
+  {
+    title: "Pemantauan",
+    items: [
+      {
+        icon: History,
+        title: "Audit log",
+        description: "Catatan permanen aktivitas sistem",
+        path: "/settings/audit-logs",
+      },
+    ],
+  },
+];
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -28,59 +93,24 @@ export function SettingsPage() {
           </p>
         </div>
 
-        <section className="space-y-2.5">
-          <h2 className="text-sm font-bold text-foreground">Data dasar</h2>
-          <SurfaceCard className="divide-y divide-border/60">
-            <SettingsMenuItem
-              icon={Database}
-              title="CMS"
-              description="Kelola pengaturan dinamis aplikasi & opsi form"
-              onClick={() => navigate("/settings/cms")}
-            />
-            <SettingsMenuItem
-              icon={Building2}
-              title="Cabang"
-              description="Kelola daftar cabang bengkel"
-              onClick={() => navigate("/settings/branches")}
-            />
-          </SurfaceCard>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="text-sm font-bold text-foreground">Hak akses</h2>
-          <SurfaceCard className="divide-y divide-border/60">
-            <SettingsMenuItem
-              icon={Users}
-              title="User"
-              description="Kelola akun, cabang, dan permission langsung"
-              onClick={() => navigate("/settings/users")}
-            />
-            <SettingsMenuItem
-              icon={ShieldCheck}
-              title="Role"
-              description="Atur permission bawaan per role"
-              onClick={() => navigate("/settings/roles")}
-            />
-            <SettingsMenuItem
-              icon={KeyRound}
-              title="Permission"
-              description="Daftar hak akses sistem"
-              onClick={() => navigate("/settings/permissions")}
-            />
-          </SurfaceCard>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="text-sm font-bold text-foreground">Pemantauan</h2>
-          <SurfaceCard>
-            <SettingsMenuItem
-              icon={History}
-              title="Audit log"
-              description="Catatan permanen aktivitas sistem"
-              onClick={() => navigate("/settings/audit-logs")}
-            />
-          </SurfaceCard>
-        </section>
+        {SETTINGS_SECTIONS.map((section) => (
+          <section key={section.title} className="space-y-2.5">
+            <h2 className="text-sm font-bold text-foreground">
+              {section.title}
+            </h2>
+            <SurfaceCard className="divide-y divide-border/60">
+              {section.items.map((item) => (
+                <SettingsMenuItem
+                  key={item.path}
+                  icon={item.icon}
+                  title={item.title}
+                  description={item.description}
+                  onClick={() => navigate(item.path)}
+                />
+              ))}
+            </SurfaceCard>
+          </section>
+        ))}
       </div>
     </div>
   );

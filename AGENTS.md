@@ -17,7 +17,7 @@
 ## Development Rules
 
 ### General
-- Read `PROGRESS.md` at the start of a session for current project state, and update `PROGRESS.md` whenever major features, schemas, or endpoints are added/changed.
+- Read `PROGRESS.md` at the start of a session for current project state, and update `PROGRESS.md` whenever major features, schemas, or endpoints are added/changed, and after every `git commit`.
 - Keep changes consistent with existing structure, naming, and patterns.
 - Share types, permission slugs, and validation schemas via `@bengkel/shared` whenever used by both `api` and `web`.
 - Run typecheck (`tsc --noEmit` / `pnpm --filter @bengkel/web build`) after changes to verify no type errors.
@@ -39,7 +39,7 @@
 ### Web (`apps/web`)
 - Use TanStack Query for server state, Zustand for client/auth state, and React Hook Form + Zod for forms.
 - Gate UI actions/routes using `PERMISSIONS` from `@bengkel/shared`.
-- When given a UI design image (or referencing `designs/`), treat it strictly as a visual reference, not the literal/actual system or final data/flow; adapt it to the actual API and requirements using Tailwind CSS, `cn()`, and shadcn/ui.
+- Before building any UI page or component, always inspect the relevant design image(s) in `designs/` first as a visual reference (strictly reference only, not literal/actual system data or flow), then adapt it to the actual API and requirements using Tailwind CSS, `cn()`, and shadcn/ui.
 - Never use string interpolation/template literals in `className`; always use `cn()`.
 - Use `kebab-case` for all file names in `apps/web/src/`.
 - Use `FormField` (`apps/web/src/components/ui/form-field.tsx`, wrapping `Controller` + shadcn `Field`) for all forms.

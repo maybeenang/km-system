@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS } from "@bengkel/shared";
 import { roles, permissions, rolePermissions } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { logAudit } from "../lib/audit";
 import type { AppEnv } from "../types/env";
 
 const rbacRoute = new Hono<AppEnv>();
@@ -35,6 +36,63 @@ rbacRoute.get("/permissions", async (c) => {
   return c.json({ data: rows });
 });
 
+rbacRoute.post(
+  "/roles",
+  zValidator(
+    "json",
+    z.object({
+      name: z.string().min(1),
+      description: z.string().optional().nullable(),
+      permissionIds: z.array(z.number().int()).optional(),
+    })
+  ),
+  async (c) => {
+    const body = c.req.valid("json");
+    const db = drizzle(c.env.DB);
+
+    const [existing] = await db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(eq(roles.name, body.name))
+      .limit(1);
+
+    if (existing) {
+      return c.json({ error: "Nama role sudah digunakan" }, 409);
+    }
+
+    const [created] = await db
+      .insert(roles)
+      .values({
+        name: body.name,
+        description: body.description ?? null,
+      })
+      .returning();
+
+    if (body.permissionIds && body.permissionIds.length > 0) {
+      await db.insert(rolePermissions).values(
+        body.permissionIds.map((permissionId) => ({
+          roleId: created.id,
+          permissionId,
+        }))
+      );
+    }
+
+    const actor = c.get("user");
+    await logAudit(db, {
+      userId: Number(actor.sub),
+      action: "CREATE",
+      entity: "roles",
+      entityId: created.id,
+      payload: { name: body.name, permissionIds: body.permissionIds ?? [] },
+    });
+
+    return c.json(
+      { data: { ...created, permissionIds: body.permissionIds ?? [] } },
+      201
+    );
+  }
+);
+
 rbacRoute.put(
   "/roles/:id/permissions",
   zValidator("json", z.object({ permissionIds: z.array(z.number().int()) })),
@@ -55,6 +113,15 @@ rbacRoute.put(
         .insert(rolePermissions)
         .values(permissionIds.map((permissionId) => ({ roleId, permissionId })));
     }
+
+    const actor = c.get("user");
+    await logAudit(db, {
+      userId: Number(actor.sub),
+      action: "UPDATE",
+      entity: "role_permissions",
+      entityId: roleId,
+      payload: { permissionIds },
+    });
 
     return c.json({ ok: true, roleId, permissionIds });
   }

@@ -10,6 +10,7 @@ import {
 } from "@bengkel/shared";
 import { clients } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { logAudit } from "../lib/audit";
 import type { AppEnv } from "../types/env";
 
 const createClientSchema = z.object({
@@ -63,7 +64,15 @@ clientsRoute.post("/", zValidator("json", createClientSchema), async (c) => {
   const body = c.req.valid("json");
   const db = drizzle(c.env.DB);
 
+  const user = c.get("user");
   const [created] = await db.insert(clients).values(body).returning();
+  await logAudit(db, {
+    userId: Number(user.sub),
+    action: "CREATE",
+    entity: "clients",
+    entityId: created.id,
+    payload: body,
+  });
   return c.json({ data: created }, 201);
 });
 
@@ -81,6 +90,14 @@ clientsRoute.patch("/:id", zValidator("json", updateClientSchema), async (c) => 
     .returning();
 
   if (!updated) return c.json({ error: "Client not found" }, 404);
+  const user = c.get("user");
+  await logAudit(db, {
+    userId: Number(user.sub),
+    action: "UPDATE",
+    entity: "clients",
+    entityId: id,
+    payload: body,
+  });
   return c.json({ data: updated });
 });
 
@@ -98,6 +115,13 @@ clientsRoute.delete(
       .returning();
 
     if (!deleted) return c.json({ error: "Client not found" }, 404);
+    const user = c.get("user");
+    await logAudit(db, {
+      userId: Number(user.sub),
+      action: "DELETE",
+      entity: "clients",
+      entityId: id,
+    });
     return c.json({ ok: true });
   }
 );

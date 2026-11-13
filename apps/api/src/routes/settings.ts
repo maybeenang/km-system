@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS } from "@bengkel/shared";
 import { settingKeys, settingValues } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { logAudit } from "../lib/audit";
 import type { AppEnv } from "../types/env";
 
 function parseSettingValue(
@@ -174,7 +175,15 @@ settingsRoute.post(
       return c.json({ error: "Setting key already exists" }, 409);
     }
 
+    const actor = c.get("user");
     const [created] = await db.insert(settingKeys).values(body).returning();
+    await logAudit(db, {
+      userId: Number(actor.sub),
+      action: "CREATE",
+      entity: "setting_keys",
+      entityId: created.id,
+      payload: body,
+    });
     return c.json({ data: created }, 201);
   }
 );
@@ -219,6 +228,13 @@ settingsRoute.put(
         })
         .where(eq(settingValues.id, existing.id))
         .returning();
+      await logAudit(db, {
+        userId: Number(user.sub),
+        action: "UPDATE",
+        entity: "setting_values",
+        entityId: updated.id,
+        payload: { key, branchId, value },
+      });
       return c.json({ data: updated });
     }
 
@@ -231,6 +247,14 @@ settingsRoute.put(
         updatedBy: Number(user.sub),
       })
       .returning();
+
+    await logAudit(db, {
+      userId: Number(user.sub),
+      action: "CREATE",
+      entity: "setting_values",
+      entityId: created.id,
+      payload: { key, branchId, value },
+    });
 
     return c.json({ data: created }, 201);
   }

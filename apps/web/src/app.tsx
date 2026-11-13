@@ -8,6 +8,10 @@ import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
 import { BranchesPage } from "./pages/branches-page";
+import { UsersPage } from "./pages/users-page";
+import { RolesPage } from "./pages/roles-page";
+import { PermissionsPage } from "./pages/permissions-page";
+import { AuditLogsPage } from "./pages/audit-logs-page";
 import { Button } from "./components/ui/button";
 
 function DashboardPlaceholder() {
@@ -114,6 +118,38 @@ export function App() {
           element={
             <ProtectedRoute>
               <BranchesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/users"
+          element={
+            <ProtectedRoute>
+              <UsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/roles"
+          element={
+            <ProtectedRoute>
+              <RolesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/permissions"
+          element={
+            <ProtectedRoute>
+              <PermissionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/audit-logs"
+          element={
+            <ProtectedRoute>
+              <AuditLogsPage />
             </ProtectedRoute>
           }
         />
