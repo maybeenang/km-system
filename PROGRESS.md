@@ -43,10 +43,14 @@ Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
 - `apps/api/src/routes/settings.ts`: `GET /api/settings`, `GET /api/settings/:key`, `POST /api/settings/keys`, `PUT /api/settings/values` (global + override `branchId`, auto-parse `json`/`boolean`/`number`)
 - `apps/api/src/routes/work-orders.ts`: `GET/POST/PATCH/DELETE /api/work-orders` (auto-sync `INCOME` ke `expenses` saat `LUNAS`, audit log)
 - `apps/api/src/routes/expenses.ts`: `GET/POST /api/expenses`, `GET /api/expenses/profit` (audit log)
+- `apps/api/src/routes/attendances.ts`: `GET /api/attendances/me`, `POST /api/attendances/check-in|pause|check-out`
+- `apps/api/src/routes/locations.ts`: `POST /api/locations`, `GET /api/locations`
+- `apps/api/src/routes/closings.ts`: `GET/POST /api/closings` (tutup buku bulanan)
+- `apps/api/src/services/*`: seluruh business logic backend dipisahkan dari `routes/` ke `services/`
 - `apps/api/src/lib/audit.ts`: helper `logAudit` ke `audit_logs`
 - `apps/api/src/index.ts`: mount semua route di atas
-- `apps/api/api.http`: file REST Client untuk test endpoint
-- Unit test & coverage (`pnpm --filter @bengkel/api test:coverage`): >95% coverage
+- `apps/api/api.http`: file REST Client untuk test semua endpoint
+- Unit test & coverage (`pnpm --filter @bengkel/api test`): **28 passed (28)**
 
 ## 4. Frontend (`apps/web/`)
 - **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
@@ -67,4 +71,4 @@ Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
   - `/settings/audit-logs` (`audit-logs-page.tsx` — filter rentang tanggal, infinite scroll, detail payload)
 
 ## 5. Next Step
-- **Halaman Operasional Utama**: Dashboard (`/`), Work Orders (`/work-orders`), Clients (`/clients`), Expenses (`/expenses`).
+- **Frontend Operasional (`apps/web`)**: Bottom Navigation, Dashboard (`/`) + Chart, Work Orders (`/work-orders`), Clients (`/clients`), Expenses (`/expenses`), Check-in/Tracking, Tutup Buku (`/closings`).

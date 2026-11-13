@@ -1,9 +1,10 @@
 import { useEffect } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { refreshAccessToken } from "./lib/api";
-import { authService } from "./services/auth-service";
 import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
+import { AdminHomePage } from "./pages/admin-home-page";
+import { KaryawanHomePage } from "./pages/karyawan-home-page";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
@@ -12,41 +13,16 @@ import { UsersPage } from "./pages/users-page";
 import { RolesPage } from "./pages/roles-page";
 import { PermissionsPage } from "./pages/permissions-page";
 import { AuditLogsPage } from "./pages/audit-logs-page";
-import { Button } from "./components/ui/button";
 
-function DashboardPlaceholder() {
+function HomeDispatcher() {
   const user = useAuthStore((s) => s.user);
-  const clearSession = useAuthStore((s) => s.clearSession);
-
-  const handleLogout = async () => {
-    await authService.logout();
-    clearSession();
-  };
-
-  return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="mx-auto max-w-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-foreground">
-            Halo, {user?.name}
-          </h1>
-          <div className="flex items-center gap-2">
-            <Link to="/profile">
-              <Button variant="outline" size="sm">
-                Profil
-              </Button>
-            </Link>
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              Keluar
-            </Button>
-          </div>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Role: {user?.roleName} · Cabang: {user?.branchIds.join(", ")}
-        </p>
-      </div>
-    </div>
-  );
+  if (
+    user?.roleName.toLocaleLowerCase() === "super-admin" ||
+    user?.roleName.toLocaleLowerCase() === "owner"
+  ) {
+    return <AdminHomePage />;
+  }
+  return <KaryawanHomePage />;
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -85,7 +61,7 @@ export function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <DashboardPlaceholder />
+              <HomeDispatcher />
             </ProtectedRoute>
           }
         />
