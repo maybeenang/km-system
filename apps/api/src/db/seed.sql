@@ -44,3 +44,11 @@ INSERT OR IGNORE INTO users (id, name, username, phone, password_hash, role_id, 
 
 INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES
   (1, 1);
+
+-- Seed System Setting Keys (is_system = 1)
+INSERT OR IGNORE INTO setting_keys (id, key, label, type, "group", default_value, description, is_system, is_locked) VALUES
+  (1, 'base_price', 'Harga dasar pekerjaan', 'number', 'harga', '150000', 'Harga dasar default untuk pekerjaan baru', 1, 0),
+  (2, 'company_name', 'Nama perusahaan', 'string', 'umum', 'KM-System', 'Nama bengkel yang tampil di aplikasi', 1, 0),
+  (3, 'tracking_interval_minutes', 'Interval kirim lokasi (menit)', 'number', 'pelacakan_lokasi', '5', 'Interval pengiriman titik GPS karyawan saat check-in', 1, 0),
+  (4, 'damage_types', 'Jenis kerusakan', 'json', 'pekerjaan', '["Jarum mati","Panel / LCD mati","Odometer / kalibrasi"]', 'Opsi jenis kerusakan spidometer', 1, 0),
+  (5, 'expense_categories', 'Kategori pengeluaran', 'json', 'keuangan', '["BBM & transport","Sparepart","Operasional"]', 'Opsi kategori pengeluaran kas', 1, 0);

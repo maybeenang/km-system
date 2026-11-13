@@ -21,14 +21,14 @@ function createTestApp() {
   return app;
 }
 
-async function signTestToken(permissions: string[]) {
+async function signTestToken(permissions: string[], roleName = "karyawan") {
   const secret = new TextEncoder().encode(JWT_SECRET);
   return new SignJWT({
     sub: "1",
     username: "superadmin",
     name: "Super Admin",
     roleId: 1,
-    roleName: "super-admin",
+    roleName,
     permissions,
     branchIds: [1],
   })

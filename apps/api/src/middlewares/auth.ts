@@ -27,9 +27,13 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
 export function requirePermission(permission: PermissionSlug) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const user = c.get("user");
-    if (!user || !user.permissions.includes(permission)) {
+    if (!user) {
       return c.json({ error: "Forbidden" }, 403);
     }
-    await next();
+    if (user.roleName === "super-admin" || user.permissions.includes(permission)) {
+      await next();
+      return;
+    }
+    return c.json({ error: "Forbidden" }, 403);
   });
 }

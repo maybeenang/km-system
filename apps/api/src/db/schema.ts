@@ -97,6 +97,12 @@ export const workOrders = sqliteTable("work_orders", {
   createdBy: integer("created_by")
     .notNull()
     .references(() => users.id),
+  assignedTo: integer("assigned_to").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  closingId: integer("closing_id").references(() => monthlyClosings.id, {
+    onDelete: "set null",
+  }),
   plateNumber: text("plate_number").notNull(),
   vehicleInfo: text("vehicle_info"),
   description: text("description"),
@@ -124,6 +130,9 @@ export const expenses = sqliteTable("expenses", {
   workOrderId: integer("work_order_id").references(() => workOrders.id, {
     onDelete: "set null",
   }),
+  closingId: integer("closing_id").references(() => monthlyClosings.id, {
+    onDelete: "set null",
+  }),
   type: text("type", { enum: ["INCOME", "EXPENSE"] })
     .default("EXPENSE")
     .notNull(),
@@ -143,6 +152,8 @@ export const settingKeys = sqliteTable("setting_keys", {
   group: text("group").default("general").notNull(),
   defaultValue: text("default_value"),
   description: text("description"),
+  isSystem: integer("is_system", { mode: "boolean" }).default(false).notNull(),
+  isLocked: integer("is_locked", { mode: "boolean" }).default(false).notNull(),
 });
 
 export const settingValues = sqliteTable(
@@ -168,6 +179,52 @@ export const settingValues = sqliteTable(
     ),
   ]
 );
+
+export const monthlyClosings = sqliteTable("monthly_closings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id),
+  period: text("period").notNull(),
+  totalJobs: integer("total_jobs").default(0).notNull(),
+  totalIncome: integer("total_income").default(0).notNull(),
+  totalExpense: integer("total_expense").default(0).notNull(),
+  netProfit: integer("net_profit").default(0).notNull(),
+  closedBy: integer("closed_by")
+    .notNull()
+    .references(() => users.id),
+  closedAt: text("closed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const attendances = sqliteTable("attendances", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id),
+  status: text("status", {
+    enum: ["CHECKED_IN", "PAUSED", "CHECKED_OUT"],
+  })
+    .default("CHECKED_IN")
+    .notNull(),
+  checkedInAt: text("checked_in_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  checkedOutAt: text("checked_out_at"),
+});
+
+export const locationLogs = sqliteTable("location_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  attendanceId: integer("attendance_id")
+    .notNull()
+    .references(() => attendances.id, { onDelete: "cascade" }),
+  lat: text("lat").notNull(),
+  lng: text("lng").notNull(),
+  recordedAt: text("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
 
 export const auditLogs = sqliteTable("audit_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),

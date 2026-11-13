@@ -105,6 +105,8 @@ settingsRoute.get("/", async (c) => {
       value: parseSettingValue(rawValue, k.type),
       rawValue,
       isBranchOverride: Boolean(branchVal),
+      isSystem: k.isSystem,
+      isLocked: k.isLocked,
     };
   });
 
@@ -153,6 +155,8 @@ settingsRoute.get("/:key", async (c) => {
       value: parseSettingValue(rawValue, keyRow.type),
       rawValue,
       isBranchOverride: Boolean(branchVal),
+      isSystem: keyRow.isSystem,
+      isLocked: keyRow.isLocked,
     },
   });
 });
@@ -204,6 +208,9 @@ settingsRoute.put(
       .limit(1);
 
     if (!keyRow) return c.json({ error: "Setting key not found" }, 404);
+    if (keyRow.isLocked) {
+      return c.json({ error: "Setting key ini dikunci oleh sistem" }, 403);
+    }
 
     const [existing] = await db
       .select()

@@ -59,7 +59,9 @@ Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
   - `/settings/cms` (`cms-page.tsx` — `?tab=all|single|list`, dynamic input sesuai tipe)
   - `/settings/branches` (`branches-page.tsx` — infinite scroll CRUD)
   - `/settings/users` (`users-page.tsx` — infinite scroll CRUD + role/branches/direct permissions)
+  - `/settings/roles` (`roles-page.tsx` — list role, tambah role, atur permission pakai `Switch`)
+  - `/settings/permissions` (`permissions-page.tsx` — daftar permission per modul)
+  - `/settings/audit-logs` (`audit-logs-page.tsx` — filter rentang tanggal, infinite scroll, detail payload)
 
 ## 5. Next Step
-- **Sub-halaman Kontrol Sistem**: `/settings/roles`, `/settings/permissions`, `/settings/audit-logs`.
 - **Halaman Operasional Utama**: Dashboard (`/`), Work Orders (`/work-orders`), Clients (`/clients`), Expenses (`/expenses`).
