@@ -1,0 +1,97 @@
+import { useEffect } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { api, refreshAccessToken } from "./lib/api";
+import { useAuthStore } from "./stores/auth-store";
+import { LoginPage } from "./pages/login-page";
+import { ProfilePage } from "./pages/profile-page";
+import { Button } from "./components/ui/button";
+
+function DashboardPlaceholder() {
+  const user = useAuthStore((s) => s.user);
+  const clearSession = useAuthStore((s) => s.clearSession);
+
+  const handleLogout = async () => {
+    await api.post("/api/auth/logout").catch(() => {});
+    clearSession();
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-6">
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-foreground">
+            Halo, {user?.name}
+          </h1>
+          <div className="flex items-center gap-2">
+            <Link to="/profile">
+              <Button variant="outline" size="sm">
+                Profil
+              </Button>
+            </Link>
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              Keluar
+            </Button>
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Role: {user?.roleName} · Cabang: {user?.branchIds.join(", ")}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const user = useAuthStore((s) => s.user);
+  const isInitialized = useAuthStore((s) => s.isInitialized);
+
+  if (!isInitialized) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center text-sm text-muted-foreground">
+        Memuat sesi...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function App() {
+  const isInitialized = useAuthStore((s) => s.isInitialized);
+
+  useEffect(() => {
+    if (!isInitialized) {
+      refreshAccessToken();
+    }
+  }, [isInitialized]);
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <DashboardPlaceholder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

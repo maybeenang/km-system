@@ -1,0 +1,539 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import bcrypt from "bcryptjs";
+import { SignJWT } from "jose";
+import { PERMISSIONS } from "@bengkel/shared";
+
+const mockQueue: unknown[] = [];
+
+function createChain(result: unknown) {
+  const chain: Record<string, unknown> = {
+    from: () => chain,
+    innerJoin: () => chain,
+    where: () => chain,
+    orderBy: () => chain,
+    limit: () => chain,
+    values: () => chain,
+    set: () => chain,
+    returning: () => Promise.resolve(result),
+    then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
+      Promise.resolve(result).then(resolve, reject),
+  };
+  return chain;
+}
+
+const mockDb = {
+  select: () => createChain(mockQueue.shift() ?? []),
+  insert: () => createChain(mockQueue.shift() ?? []),
+  update: () => createChain(mockQueue.shift() ?? []),
+  delete: () => createChain(mockQueue.shift() ?? []),
+};
+
+vi.mock("drizzle-orm/d1", () => ({
+  drizzle: () => mockDb,
+}));
+
+import app from "../index";
+
+const ENV = {
+  JWT_SECRET: "test-secret-key-for-vitest",
+  DB: {} as D1Database,
+};
+
+async function makeToken(permissions: string[] = Object.values(PERMISSIONS), branchIds = [1]) {
+  const secret = new TextEncoder().encode(ENV.JWT_SECRET);
+  return new SignJWT({
+    sub: "1",
+    username: "superadmin",
+    name: "Super Admin",
+    roleId: 1,
+    roleName: "super-admin",
+    permissions,
+    branchIds,
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("1h")
+    .sign(secret);
+}
+
+function req(path: string, init: RequestInit = {}, token?: string) {
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return app.request(path, { ...init, headers }, ENV);
+}
+
+beforeEach(() => {
+  mockQueue.length = 0;
+});
+
+describe("Health", () => {
+  it("GET /api/health", async () => {
+    mockQueue.push([{ id: 1 }, { id: 2 }]);
+    const res = await req("/api/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      service: "@bengkel/api",
+      permissionsCount: 2,
+    });
+  });
+});
+
+describe("Auth Routes", () => {
+  it("POST /api/auth/login - success", async () => {
+    const hash = bcrypt.hashSync("password123", 1);
+    mockQueue.push(
+      [{ id: 1, passwordHash: hash, isActive: true }],
+      [
+        {
+          id: 1,
+          name: "Super Admin",
+          username: "superadmin",
+          phone: "0812",
+          roleId: 1,
+          roleName: "super-admin",
+          isActive: true,
+        },
+      ],
+      [{ slug: "wo.create" }],
+      [{ slug: "cms.manage_access" }],
+      [{ branchId: 1 }]
+    );
+
+    const res = await req("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "superadmin", password: "password123", rememberMe: true }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      accessToken: string;
+      user: { permissions: string[] };
+    };
+    expect(body.accessToken).toBeTruthy();
+    expect(body.user.permissions).toContain("wo.create");
+    const setCookieHeader = res.headers.get("set-cookie") ?? "";
+    expect(setCookieHeader).toContain("refresh_token=");
+    const cookieMatch = setCookieHeader.match(/refresh_token=([^;]+)/);
+    expect(cookieMatch?.[1]).toBeTruthy();
+
+    // Test POST /api/auth/refresh via Cookie
+    mockQueue.push(
+      [
+        {
+          id: 1,
+          name: "Super Admin",
+          username: "superadmin",
+          phone: "0812",
+          roleId: 1,
+          roleName: "super-admin",
+          isActive: true,
+        },
+      ],
+      [{ slug: "wo.create" }],
+      [{ slug: "cms.manage_access" }],
+      [{ branchId: 1 }]
+    );
+    const refreshRes = await req("/api/auth/refresh", {
+      method: "POST",
+      headers: { Cookie: `refresh_token=${cookieMatch![1]}` },
+    });
+    expect(refreshRes.status).toBe(200);
+
+    // Invalid refresh token -> 401
+    expect(
+      (
+        await req("/api/auth/refresh", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken: "invalid.token" }),
+        })
+      ).status
+    ).toBe(401);
+
+    // Logout clears cookie
+    const logoutRes = await req("/api/auth/logout", { method: "POST" });
+    expect(logoutRes.status).toBe(200);
+  });
+
+  it("POST /api/auth/login - inactive user returns 401", async () => {
+    mockQueue.push([{ id: 1, isActive: false, passwordHash: "x" }]);
+    const res = await req("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "x", password: "y" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("POST /api/auth/login - wrong password returns 401", async () => {
+    const hash = bcrypt.hashSync("correct", 1);
+    mockQueue.push([{ id: 1, isActive: true, passwordHash: hash }]);
+    const res = await req("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "superadmin", password: "wrong" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("GET /api/auth/me", async () => {
+    const token = await makeToken();
+    const res = await req("/api/auth/me", {}, token);
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("Branches Routes", () => {
+  it("GET /api/branches - branch.view_all", async () => {
+    const token = await makeToken([PERMISSIONS.BRANCH_VIEW_ALL]);
+    mockQueue.push([{ id: 1, name: "Pusat" }]);
+    const res = await req("/api/branches?cursor=10&limit=10", {}, token);
+    expect(res.status).toBe(200);
+  });
+
+  it("GET /api/branches - scoped empty branchIds", async () => {
+    const token = await makeToken([], []);
+    const res = await req("/api/branches", {}, token);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [], nextCursor: null, hasMore: false });
+  });
+
+  it("GET /api/branches - scoped branchIds", async () => {
+    const token = await makeToken([], [1]);
+    mockQueue.push([{ id: 1, name: "Pusat" }]);
+    const res = await req("/api/branches", {}, token);
+    expect(res.status).toBe(200);
+  });
+
+  it("POST/PATCH/DELETE /api/branches", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+
+    mockQueue.push([{ id: 2, name: "Selatan" }]);
+    const createRes = await req(
+      "/api/branches",
+      { method: "POST", body: JSON.stringify({ name: "Selatan" }) },
+      token
+    );
+    expect(createRes.status).toBe(201);
+
+    expect((await req("/api/branches/abc", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(400);
+
+    mockQueue.push([]);
+    expect((await req("/api/branches/99", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(404);
+
+    mockQueue.push([{ id: 2, name: "Barat" }]);
+    expect((await req("/api/branches/2", { method: "PATCH", body: JSON.stringify({ name: "Barat" }) }, token)).status).toBe(200);
+
+    expect((await req("/api/branches/abc", { method: "DELETE" }, token)).status).toBe(400);
+
+    mockQueue.push([]);
+    expect((await req("/api/branches/99", { method: "DELETE" }, token)).status).toBe(404);
+
+    mockQueue.push([{ id: 2 }]);
+    expect((await req("/api/branches/2", { method: "DELETE" }, token)).status).toBe(200);
+  });
+});
+
+describe("Clients Routes", () => {
+  it("GET/POST/PATCH/DELETE /api/clients", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+
+    mockQueue.push([{ id: 1, name: "Budi" }]);
+    expect((await req("/api/clients?q=Budi&cursor=5", {}, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1, name: "Budi" }]);
+    expect((await req("/api/clients", {}, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 2, name: "Andi" }]);
+    expect((await req("/api/clients", { method: "POST", body: JSON.stringify({ name: "Andi" }) }, token)).status).toBe(201);
+
+    expect((await req("/api/clients/abc", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(400);
+    mockQueue.push([]);
+    expect((await req("/api/clients/99", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(404);
+    mockQueue.push([{ id: 2, name: "Andi2" }]);
+    expect((await req("/api/clients/2", { method: "PATCH", body: JSON.stringify({ name: "Andi2" }) }, token)).status).toBe(200);
+
+    expect((await req("/api/clients/abc", { method: "DELETE" }, token)).status).toBe(400);
+    mockQueue.push([]);
+    expect((await req("/api/clients/99", { method: "DELETE" }, token)).status).toBe(404);
+    mockQueue.push([{ id: 2 }]);
+    expect((await req("/api/clients/2", { method: "DELETE" }, token)).status).toBe(200);
+  });
+});
+
+describe("RBAC Routes", () => {
+  it("GET roles, permissions, PUT role permissions", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+
+    mockQueue.push([{ id: 1, name: "super-admin" }], [{ roleId: 1, permissionId: 1 }]);
+    expect((await req("/api/rbac/roles", {}, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1, slug: "wo.create" }]);
+    expect((await req("/api/rbac/permissions", {}, token)).status).toBe(200);
+
+    expect((await req("/api/rbac/roles/abc/permissions", { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) }, token)).status).toBe(400);
+
+    mockQueue.push([]);
+    expect((await req("/api/rbac/roles/99/permissions", { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) }, token)).status).toBe(404);
+
+    mockQueue.push([{ id: 1 }], [], []);
+    expect((await req("/api/rbac/roles/1/permissions", { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) }, token)).status).toBe(200);
+  });
+});
+
+describe("Users Routes", () => {
+  it("GET/POST/PATCH /api/users", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+
+    mockQueue.push(
+      [{ id: 1, name: "SA", username: "superadmin", roleId: 1, roleName: "super-admin" }],
+      [{ userId: 1, branchId: 1 }],
+      [{ userId: 1, permissionId: 1 }]
+    );
+    expect((await req("/api/users?cursor=10", {}, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1 }]);
+    expect(
+      (
+        await req(
+          "/api/users",
+          {
+            method: "POST",
+            body: JSON.stringify({ name: "A", username: "superadmin", password: "password123", roleId: 1 }),
+          },
+          token
+        )
+      ).status
+    ).toBe(409);
+
+    mockQueue.push([], [{ id: 2, name: "Andi", username: "andi" }], [], []);
+    expect(
+      (
+        await req(
+          "/api/users",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              name: "Andi",
+              username: "andi",
+              password: "password123",
+              roleId: 3,
+              branchIds: [1],
+              permissionIds: [1],
+            }),
+          },
+          token
+        )
+      ).status
+    ).toBe(201);
+
+    expect((await req("/api/users/abc", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(400);
+
+    mockQueue.push([]);
+    expect((await req("/api/users/99", { method: "PATCH", body: JSON.stringify({ name: "X" }) }, token)).status).toBe(404);
+
+    mockQueue.push([{ id: 2, name: "Andi2" }], [], [], [], []);
+    expect(
+      (
+        await req(
+          "/api/users/2",
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: "Andi2",
+              phone: "0812",
+              password: "newpassword",
+              roleId: 2,
+              isActive: true,
+              branchIds: [1],
+              permissionIds: [1],
+            }),
+          },
+          token
+        )
+      ).status
+    ).toBe(200);
+  });
+});
+
+describe("Settings Routes", () => {
+  it("GET /api/settings, GET /api/settings/:key, POST /keys, PUT /values", async () => {
+    const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
+
+    mockQueue.push([]);
+    expect((await req("/api/settings?group=none", {}, token)).status).toBe(200);
+
+    mockQueue.push(
+      [
+        { id: 1, key: "k1", label: "K1", type: "json", group: "wo", defaultValue: "[]" },
+        { id: 2, key: "k2", label: "K2", type: "boolean", group: "wo", defaultValue: "true" },
+        { id: 3, key: "k3", label: "K3", type: "number", group: "wo", defaultValue: "10" },
+      ],
+      [{ settingKeyId: 1, branchId: 1, value: "[1,2]" }]
+    );
+    expect((await req("/api/settings?branchId=1&keys=k1,k2,k3", {}, token)).status).toBe(200);
+
+    mockQueue.push([]);
+    expect((await req("/api/settings/missing", {}, token)).status).toBe(404);
+
+    mockQueue.push([{ id: 1, key: "k1", label: "K1", type: "json", group: "wo", defaultValue: "[]" }], []);
+    expect((await req("/api/settings/k1?branchId=1", {}, token)).status).toBe(200);
+
+    mockQueue.push([{ id: 1 }]);
+    expect(
+      (
+        await req(
+          "/api/settings/keys",
+          { method: "POST", body: JSON.stringify({ key: "k1", label: "K1" }) },
+          token
+        )
+      ).status
+    ).toBe(409);
+
+    mockQueue.push([], [{ id: 4, key: "k4" }]);
+    expect(
+      (
+        await req(
+          "/api/settings/keys",
+          { method: "POST", body: JSON.stringify({ key: "k4", label: "K4" }) },
+          token
+        )
+      ).status
+    ).toBe(201);
+
+    mockQueue.push([]);
+    expect(
+      (
+        await req(
+          "/api/settings/values",
+          { method: "PUT", body: JSON.stringify({ key: "missing", value: "x" }) },
+          token
+        )
+      ).status
+    ).toBe(404);
+
+    mockQueue.push([{ id: 1 }], [{ id: 10 }], [{ id: 10, value: "updated" }]);
+    expect(
+      (
+        await req(
+          "/api/settings/values",
+          { method: "PUT", body: JSON.stringify({ key: "k1", branchId: 1, value: "updated" }) },
+          token
+        )
+      ).status
+    ).toBe(200);
+
+    mockQueue.push([{ id: 1 }], [], [{ id: 11, value: "created" }]);
+    expect(
+      (
+        await req(
+          "/api/settings/values",
+          { method: "PUT", body: JSON.stringify({ key: "k1", value: "created" }) },
+          token
+        )
+      ).status
+    ).toBe(201);
+  });
+});
+
+describe("Work Orders Routes", () => {
+  it("GET/POST/PATCH/DELETE /api/work-orders", async () => {
+    const token = await makeToken();
+
+    mockQueue.push([{ id: 1, plateNumber: "B1234CD" }]);
+    expect((await req("/api/work-orders?branchId=1&workStatus=ASSIGNED&paymentStatus=NA&q=B1234&cursor=5", {}, token)).status).toBe(200);
+
+    const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], []);
+    expect((await req("/api/work-orders", {}, noBranchToken)).status).toBe(200);
+
+    mockQueue.push([{ id: 1, plateNumber: "B1234CD" }], []);
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          {
+            method: "POST",
+            body: JSON.stringify({ branchId: 1, clientId: 1, plateNumber: "B1234CD", totalAmount: 100000 }),
+          },
+          token
+        )
+      ).status
+    ).toBe(201);
+
+    expect((await req("/api/work-orders/abc", { method: "PATCH", body: JSON.stringify({}) }, token)).status).toBe(400);
+
+    const basicToken = await makeToken([]);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ totalAmount: 50000 }) }, basicToken)).status).toBe(403);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "HUTANG" }) }, basicToken)).status).toBe(403);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) }, basicToken)).status).toBe(403);
+
+    mockQueue.push([]);
+    expect((await req("/api/work-orders/99", { method: "PATCH", body: JSON.stringify({ workStatus: "DOING" }) }, token)).status).toBe(404);
+
+    // LUNAS -> insert INCOME
+    mockQueue.push([{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 100000 }], [], [], []);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) }, token)).status).toBe(200);
+
+    // LUNAS -> update existing INCOME
+    mockQueue.push([{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }], [{ id: 10 }], [], []);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS", totalAmount: 150000 }) }, token)).status).toBe(200);
+
+    // HUTANG -> delete INCOME
+    mockQueue.push([{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }], [], []);
+    expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "HUTANG" }) }, token)).status).toBe(200);
+
+    expect((await req("/api/work-orders/abc", { method: "DELETE" }, token)).status).toBe(400);
+    mockQueue.push([]);
+    expect((await req("/api/work-orders/99", { method: "DELETE" }, token)).status).toBe(404);
+    mockQueue.push([{ id: 1 }], []);
+    expect((await req("/api/work-orders/1", { method: "DELETE" }, token)).status).toBe(200);
+  });
+});
+
+describe("Expenses Routes", () => {
+  it("GET/POST /api/expenses & GET /api/expenses/profit", async () => {
+    const token = await makeToken();
+
+    mockQueue.push([{ id: 1, type: "EXPENSE", amount: 50000 }]);
+    expect((await req("/api/expenses?branchId=1&type=EXPENSE&cursor=5", {}, token)).status).toBe(200);
+
+    const noBranchToken = await makeToken([PERMISSIONS.REPORT_VIEW_PROFIT], []);
+    expect((await req("/api/expenses", {}, noBranchToken)).status).toBe(200);
+    expect((await req("/api/expenses/profit", {}, noBranchToken)).status).toBe(200);
+
+    mockQueue.push([{ id: 2, type: "EXPENSE", amount: 25000 }], []);
+    expect(
+      (
+        await req(
+          "/api/expenses",
+          { method: "POST", body: JSON.stringify({ branchId: 1, title: "Beli Oli", amount: 25000 }) },
+          token
+        )
+      ).status
+    ).toBe(201);
+
+    mockQueue.push([
+      { type: "INCOME", amount: 200000 },
+      { type: "EXPENSE", amount: 50000 },
+    ]);
+    const profitRes = await req("/api/expenses/profit?branchId=1", {}, token);
+    expect(profitRes.status).toBe(200);
+    expect(await profitRes.json()).toEqual({
+      data: { totalIncome: 200000, totalExpense: 50000, netProfit: 150000 },
+    });
+  });
+});
+
+describe("Negative Validation (Zod 400)", () => {
+  it("returns 400 on invalid JSON payloads", async () => {
+    const token = await makeToken();
+
+    expect((await req("/api/auth/login", { method: "POST", body: JSON.stringify({ username: "" }) })).status).toBe(400);
+    expect((await req("/api/branches", { method: "POST", body: JSON.stringify({ name: "" }) }, token)).status).toBe(400);
+    expect((await req("/api/clients", { method: "POST", body: JSON.stringify({}) }, token)).status).toBe(400);
+    expect((await req("/api/users", { method: "POST", body: JSON.stringify({ username: "a", password: "123" }) }, token)).status).toBe(400);
+    expect((await req("/api/settings/keys", { method: "POST", body: JSON.stringify({ key: "", type: "invalid" }) }, token)).status).toBe(400);
+    expect((await req("/api/work-orders", { method: "POST", body: JSON.stringify({ branchId: -1, plateNumber: "" }) }, token)).status).toBe(400);
+    expect((await req("/api/expenses", { method: "POST", body: JSON.stringify({ branchId: 1, title: "X", amount: -100 }) }, token)).status).toBe(400);
+  });
+});

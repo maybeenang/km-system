@@ -1,0 +1,164 @@
+@baseUrl = http://localhost:8787
+
+### Health Check
+GET {{baseUrl}}/api/health
+
+### Login
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "superadmin",
+  "password": "password123",
+  "rememberMe": true
+}
+
+### Refresh Token
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+### Get Current User
+@token = {{login.response.body.accessToken}}
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Branches - List
+GET {{baseUrl}}/api/branches
+Authorization: Bearer {{token}}
+
+### Branches - Create
+POST {{baseUrl}}/api/branches
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Cabang Selatan"
+}
+
+### Clients - List
+GET {{baseUrl}}/api/clients
+Authorization: Bearer {{token}}
+
+### Clients - Create
+POST {{baseUrl}}/api/clients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Budi",
+  "showroomName": "Showroom Maju Jaya",
+  "phone": "08123456789"
+}
+
+### RBAC - List Roles
+GET {{baseUrl}}/api/rbac/roles
+Authorization: Bearer {{token}}
+
+### RBAC - List Permissions
+GET {{baseUrl}}/api/rbac/permissions
+Authorization: Bearer {{token}}
+
+### Users - List
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+
+### Users - Create
+POST {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Andi Mekanik",
+  "username": "andi",
+  "phone": "081299988877",
+  "password": "password123",
+  "roleId": 3,
+  "branchIds": [1],
+  "permissionIds": [1]
+}
+
+### Settings - Create Key (Select Options)
+POST {{baseUrl}}/api/settings/keys
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "wo.service_categories",
+  "label": "Kategori Servis",
+  "type": "json",
+  "group": "work_order",
+  "defaultValue": "[{\"label\":\"Ganti Oli\",\"value\":\"oli\"},{\"label\":\"Tune Up\",\"value\":\"tune_up\"}]"
+}
+
+### Settings - Get All / By Group
+GET {{baseUrl}}/api/settings?branchId=1&group=work_order
+Authorization: Bearer {{token}}
+
+### Settings - Get Single Key
+GET {{baseUrl}}/api/settings/wo.service_categories?branchId=1
+Authorization: Bearer {{token}}
+
+### Settings - Upsert Value
+PUT {{baseUrl}}/api/settings/values
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "wo.service_categories",
+  "branchId": 1,
+  "value": "[{\"label\":\"Ganti Oli\",\"value\":\"oli\"},{\"label\":\"Tune Up\",\"value\":\"tune_up\"},{\"label\":\"Body Repair\",\"value\":\"body\"}]"
+}
+
+### Work Orders - List
+GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
+### Work Orders - Create
+POST {{baseUrl}}/api/work-orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "branchId": 1,
+  "clientId": 1,
+  "plateNumber": "B 1234 CD",
+  "vehicleInfo": "Toyota Avanza 2020",
+  "description": "Ganti oli + tune up",
+  "totalAmount": 350000
+}
+
+### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME)
+PATCH {{baseUrl}}/api/work-orders/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workStatus": "DONE",
+  "paymentStatus": "LUNAS"
+}
+
+### Expenses - List
+GET {{baseUrl}}/api/expenses?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
+### Expenses - Create
+POST {{baseUrl}}/api/expenses
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "branchId": 1,
+  "type": "EXPENSE",
+  "title": "Beli Oli Mesin 10L",
+  "amount": 500000,
+  "notes": "Stok cabang pusat"
+}
+
+### Expenses - Profit Report
+GET {{baseUrl}}/api/expenses/profit?branchId=1
+Authorization: Bearer {{token}}

@@ -1,0 +1,46 @@
+# AGENTS.md — bengkel-erp
+
+## Project Overview
+
+`bengkel-erp` is a multi-branch automotive workshop ERP monorepo (pnpm workspaces):
+- `apps/api` (`@bengkel/api`): Cloudflare Workers + Hono + Drizzle ORM (D1) + Zod + `jose` + `bcryptjs`
+- `apps/web` (`@bengkel/web`): React 19 + Vite + TypeScript + Tailwind CSS v4 + React Router v7 + TanStack Query v5 + React Hook Form + Zod
+- `packages/shared` (`@bengkel/shared`): Shared constants, RBAC permissions (`PERMISSIONS`), and Zod schemas/types
+
+## Personality & Communication
+
+- Direct, concise, technical, no filler or unnecessary pleasantries.
+- Use clear file paths when referring to files.
+- Ask before making destructive changes or altering database schemas in breaking ways.
+- Do not suggest next steps unless explicitly asked by the user.
+
+## Development Rules
+
+### General
+- Read `PROGRESS.md` at the start of a session for current project state, and update `PROGRESS.md` whenever major features, schemas, or endpoints are added/changed.
+- Keep changes consistent with existing structure, naming, and patterns.
+- Share types, permission slugs, and validation schemas via `@bengkel/shared` whenever used by both `api` and `web`.
+- Run typecheck (`tsc --noEmit` / `pnpm --filter @bengkel/web build`) after changes to verify no type errors.
+
+### API (`apps/api`)
+- Use `createFactory<AppEnv>()` or typed `Hono<AppEnv>` with `Bindings` (`DB`, `JWT_SECRET`) and `Variables` (`user`).
+- Validate all inputs with `@hono/zod-validator` (`zValidator`).
+- Use cursor-based pagination (`paginationQuerySchema` + `buildPaginatedResponse` from `@bengkel/shared`) on all list endpoints for TanStack Query `useInfiniteQuery` compatibility (`{ data, nextCursor, hasMore }`).
+- Protect routes with `authMiddleware` and `requirePermission(...)` from `@bengkel/shared`.
+- Scope branch-level data queries to `user.branchIds` unless the user has `branch.view_all`.
+- Record significant mutations (WO, expenses, access changes) to `audit_logs`.
+- Use Hono CLI (`npx hono routes`, `npx hono request`, `npx hono batch`) to inspect and test endpoints without starting a dev server when possible.
+
+### Database (`apps/api/src/db`)
+- Schema lives in `apps/api/src/db/schema.ts` (Drizzle SQLite/D1).
+- After schema changes, generate migrations with `pnpm db:generate` and apply locally with `pnpm db:migrate:local`.
+- Keep `apps/api/src/db/seed.sql` idempotent (`INSERT OR IGNORE`).
+
+### Web (`apps/web`)
+- Use TanStack Query for server state, Zustand for client/auth state, and React Hook Form + Zod for forms.
+- Gate UI actions/routes using `PERMISSIONS` from `@bengkel/shared`.
+- When given a UI design image, reproduce it as neatly and closely as possible using Tailwind CSS, `cn()`, and shadcn/ui.
+- Never use string interpolation/template literals in `className`; always use `cn()`.
+- Use `kebab-case` for all file names in `apps/web/src/`.
+- Use `FormField` (`apps/web/src/components/ui/form-field.tsx`, wrapping `Controller` + shadcn `Field`) for all forms.
+- Edit base shadcn components in `apps/web/src/components/ui/` directly for uniform styling instead of overriding `className` per page.

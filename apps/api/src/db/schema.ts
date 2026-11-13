@@ -1,0 +1,180 @@
+import { sql } from "drizzle-orm";
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const branches = sqliteTable("branches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const clients = sqliteTable("clients", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  showroomName: text("showroom_name"),
+  phone: text("phone"),
+  address: text("address"),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const roles = sqliteTable("roles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+});
+
+export const permissions = sqliteTable("permissions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+});
+
+export const rolePermissions = sqliteTable(
+  "role_permissions",
+  {
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: integer("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })]
+);
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  username: text("username").notNull().unique(),
+  phone: text("phone"),
+  passwordHash: text("password_hash").notNull(),
+  roleId: integer("role_id")
+    .notNull()
+    .references(() => roles.id),
+  isActive: integer("is_active", { mode: "boolean" }).default(true).notNull(),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const userPermissions = sqliteTable(
+  "user_permissions",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    permissionId: integer("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.permissionId] })]
+);
+
+export const userBranches = sqliteTable(
+  "user_branches",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] })]
+);
+
+export const workOrders = sqliteTable("work_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id),
+  clientId: integer("client_id")
+    .notNull()
+    .references(() => clients.id),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id),
+  plateNumber: text("plate_number").notNull(),
+  vehicleInfo: text("vehicle_info"),
+  description: text("description"),
+  totalAmount: integer("total_amount").default(0).notNull(),
+  paymentStatus: text("payment_status", { enum: ["NA", "HUTANG", "LUNAS"] })
+    .default("NA")
+    .notNull(),
+  workStatus: text("work_status", {
+    enum: ["ASSIGNED", "DOING", "REJECTED", "DONE"],
+  })
+    .default("ASSIGNED")
+    .notNull(),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const expenses = sqliteTable("expenses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => users.id),
+  workOrderId: integer("work_order_id").references(() => workOrders.id, {
+    onDelete: "set null",
+  }),
+  type: text("type", { enum: ["INCOME", "EXPENSE"] })
+    .default("EXPENSE")
+    .notNull(),
+  title: text("title").notNull(),
+  amount: integer("amount").notNull(),
+  notes: text("notes"),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const settingKeys = sqliteTable("setting_keys", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
+  label: text("label").notNull(),
+  type: text("type", { enum: ["boolean", "string", "number", "json"] })
+    .default("string")
+    .notNull(),
+  group: text("group").default("general").notNull(),
+  defaultValue: text("default_value"),
+  description: text("description"),
+});
+
+export const settingValues = sqliteTable(
+  "setting_values",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    settingKeyId: integer("setting_key_id")
+      .notNull()
+      .references(() => settingKeys.id, { onDelete: "cascade" }),
+    branchId: integer("branch_id").references(() => branches.id, {
+      onDelete: "cascade",
+    }),
+    value: text("value").notNull(),
+    updatedBy: integer("updated_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+  (t) => [
+    uniqueIndex("setting_values_key_branch_idx").on(
+      t.settingKeyId,
+      t.branchId
+    ),
+  ]
+);
+
+export const auditLogs = sqliteTable("audit_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").references(() => users.id),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id"),
+  payload: text("payload"),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});

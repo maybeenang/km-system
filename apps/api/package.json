@@ -1,0 +1,33 @@
+{
+  "name": "@bengkel/api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply bengkel-db --local",
+    "db:seed:local": "wrangler d1 execute bengkel-db --local --file=./src/db/seed.sql"
+  },
+  "dependencies": {
+    "@bengkel/shared": "workspace:*",
+    "@hono/zod-validator": "^0.4.3",
+    "bcryptjs": "^2.4.3",
+    "drizzle-orm": "^0.38.4",
+    "hono": "^4.6.20",
+    "jose": "^5.9.6",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250124.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@vitest/coverage-v8": "^5.1.0",
+    "drizzle-kit": "^0.30.3",
+    "typescript": "^5.7.3",
+    "vitest": "^5.1.0",
+    "wrangler": "^3.104.0"
+  }
+}

@@ -1,0 +1,49 @@
+# PROGRESS.md — bengkel-erp
+
+Ringkasan progres pengembangan untuk handoff antar session.
+
+## 1. Setup & Rules
+- `AGENTS.md`: aturan komunikasi, arsitektur monorepo (`apps/api`, `apps/web`, `packages/shared`), konvensi Hono, Drizzle, dan Zod.
+- `.agents/skills/hono`: skill Hono terpasang lokal untuk project ini.
+
+## 2. Database (`apps/api/src/db/`)
+Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (`0001_*`):
+- `branches`: `id`, `name`, `createdAt`
+- `clients`: `id`, `name`, `showroomName` (nullable), `phone`, `address`, `createdAt`
+- `roles`: `super-admin`, `owner`, `karyawan`
+- `permissions` & `role_permissions`: RBAC berbasis role
+- `user_permissions`: direct permission per user (additive terhadap `role_permissions`)
+- `users`: tambah kolom `phone` (nullable)
+- `user_branches`: mapping user ke cabang
+- `work_orders`: `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`ASSIGNED | DOING | REJECTED | DONE`)
+- `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId` (nullable FK ke `work_orders.id`)
+- `setting_keys` & `setting_values`: CMS settings (global + override per `branchId`)
+- `audit_logs`: log aktivitas
+
+Seed (`apps/api/src/db/seed.sql`) sudah dijalankan ke D1 lokal:
+- Default branch: `Cabang Pusat` (`id: 1`)
+- Default client: `Pelanggan Umum` (`id: 1`)
+- Default user: `username: "superadmin"`, `password: "password123"` (role `super-admin`, branch `1`)
+
+## 3. REST API (`apps/api/src/`)
+- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
+- `apps/api/src/middlewares/auth.ts`:
+  - `authMiddleware`: verifikasi `Authorization: Bearer <token>` via `jose`
+  - `requirePermission(slug)`: cek permission dari `c.get("user").permissions`
+- `apps/api/src/routes/auth.ts`:
+  - `POST /api/auth/login`: validasi Zod, cek `isActive` + `bcryptjs`, gabung `role_permissions ∪ user_permissions`, load `user_branches`, sign JWT `HS256` (7 hari)
+  - `GET /api/auth/me`: protected, return `user` dari JWT
+- `apps/api/src/routes/branches.ts`: `GET/POST/PATCH/DELETE /api/branches` (scoped ke `user.branchIds` kecuali punya `branch.view_all`)
+- `apps/api/src/routes/clients.ts`: `GET/POST/PATCH/DELETE /api/clients` (support `?q=` search)
+- `apps/api/src/routes/rbac.ts`: `GET /api/rbac/roles`, `GET /api/rbac/permissions`, `PUT /api/rbac/roles/:id/permissions`
+- `apps/api/src/routes/users.ts`: `GET/POST/PATCH /api/users` (assign `roleId`, `branchIds`, `permissionIds` direct)
+- `apps/api/src/routes/settings.ts`: `GET /api/settings`, `GET /api/settings/:key`, `POST /api/settings/keys`, `PUT /api/settings/values` (global + override `branchId`, auto-parse `json`/`boolean`/`number`)
+- `apps/api/src/routes/work-orders.ts`: `GET/POST/PATCH/DELETE /api/work-orders` (auto-sync `INCOME` ke `expenses` saat `LUNAS`, audit log)
+- `apps/api/src/routes/expenses.ts`: `GET/POST /api/expenses`, `GET /api/expenses/profit` (audit log)
+- `apps/api/src/lib/audit.ts`: helper `logAudit` ke `audit_logs`
+- `apps/api/src/index.ts`: mount semua route di atas
+- `apps/api/api.http`: file REST Client untuk test endpoint
+- Unit test & coverage (`pnpm --filter @bengkel/api test:coverage`): >95% coverage
+
+## 4. Next Step
+- **Frontend (`apps/web`)**: Login page, AuthContext, Protected Routes, Dashboard, Infinite Scroll dengan TanStack Query.
