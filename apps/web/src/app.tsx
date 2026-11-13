@@ -4,6 +4,8 @@ import { api, refreshAccessToken } from "./lib/api";
 import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
 import { ProfilePage } from "./pages/profile-page";
+import { SettingsPage } from "./pages/settings-page";
+import { CmsPage } from "./pages/cms-page";
 import { Button } from "./components/ui/button";
 
 function DashboardPlaceholder() {
@@ -86,6 +88,22 @@ export function App() {
           element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/cms"
+          element={
+            <ProtectedRoute>
+              <CmsPage />
             </ProtectedRoute>
           }
         />

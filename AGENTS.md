@@ -39,8 +39,9 @@
 ### Web (`apps/web`)
 - Use TanStack Query for server state, Zustand for client/auth state, and React Hook Form + Zod for forms.
 - Gate UI actions/routes using `PERMISSIONS` from `@bengkel/shared`.
-- When given a UI design image, reproduce it as neatly and closely as possible using Tailwind CSS, `cn()`, and shadcn/ui.
+- When given a UI design image (or referencing `designs/`), treat it strictly as a visual reference, not the literal/actual system or final data/flow; adapt it to the actual API and requirements using Tailwind CSS, `cn()`, and shadcn/ui.
 - Never use string interpolation/template literals in `className`; always use `cn()`.
 - Use `kebab-case` for all file names in `apps/web/src/`.
 - Use `FormField` (`apps/web/src/components/ui/form-field.tsx`, wrapping `Controller` + shadcn `Field`) for all forms.
 - Edit base shadcn components in `apps/web/src/components/ui/` directly for uniform styling instead of overriding `className` per page.
+- Prefer shadcn components (e.g., `Alert` for errors/notices, `NativeSelect` for selects) over manual `<div>` wrappers, and always tune every newly added shadcn component to match the app's design tokens and proportions.

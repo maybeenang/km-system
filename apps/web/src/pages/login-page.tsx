@@ -11,6 +11,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { FieldGroup } from "../components/ui/field";
 import { FormField } from "../components/ui/form-field";
+import { Alert, AlertDescription } from "../components/ui/alert";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username wajib diisi"),
@@ -84,9 +85,9 @@ export function LoginPage() {
         {/* Form */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           {serverError && (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
-              {serverError}
-            </div>
+            <Alert variant="destructive">
+              <AlertDescription>{serverError}</AlertDescription>
+            </Alert>
           )}
 
           <FieldGroup className="gap-5">
