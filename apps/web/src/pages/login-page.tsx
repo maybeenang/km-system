@@ -5,8 +5,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff, Info, LogIn } from "lucide-react";
 import { cn } from "../lib/utils";
-import { api } from "../lib/api";
-import { useAuthStore, type AuthUser } from "../stores/auth-store";
+import { authService } from "../services/auth-service";
+import { getApiErrorMessage } from "../lib/error";
+import { useAuthStore } from "../stores/auth-store";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { FieldGroup } from "../components/ui/field";
@@ -41,21 +42,17 @@ export function LoginPage() {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
-      const res = await api.post<{ accessToken: string; user: AuthUser }>(
-        "/api/auth/login",
-        {
-          username: values.username,
-          password: values.password,
-          rememberMe: true,
-        }
-      );
-      setSession(res.data.accessToken, res.data.user);
+      const data = await authService.login({
+        username: values.username,
+        password: values.password,
+        rememberMe: true,
+      });
+      setSession(data.accessToken, data.user);
       navigate("/", { replace: true });
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error || "Gagal masuk. Periksa kembali akunmu.";
-      setServerError(msg);
+      setServerError(
+        getApiErrorMessage(err, "Gagal masuk. Periksa kembali akunmu.")
+      );
     }
   };
 

@@ -1,11 +1,13 @@
 import { useEffect } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
-import { api, refreshAccessToken } from "./lib/api";
+import { refreshAccessToken } from "./lib/api";
+import { authService } from "./services/auth-service";
 import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
+import { BranchesPage } from "./pages/branches-page";
 import { Button } from "./components/ui/button";
 
 function DashboardPlaceholder() {
@@ -13,7 +15,7 @@ function DashboardPlaceholder() {
   const clearSession = useAuthStore((s) => s.clearSession);
 
   const handleLogout = async () => {
-    await api.post("/api/auth/logout").catch(() => {});
+    await authService.logout();
     clearSession();
   };
 
@@ -104,6 +106,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <CmsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/branches"
+          element={
+            <ProtectedRoute>
+              <BranchesPage />
             </ProtectedRoute>
           }
         />

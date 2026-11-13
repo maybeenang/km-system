@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
+import { authService } from "@/services/auth-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -31,7 +31,7 @@ export function ProfilePage() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   const handleLogout = async () => {
-    await api.post("/api/auth/logout").catch(() => {});
+    await authService.logout();
     clearSession();
     navigate("/login", { replace: true });
   };

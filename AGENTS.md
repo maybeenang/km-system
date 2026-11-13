@@ -45,3 +45,5 @@
 - Use `FormField` (`apps/web/src/components/ui/form-field.tsx`, wrapping `Controller` + shadcn `Field`) for all forms.
 - Edit base shadcn components in `apps/web/src/components/ui/` directly for uniform styling instead of overriding `className` per page.
 - Prefer shadcn components (e.g., `Alert` for errors/notices, `NativeSelect` for selects) over manual `<div>` wrappers, and always tune every newly added shadcn component to match the app's design tokens and proportions.
+- Keep view/page files clean from business logic and direct HTTP calls; put all API requests in `apps/web/src/services/` (`*-service.ts`) and TanStack Query hooks (`useQuery`, `useInfiniteQuery`, `useMutation` with `useQueryClient()`) in `apps/web/src/hooks/` (`use-*.ts`).
+- Split form sheets/dialogs into feature components under `apps/web/src/components/<feature>/` so page files stay focused on layout and composition.
