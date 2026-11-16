@@ -125,6 +125,23 @@ export function EditWorkOrderSheet({
       }}
       title={wo ? woClientTitle(wo) : ""}
       description={wo?.plateNumber || undefined}
+      footer={
+        wo ? (
+          <Button
+            type="submit"
+            form="edit-wo-form"
+            size="lg"
+            className="w-full"
+            disabled={
+              updateMutation.isPending ||
+              deleteMutation.isPending ||
+              uploadMutation.isPending
+            }
+          >
+            {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
+          </Button>
+        ) : undefined
+      }
     >
       {wo && (
         <div className="space-y-4 pt-2">
@@ -162,6 +179,7 @@ export function EditWorkOrderSheet({
           )}
 
           <form
+            id="edit-wo-form"
             onSubmit={form.handleSubmit((v) =>
               updateMutation.mutate({
                 id: wo.id,
@@ -324,42 +342,6 @@ export function EditWorkOrderSheet({
               </div>
             </div>
           </div>
-
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            disabled={
-              updateMutation.isPending ||
-              deleteMutation.isPending ||
-              uploadMutation.isPending
-            }
-            onClick={form.handleSubmit((v) => {
-              updateMutation.mutate({
-                id: wo.id,
-                payload: {
-                  plateNumber: v.plateNumber.trim(),
-                  vehicleInfo: v.vehicleInfo?.trim()
-                    ? v.vehicleInfo.trim()
-                    : null,
-                  description: v.description?.trim()
-                    ? v.description.trim()
-                    : null,
-                  totalAmount:
-                    canViewPrice && canEditPrice ? v.totalAmount : undefined,
-                  // DONE is final: no status change after completion.
-                  workStatus:
-                    wo.workStatus === "DONE" ? undefined : v.workStatus,
-                  paymentStatus:
-                    canStatusHutang || canStatusLunas
-                      ? v.paymentStatus
-                      : undefined,
-                },
-              });
-            })}
-          >
-            {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
-          </Button>
 
           {canDelete && (
             <div className="pt-1">

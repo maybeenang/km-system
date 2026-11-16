@@ -1,14 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  LogIn,
-  LogOut,
-  MapPin,
-  Pause,
-  Play,
-} from "lucide-react";
+import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDate, formatRupiah } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 import {
   useAttendanceMeQuery,
@@ -25,6 +19,9 @@ import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
+import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
+import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
+import { woClientTitle } from "@/components/work-orders/wo-title";
 import type { WorkOrderItem } from "@/services/work-order-service";
 
 function getInitials(name: string): string {
@@ -43,23 +40,31 @@ export function KaryawanHomePage() {
   const acceptWoMutation = useAcceptWorkOrderMutation();
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
+  const [detailWoId, setDetailWoId] = useState<number | null>(null);
 
   const { data: assignedPages } = useWorkOrdersInfiniteQuery(
     { workStatus: "PENDING", assignedTo: user?.id },
-    10
+    10,
   );
   const { data: doingPages } = useWorkOrdersInfiniteQuery(
     { workStatus: "DOING", assignedTo: user?.id },
-    10
+    10,
   );
   const { data: donePages } = useWorkOrdersInfiniteQuery(
     { workStatus: "DONE", assignedTo: user?.id },
-    10
+    10,
   );
 
   const assignedWos = assignedPages?.pages.flatMap((p) => p.data) ?? [];
   const doingWos = doingPages?.pages.flatMap((p) => p.data) ?? [];
   const doneWos = donePages?.pages.flatMap((p) => p.data) ?? [];
+  // List is ordered newest first; show only the most recent few.
+  const latestDoneWos = doneWos.slice(0, 5);
+  const detailWo =
+    detailWoId !== null
+      ? (doneWos.find((w) => w.id === detailWoId) ?? null)
+      : null;
+  const taskCount = assignedWos.length + doingWos.length;
 
   if (!user) return null;
 
@@ -97,7 +102,7 @@ export function KaryawanHomePage() {
                   ? "bg-primary/30 text-foreground"
                   : status === "PAUSED"
                     ? "bg-muted text-foreground"
-                    : "bg-muted text-muted-foreground"
+                    : "bg-muted text-muted-foreground",
               )}
             >
               <span
@@ -105,7 +110,7 @@ export function KaryawanHomePage() {
                   "h-2 w-2 rounded-full",
                   status === "CHECKED_IN"
                     ? "bg-foreground"
-                    : "bg-muted-foreground"
+                    : "bg-muted-foreground",
                 )}
               />
               {status === "CHECKED_IN"
@@ -124,9 +129,7 @@ export function KaryawanHomePage() {
               <p className="text-sm font-bold text-foreground">
                 Selesai bulan ini
               </p>
-              <p className="text-xs text-muted-foreground">
-                Periode berjalan
-              </p>
+              <p className="text-xs text-muted-foreground">Periode berjalan</p>
             </div>
           </div>
 
@@ -193,23 +196,16 @@ export function KaryawanHomePage() {
           </div>
         </SurfaceCard>
 
-        {/* Tugas: menunggu konfirmasi + sedang dikerjakan */}
-        <section className="space-y-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-foreground">Tugas</h2>
-            {assignedWos.length + doingWos.length > 0 && (
+        {/* Tugas: menunggu konfirmasi + sedang dikerjakan (hidden when empty) */}
+        {taskCount > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-foreground">Tugas</h2>
               <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-bold text-card">
-                {assignedWos.length + doingWos.length}
+                {taskCount}
               </span>
-            )}
-          </div>
+            </div>
 
-          {assignedWos.length + doingWos.length === 0 ? (
-            <SurfaceCard className="p-5 text-sm text-muted-foreground">
-              Belum ada tugas baru. Check-in dulu, lalu terima tugas atau mulai
-              pekerjaan lewat tombol tambah.
-            </SurfaceCard>
-          ) : (
             <div className="space-y-3">
               {doingWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
@@ -280,8 +276,64 @@ export function KaryawanHomePage() {
                 </SurfaceCard>
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        )}
+
+        {/* Pekerjaan terakhir yang sudah diselesaikan */}
+        {latestDoneWos.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-foreground">
+                Pekerjaan terakhir
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate("/work-orders")}
+                className="flex items-center gap-1 text-xs font-semibold text-foreground underline-offset-2 hover:underline cursor-pointer"
+              >
+                <span>Lihat semua</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <SurfaceCard className="divide-y divide-border/60">
+              {latestDoneWos.map((wo) => (
+                <button
+                  key={wo.id}
+                  type="button"
+                  onClick={() => setDetailWoId(wo.id)}
+                  className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      {woClientTitle(wo)}
+                    </p>
+                    {wo.totalAmount !== null && (
+                      <span className="shrink-0 text-sm font-extrabold text-foreground">
+                        {formatRupiah(wo.totalAmount)}
+                      </span>
+                    )}
+                  </div>
+                  {wo.vehicleInfo && (
+                    <p className="truncate text-xs text-muted-foreground">
+                      {wo.vehicleInfo}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {wo.plateNumber && (
+                      <span className="rounded-md bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-background">
+                        {wo.plateNumber}
+                      </span>
+                    )}
+                    <PaymentStatusBadge status={wo.paymentStatus} />
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {formatDate(wo.updatedAt)}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </SurfaceCard>
+          </section>
+        )}
       </div>
 
       <BottomNav />
@@ -294,6 +346,7 @@ export function KaryawanHomePage() {
         workOrder={completingWo}
         onClose={() => setCompletingWo(null)}
       />
+      <WoDetailSheet workOrder={detailWo} onClose={() => setDetailWoId(null)} />
     </div>
   );
 }

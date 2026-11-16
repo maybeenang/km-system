@@ -1,10 +1,19 @@
 import { useMemo, useState, useDeferredValue } from "react";
-import { CheckCircle2, Plus, Search, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/lib/format";
 import type { WorkOrderItem } from "@/services/work-order-service";
-import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
+import {
+  useAcceptWorkOrderMutation,
+  useWorkOrdersInfiniteQuery,
+} from "@/hooks/use-work-orders";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +26,7 @@ import {
 import { CreateWorkOrderSheet } from "@/components/work-orders/create-work-order-sheet";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
+import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { WoFilterSheet } from "@/components/work-orders/wo-filter-sheet";
 import { woClientTitle } from "@/components/work-orders/wo-title";
 import type { WorkOrderFilters } from "@/hooks/use-work-orders";
@@ -33,6 +43,8 @@ export function WorkOrdersPage() {
   const [showFilter, setShowFilter] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
+  const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
+  const acceptWoMutation = useAcceptWorkOrderMutation();
   // Track by id and derive the fresh object from list data so the detail
   // sheet behind the edit sheet updates right after a successful edit.
   const [detailWoId, setDetailWoId] = useState<number | null>(null);
@@ -161,6 +173,36 @@ export function WorkOrdersPage() {
                     </span>
                   )}
                 </div>
+                {wo.workStatus === "PENDING" && wo.assignedTo === userId && (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      disabled={acceptWoMutation.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRejectingWo(wo);
+                      }}
+                    >
+                      Tolak
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="flex-1"
+                      disabled={acceptWoMutation.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        acceptWoMutation.mutate(wo.id);
+                      }}
+                    >
+                      <span>Terima tugas</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
                 {wo.workStatus === "DOING" && wo.assignedTo === userId && (
                   <Button
                     type="button"
@@ -207,13 +249,14 @@ export function WorkOrdersPage() {
         onApply={setFilters}
       />
       <CreateWorkOrderSheet open={showCreate} onOpenChange={setShowCreate} />
-      <WoDetailSheet
-        workOrder={detailWo}
-        onClose={() => setDetailWoId(null)}
-      />
+      <WoDetailSheet workOrder={detailWo} onClose={() => setDetailWoId(null)} />
       <CompleteWorkOrderSheet
         workOrder={completingWo}
         onClose={() => setCompletingWo(null)}
+      />
+      <RejectWorkOrderSheet
+        workOrder={rejectingWo}
+        onClose={() => setRejectingWo(null)}
       />
     </div>
   );

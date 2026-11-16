@@ -49,8 +49,20 @@ export function CreateClientSheet({
       onOpenChange={onOpenChange}
       title="Tambah client"
       description="Client baru langsung bisa dipilih"
+      footer={
+        <Button
+          type="submit"
+          form="create-client-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan client"}
+        </Button>
+      }
     >
       <form
+        id="create-client-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate(
             {
@@ -66,8 +78,8 @@ export function CreateClientSheet({
                 onCreated?.(client);
                 onOpenChange(false);
               },
-            }
-          )
+            },
+          ),
         )}
         className="space-y-4 pt-2"
       >
@@ -106,15 +118,6 @@ export function CreateClientSheet({
             placeholder="Jl. Asia Afrika 88"
           />
         </FieldGroup>
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menyimpan..." : "Simpan client"}
-        </Button>
       </form>
     </BottomSheet>
   );

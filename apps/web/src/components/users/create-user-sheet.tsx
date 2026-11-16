@@ -67,13 +67,29 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Tambah user">
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tambah user"
+      footer={
+        <Button
+          type="submit"
+          form="create-user-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan user"}
+        </Button>
+      }
+    >
       <form
+        id="create-user-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate({
             ...v,
             phone: v.phone?.trim() ? v.phone.trim() : null,
-          })
+          }),
         )}
         className="space-y-4 pt-2"
       >
@@ -149,7 +165,7 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
                     "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                     selected
                       ? "border-foreground bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {b.name}
@@ -174,14 +190,14 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
                   onClick={() =>
                     form.setValue(
                       "permissionIds",
-                      toggleId(permissionIds, p.id)
+                      toggleId(permissionIds, p.id),
                     )
                   }
                   className={cn(
                     "rounded-xl border px-2.5 py-1 font-mono text-xs transition-colors cursor-pointer",
                     selected
                       ? "border-foreground bg-primary font-semibold text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {p.slug}
@@ -190,15 +206,6 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
             })}
           </div>
         </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menyimpan..." : "Simpan user"}
-        </Button>
       </form>
     </BottomSheet>
   );

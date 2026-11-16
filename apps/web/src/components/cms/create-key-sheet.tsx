@@ -49,8 +49,24 @@ export function CreateKeySheet({ open, onOpenChange }: CreateKeySheetProps) {
   });
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Tambah Key CMS">
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tambah Key CMS"
+      footer={
+        <Button
+          type="submit"
+          form="create-key-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan Key"}
+        </Button>
+      }
+    >
       <form
+        id="create-key-form"
         onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
         className="space-y-4 pt-2"
       >
@@ -98,7 +114,7 @@ export function CreateKeySheet({ open, onOpenChange }: CreateKeySheetProps) {
                       ? "false"
                       : nextType === "json"
                         ? "[]"
-                        : ""
+                        : "",
                   );
                 }}
               >
@@ -133,14 +149,6 @@ export function CreateKeySheet({ open, onOpenChange }: CreateKeySheetProps) {
             )}
           />
         </FieldGroup>
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menyimpan..." : "Simpan Key"}
-        </Button>
       </form>
     </BottomSheet>
   );

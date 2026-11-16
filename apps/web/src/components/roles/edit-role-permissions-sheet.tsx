@@ -31,7 +31,7 @@ export function EditRolePermissionsSheet({
 
   const toggle = (id: number) => {
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
@@ -43,6 +43,21 @@ export function EditRolePermissionsSheet({
       }}
       title={role ? `Ubah role: ${role.name}` : "Ubah role"}
       description={role?.description ?? undefined}
+      footer={
+        role ? (
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            disabled={mutation.isPending}
+            onClick={() =>
+              mutation.mutate({ roleId: role.id, permissionIds: selectedIds })
+            }
+          >
+            {mutation.isPending ? "Menyimpan..." : "Simpan role"}
+          </Button>
+        ) : undefined
+      }
     >
       {role && (
         <div className="space-y-4 pt-2">
@@ -51,7 +66,7 @@ export function EditRolePermissionsSheet({
               <AlertDescription>
                 {getApiErrorMessage(
                   mutation.error,
-                  "Gagal menyimpan permission role."
+                  "Gagal menyimpan permission role.",
                 )}
               </AlertDescription>
             </Alert>
@@ -90,18 +105,6 @@ export function EditRolePermissionsSheet({
               );
             })}
           </SurfaceCard>
-
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            disabled={mutation.isPending}
-            onClick={() =>
-              mutation.mutate({ roleId: role.id, permissionIds: selectedIds })
-            }
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan role"}
-          </Button>
         </div>
       )}
     </BottomSheet>

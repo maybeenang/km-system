@@ -34,8 +34,24 @@ export function CreateBranchSheet({
   });
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Tambah cabang">
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tambah cabang"
+      footer={
+        <Button
+          type="submit"
+          form="create-branch-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan cabang"}
+        </Button>
+      }
+    >
       <form
+        id="create-branch-form"
         onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
         className="space-y-4 pt-2"
       >
@@ -52,14 +68,6 @@ export function CreateBranchSheet({
           label="Nama cabang"
           placeholder="Cabang C — Bekasi"
         />
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menyimpan..." : "Simpan cabang"}
-        </Button>
       </form>
     </BottomSheet>
   );

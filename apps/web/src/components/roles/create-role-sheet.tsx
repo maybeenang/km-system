@@ -46,19 +46,35 @@ export function CreateRoleSheet({
 
   const toggle = (id: number) => {
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Tambah role">
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tambah role"
+      footer={
+        <Button
+          type="submit"
+          form="create-role-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menyimpan..." : "Simpan role"}
+        </Button>
+      }
+    >
       <form
+        id="create-role-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate({
             name: v.name,
             description: v.description?.trim() ? v.description.trim() : null,
             permissionIds: selectedIds,
-          })
+          }),
         )}
         className="space-y-4 pt-2"
       >
@@ -116,15 +132,6 @@ export function CreateRoleSheet({
             })}
           </SurfaceCard>
         </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menyimpan..." : "Simpan role"}
-        </Button>
       </form>
     </BottomSheet>
   );

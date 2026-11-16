@@ -94,7 +94,7 @@ export function CreateWorkOrderSheet({
   });
 
   const branchId = form.watch("branchId");
-  const assignedTo = form.watch("assignedTo");
+
   const effectiveBranchId = singleBranchId ?? branchId;
   const { data: members = [] } = useBranchMembersQuery(
     canAssign && effectiveBranchId ? effectiveBranchId : undefined,
@@ -119,8 +119,8 @@ export function CreateWorkOrderSheet({
     }
   }, [open, form, singleBranchId, canViewPrice, basePriceSetting]);
 
-  const isAssignFlow =
-    canAssign && !selfReport && typeof assignedTo === "number";
+  // Assign flow is determined by the toggle, not by whether an employee was picked yet.
+  const isAssignFlow = canAssign && !selfReport;
 
   const mutation = useCreateWorkOrderMutation(() => {
     form.reset();
@@ -139,7 +139,7 @@ export function CreateWorkOrderSheet({
 
   const onSubmit = form.handleSubmit((v) => {
     // Client-side guard: assigning requires picking an employee.
-    if (canAssign && !selfReport && typeof v.assignedTo !== "number") {
+    if (isAssignFlow && typeof v.assignedTo !== "number") {
       form.setError("assignedTo", { message: "Pilih karyawan penerima tugas" });
       return;
     }
@@ -157,7 +157,10 @@ export function CreateWorkOrderSheet({
         vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
         description: v.description?.trim() ? v.description.trim() : null,
         totalAmount: canViewPrice ? v.totalAmount : undefined,
-        assignedTo: typeof v.assignedTo === "number" ? v.assignedTo : undefined,
+        assignedTo:
+          isAssignFlow && typeof v.assignedTo === "number"
+            ? v.assignedTo
+            : undefined,
       },
       files: {
         before: beforeFile ?? undefined,
@@ -177,8 +180,23 @@ export function CreateWorkOrderSheet({
           ? "Ditugaskan ke karyawan lain (menunggu konfirmasi)"
           : "Laporan pekerjaan langsung (langsung selesai)"
       }
+      footer={
+        <Button
+          type="submit"
+          form="create-wo-form"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending
+            ? "Menyimpan..."
+            : isAssignFlow
+              ? "Tugaskan pekerjaan"
+              : "Laporkan pekerjaan"}
+        </Button>
+      }
     >
-      <form onSubmit={onSubmit} className="space-y-4 pt-2">
+      <form id="create-wo-form" onSubmit={onSubmit} className="space-y-4 pt-2">
         {mutation.isError && !afterError && (
           <Alert variant="destructive">
             <AlertDescription>
@@ -263,7 +281,15 @@ export function CreateWorkOrderSheet({
             <label className="flex cursor-pointer items-center gap-2.5">
               <Switch
                 checked={selfReport}
-                onCheckedChange={(checked) => setSelfReport(checked)}
+                onCheckedChange={(checked) => {
+                  setSelfReport(checked);
+                  if (checked) {
+                    form.setValue("assignedTo", "");
+                    form.clearErrors("assignedTo");
+                  } else {
+                    setAfterPhotoError(null);
+                  }
+                }}
                 size="sm"
                 aria-label="Untuk diri sendiri"
               />
@@ -272,7 +298,7 @@ export function CreateWorkOrderSheet({
               </span>
             </label>
 
-            {!selfReport && (
+            {isAssignFlow && (
               <FormField
                 control={form.control}
                 name="assignedTo"
@@ -341,7 +367,7 @@ export function CreateWorkOrderSheet({
           )}
         </FieldGroup>
 
-        {/* Photos: only for the self report flow (direct DONE). */}
+        {/* Photos: hidden when assigning to another employee; shown for self report (direct DONE). */}
         {!isAssignFlow && (
           <div className="space-y-2">
             <p className="text-sm font-semibold text-foreground">
@@ -366,19 +392,6 @@ export function CreateWorkOrderSheet({
             </div>
           </div>
         )}
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending
-            ? "Menyimpan..."
-            : isAssignFlow
-              ? "Tugaskan pekerjaan"
-              : "Laporkan pekerjaan"}
-        </Button>
       </form>
 
       <CreateClientSheet

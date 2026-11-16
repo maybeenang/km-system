@@ -50,30 +50,8 @@ export function EditBranchSheet({ branch, onClose }: EditBranchSheetProps) {
       }}
       title="Ubah cabang"
       description={branch ? `ID #${branch.id}` : undefined}
-    >
-      {branch && (
-        <form
-          onSubmit={form.handleSubmit((v) =>
-            updateMutation.mutate({ id: branch.id, name: v.name })
-          )}
-          className="space-y-4 pt-2"
-        >
-          {(updateMutation.isError || deleteMutation.isError) && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {getApiErrorMessage(
-                  updateMutation.error || deleteMutation.error,
-                  "Gagal memproses cabang."
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
-          <FormField
-            control={form.control}
-            name="name"
-            label="Nama cabang"
-            placeholder="Nama cabang"
-          />
+      footer={
+        branch ? (
           <div className="flex gap-2">
             <Button
               type="button"
@@ -87,6 +65,7 @@ export function EditBranchSheet({ branch, onClose }: EditBranchSheetProps) {
             </Button>
             <Button
               type="submit"
+              form="edit-branch-form"
               size="lg"
               className="flex-1"
               disabled={updateMutation.isPending}
@@ -94,6 +73,33 @@ export function EditBranchSheet({ branch, onClose }: EditBranchSheetProps) {
               {updateMutation.isPending ? "Menyimpan..." : "Simpan cabang"}
             </Button>
           </div>
+        ) : undefined
+      }
+    >
+      {branch && (
+        <form
+          id="edit-branch-form"
+          onSubmit={form.handleSubmit((v) =>
+            updateMutation.mutate({ id: branch.id, name: v.name }),
+          )}
+          className="space-y-4 pt-2"
+        >
+          {(updateMutation.isError || deleteMutation.isError) && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {getApiErrorMessage(
+                  updateMutation.error || deleteMutation.error,
+                  "Gagal memproses cabang.",
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          <FormField
+            control={form.control}
+            name="name"
+            label="Nama cabang"
+            placeholder="Nama cabang"
+          />
         </form>
       )}
     </BottomSheet>

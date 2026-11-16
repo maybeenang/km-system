@@ -51,8 +51,21 @@ export function RejectWorkOrderSheet({
       }}
       title="Tolak tugas"
       description={wo ? `WO #${wo.id} — ${wo.plateNumber}` : undefined}
+      footer={
+        <Button
+          type="submit"
+          form="reject-wo-form"
+          variant="destructive"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Menolak..." : "Kirim penolakan"}
+        </Button>
+      }
     >
       <form
+        id="reject-wo-form"
         onSubmit={form.handleSubmit((v) => {
           if (!wo) return;
           mutation.mutate({ id: wo.id, reason: v.reason.trim() });
@@ -74,16 +87,6 @@ export function RejectWorkOrderSheet({
           required
           placeholder="Sedang menangani pekerjaan lain"
         />
-
-        <Button
-          type="submit"
-          variant="destructive"
-          size="lg"
-          className="w-full"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending ? "Menolak..." : "Kirim penolakan"}
-        </Button>
       </form>
     </BottomSheet>
   );

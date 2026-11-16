@@ -72,7 +72,7 @@ export function BottomSheet({
         <div className="flex-1 overflow-y-auto px-5 pb-6">{children}</div>
 
         {footer ? (
-          <DrawerFooter className="mt-auto shrink-0 px-5 pt-2 pb-5">
+          <DrawerFooter className="mt-auto shrink-0 border-t border-border/60 bg-card px-5 pt-3 pb-5">
             {footer}
           </DrawerFooter>
         ) : null}

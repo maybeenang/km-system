@@ -90,9 +90,23 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
       }}
       title="Ubah user"
       description={user ? `@${user.username}` : undefined}
+      footer={
+        user ? (
+          <Button
+            type="submit"
+            form="edit-user-form"
+            size="lg"
+            className="w-full"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
+          </Button>
+        ) : undefined
+      }
     >
       {user && (
         <form
+          id="edit-user-form"
           onSubmit={form.handleSubmit((v) =>
             mutation.mutate({
               id: user.id,
@@ -105,7 +119,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
                 branchIds: v.branchIds,
                 permissionIds: v.permissionIds,
               },
-            })
+            }),
           )}
           className="space-y-4 pt-2"
         >
@@ -168,7 +182,9 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
                   onChange={(e) => field.onChange(e.target.value === "true")}
                 >
                   <NativeSelectOption value="true">Aktif</NativeSelectOption>
-                  <NativeSelectOption value="false">Nonaktif</NativeSelectOption>
+                  <NativeSelectOption value="false">
+                    Nonaktif
+                  </NativeSelectOption>
                 </NativeSelect>
               )}
             />
@@ -191,7 +207,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
                       "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                       selected
                         ? "border-foreground bg-primary text-primary-foreground"
-                        : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {b.name}
@@ -216,14 +232,14 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
                     onClick={() =>
                       form.setValue(
                         "permissionIds",
-                        toggleId(permissionIds, p.id)
+                        toggleId(permissionIds, p.id),
                       )
                     }
                     className={cn(
                       "rounded-xl border px-2.5 py-1 font-mono text-xs transition-colors cursor-pointer",
                       selected
                         ? "border-foreground bg-primary font-semibold text-primary-foreground"
-                        : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {p.slug}
@@ -232,15 +248,6 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
               })}
             </div>
           </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
-          </Button>
         </form>
       )}
     </BottomSheet>

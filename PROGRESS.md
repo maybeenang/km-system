@@ -3,11 +3,14 @@
 Ringkasan progres pengembangan untuk handoff antar session.
 
 ## 1. Setup & Rules
+
 - `AGENTS.md`: aturan komunikasi, arsitektur monorepo (`apps/api`, `apps/web`, `packages/shared`), konvensi Hono, Drizzle, dan Zod.
 - `.agents/skills/hono`: skill Hono terpasang lokal untuk project ini.
 
 ## 2. Database (`apps/api/src/db/`)
+
 Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (terakhir `0004_parallel_azazel.sql`):
+
 - `branches`: `id`, `name`, `createdAt`
 - `clients`: `id`, `name`, `showroomName` (nullable), `phone`, `address`, `createdAt`
 - `roles`: `super-admin`, `owner`, `karyawan`
@@ -25,6 +28,7 @@ Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal
 - `audit_logs`: log aktivitas permanen
 
 Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
+
 - Default branch: `Cabang Pusat` (`id: 1`)
 - Default client: `Pelanggan Umum` (`id: 1`)
 - Default user: `username: "superadmin"`, `password: "password123"` (role `super-admin`, branch `1`)
@@ -32,6 +36,7 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - Mapping permission baru (`wo.assign`, `wo.view_price`) ke role
 
 ## 3. REST API (`apps/api/src/`)- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
+
 - `apps/api/src/middlewares/auth.ts`:
   - `authMiddleware`: verifikasi `Authorization: Bearer <token>` via `jose`
   - `requirePermission(slug)`: cek permission dari `c.get("user").permissions`
@@ -58,6 +63,7 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - Unit test & coverage (`pnpm --filter @bengkel/api test`): **29 passed (29)**
 
 ## 4. Frontend (`apps/web/`)
+
 - **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
 - **UI System**: shadcn/ui (`button`, `input`, `label`, `field`, `drawer`, `native-select`, `alert`, `tabs`, `switch`, `checkbox`, `combobox` — semua primitive `@base-ui/react`) + komponen reusable (`FormField` dengan red-asterisk `required`, `BottomSheet` dengan `headerAction`, `PageHeader`, `SurfaceCard`, `InfoRow`, `SettingsMenuItem`), font `@fontsource-variable/plus-jakarta-sans`, token warna di `index.css` (`--color-popover`, `--color-accent`, dll).
 - **Arsitektur**:
@@ -70,6 +76,10 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
   - `/` (`HomeDispatcher`: `admin-home-page.tsx` untuk `super-admin`/`owner`, `karyawan-home-page.tsx` untuk `karyawan` + `BottomNav`)
   - `/work-orders` (`work-orders-page.tsx`): search + tombol filter (bottom sheet: waktu/cabang/karyawan/pembayaran, badge filter aktif), tombol "Tambah pekerjaan" full-width, list infinite scroll; klik item → detail read-only (nested edit sheet menumpuk dari header); create sheet: branch hidden single-branch, **client Combobox searchable** (`ui/combobox.tsx`, Base UI) + inline "Client belum ada? Buat baru" (auto-select setelah dibuat), switch self-report/assign, `PhotoInput` tile (label + required star di atas, preview blob auth, error ring inline, timestamp); edit sheet: gating harga (`wo.view_price`), gating payment (`wo.status_hutang`/`wo.status_lunas`), status terkunci saat `DONE`, reject reason
   - **Work Order UX (terkini)**: PhotoInput/PhotoView pakai aspect `4/3` (persegi panjang landscape); input foto dipindah ke akhir form (setelah semua field, sebelum tombol submit) di create/edit/complete sheet; edit sheet tombol simpan `type="button"` + `onClick={form.handleSubmit(...)}` karena di luar `<form>`; title item/ sheet memprioritaskan `Nama Client — Showroom` (`woClientTitle`), plat nomor sebagai chip hitam-putih mono (`rounded-md`); label "Plat nomor" (bukan nomor polisi); badge status berwarna (PENDING abu, ASSIGNED biru, DOING amber, REJECTED merah, DONE hijau; HUTANG oranye, LUNAS hijau); foto layout vertikal (bukan grid 2 kolom); gambar klik → zoom via `react-medium-image-zoom` (blob auth); `#id` dihapus dari card; CTA "Selesaikan" di card list untuk WO `DOING` milik user; field kosong (kendaraan/deskripsi) tidak dirender (tanpa fallback "-")
+  - **Create WO flow**: toggle "Untuk diri sendiri" menentukan flow. Off (assign ke karyawan lain) → input foto disembunyikan sejak toggle dimatikan (tanpa menunggu karyawan dipilih), status `PENDING`. On (diri sendiri) → `assignedTo` direset, foto after wajib, status langsung `DONE`.
+  - **Sticky submit di BottomSheet**: semua sheet berbentuk form menaruh tombol submit di prop `footer` `BottomSheet` (fixed di bawah, tidak ikut scroll) dengan atribut `form="<id>"`; `edit-value-sheet` (CMS) dikecualikan karena punya banyak tombol simpan per cabang.
+  - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan).
+  - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
   - `/profile` (`profile-page.tsx`)
   - `/settings` (`settings-page.tsx`)
@@ -81,5 +91,6 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
   - `/settings/audit-logs` (`audit-logs-page.tsx` — filter rentang tanggal, infinite scroll, detail payload)
 
 ## 5. Next Step
+
 - **Frontend Operasional (`apps/web`)**: Clients (`/clients`), Expenses (`/expenses`), Tutup Buku (`/closings`), Pantau Lokasi (`/locations`), Chart di Dashboard.
 - **Keputusan pending**: `ui/checkbox.tsx` saat ini tidak terpakai (edit sheet pakai `Switch`) — hapus atau simpan.

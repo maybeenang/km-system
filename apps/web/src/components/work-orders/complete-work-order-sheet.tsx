@@ -137,15 +137,37 @@ export function CompleteWorkOrderSheet({
       }}
       title="Selesaikan pekerjaan"
       description={wo ? woClientTitle(wo) : undefined}
+      footer={
+        wo ? (
+          <Button
+            type="submit"
+            form="complete-wo-form"
+            size="lg"
+            className="w-full"
+            disabled={updateMutation.isPending || uploadMutation.isPending}
+          >
+            <CheckCircle2 className="h-5 w-5" />
+            <span>
+              {updateMutation.isPending || uploadMutation.isPending
+                ? "Menyelesaikan..."
+                : "Tandai selesai"}
+            </span>
+          </Button>
+        ) : undefined
+      }
     >
       {wo && (
-        <form onSubmit={onSubmit} className="space-y-4 pt-2">
+        <form
+          id="complete-wo-form"
+          onSubmit={onSubmit}
+          className="space-y-4 pt-2"
+        >
           {(updateMutation.isError || uploadMutation.isError) && (
             <Alert variant="destructive">
               <AlertDescription>
                 {getApiErrorMessage(
                   updateMutation.error ?? uploadMutation.error,
-                  "Gagal menyelesaikan pekerjaan."
+                  "Gagal menyelesaikan pekerjaan.",
                 )}
               </AlertDescription>
             </Alert>
@@ -216,20 +238,6 @@ export function CompleteWorkOrderSheet({
               />
             </div>
           </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full"
-            disabled={updateMutation.isPending || uploadMutation.isPending}
-          >
-            <CheckCircle2 className="h-5 w-5" />
-            <span>
-              {updateMutation.isPending || uploadMutation.isPending
-                ? "Menyelesaikan..."
-                : "Tandai selesai"}
-            </span>
-          </Button>
         </form>
       )}
     </BottomSheet>
