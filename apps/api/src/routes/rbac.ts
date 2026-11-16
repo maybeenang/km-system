@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { PERMISSIONS } from "@bengkel/shared";
+import { accessIdentifierSchema, PERMISSIONS } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   createRole,
@@ -31,7 +31,7 @@ rbacRoute.post(
   zValidator(
     "json",
     z.object({
-      name: z.string().min(1),
+      name: accessIdentifierSchema,
       description: z.string().optional().nullable(),
       permissionIds: z.array(z.number().int()).optional(),
     })

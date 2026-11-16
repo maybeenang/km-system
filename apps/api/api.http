@@ -63,6 +63,17 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/rbac/permissions
 Authorization: Bearer {{token}}
 
+### RBAC - Create Role (name: lowercase letters, digits, - and _ only)
+POST {{baseUrl}}/api/rbac/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "admin-cabang",
+  "description": "Administrator cabang",
+  "permissionIds": [1]
+}
+
 ### Users - List
 GET {{baseUrl}}/api/users
 Authorization: Bearer {{token}}
@@ -126,11 +137,11 @@ Authorization: Bearer {{token}}
 DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
 Authorization: Bearer {{token}}
 
-### Work Orders - List (includes completedAt for DONE; price hidden without wo.view_price; ?assignedTo=1 filters by assignee)
+### Work Orders - List (includes completedAt for DONE; price hidden without wo-view_price; ?assignedTo=1 filters by assignee)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Work Orders - Assign to another employee (requires wo.assign) -> PENDING
+### Work Orders - Assign to another employee (requires wo-assign) -> PENDING
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -220,7 +231,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/files/work-orders/1/after-1700000000-abc123.jpg
 Authorization: Bearer {{token}}
 
-### Branches - Members for assignment dropdown (requires wo.assign)
+### Branches - Members for assignment dropdown (requires wo-assign)
 GET {{baseUrl}}/api/branches/1/members
 Authorization: Bearer {{token}}
 

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { PERMISSIONS } from "@bengkel/shared";
 import { refreshAccessToken } from "./lib/api";
 import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
@@ -17,11 +18,8 @@ import { PermissionsPage } from "./pages/permissions-page";
 import { AuditLogsPage } from "./pages/audit-logs-page";
 
 function HomeDispatcher() {
-  const user = useAuthStore((s) => s.user);
-  if (
-    user?.roleName.toLocaleLowerCase() === "super-admin" ||
-    user?.roleName.toLocaleLowerCase() === "owner"
-  ) {
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  if (hasPermission(PERMISSIONS.REPORT_VIEW_PROFIT)) {
     return <AdminHomePage />;
   }
   return <KaryawanHomePage />;

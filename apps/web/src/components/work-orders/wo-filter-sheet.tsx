@@ -155,7 +155,7 @@ export function WoFilterSheet({
           </div>
         )}
 
-        {/* Karyawan (butuh wo.assign + cabang terpilih) */}
+        {/* Karyawan (butuh wo-assign + cabang terpilih) */}
         {canAssign && branchId !== undefined && (
           <div className="space-y-2">
             <p className="text-sm font-semibold text-foreground">Karyawan</p>

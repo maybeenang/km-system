@@ -167,7 +167,7 @@ export async function createWorkOrder(
     return { missingAfterPhoto: true as const, data: null };
   }
 
-  // Price: users without wo.view_price never send prices — fill from CMS
+  // Price: users without wo-view_price never send prices — fill from CMS
   // base_price (branch override aware). Stored as a plain number snapshot.
   const basePrice = await getBasePrice(db, input.branchId);
   const totalAmount =

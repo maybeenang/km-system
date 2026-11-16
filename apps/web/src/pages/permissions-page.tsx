@@ -35,7 +35,7 @@ export function PermissionsPage() {
   const grouped = useMemo(() => {
     const map = new Map<string, PermissionItem[]>();
     for (const p of filtered) {
-      const prefix = p.slug.split(".")[0] || "lainnya";
+      const prefix = p.slug.split("-")[0] || "lainnya";
       const list = map.get(prefix) ?? [];
       list.push(p);
       map.set(prefix, list);

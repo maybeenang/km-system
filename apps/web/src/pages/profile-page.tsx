@@ -78,7 +78,7 @@ export function ProfilePage() {
           </div>
         </SurfaceCard>
 
-        {/* Kontrol Sistem (gated by cms.manage_access) */}
+        {/* Kontrol Sistem (gated by cms-manage_access) */}
         {hasPermission(PERMISSIONS.CMS_MANAGE_ACCESS) && (
           <SurfaceCard
             role="button"

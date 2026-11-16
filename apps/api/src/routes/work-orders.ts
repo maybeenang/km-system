@@ -131,7 +131,7 @@ woRoute.post("/", async (c) => {
   }
 
   if (!user.permissions.includes(PERMISSIONS.WO_CREATE) && user.roleName !== "super-admin") {
-    return c.json({ error: "Forbidden: wo.create required" }, 403);
+    return c.json({ error: "Forbidden: wo-create required" }, 403);
   }
 
   const res = await createWorkOrder(
@@ -143,7 +143,7 @@ woRoute.post("/", async (c) => {
   );
 
   if (res.forbidden) {
-    return c.json({ error: "Forbidden: wo.assign required" }, 403);
+    return c.json({ error: "Forbidden: wo-assign required" }, 403);
   }
   if (res.missingAfterPhoto) {
     return c.json(
@@ -166,19 +166,19 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
       body.totalAmount !== undefined &&
       !user.permissions.includes(PERMISSIONS.WO_EDIT_PRICE)
     ) {
-      return c.json({ error: "Forbidden: wo.edit_price required" }, 403);
+      return c.json({ error: "Forbidden: wo-edit_price required" }, 403);
     }
     if (
       body.paymentStatus === "HUTANG" &&
       !user.permissions.includes(PERMISSIONS.WO_STATUS_HUTANG)
     ) {
-      return c.json({ error: "Forbidden: wo.status_hutang required" }, 403);
+      return c.json({ error: "Forbidden: wo-status_hutang required" }, 403);
     }
     if (
       body.paymentStatus === "LUNAS" &&
       !user.permissions.includes(PERMISSIONS.WO_STATUS_LUNAS)
     ) {
-      return c.json({ error: "Forbidden: wo.status_lunas required" }, 403);
+      return c.json({ error: "Forbidden: wo-status_lunas required" }, 403);
     }
   }
 

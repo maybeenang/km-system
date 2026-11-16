@@ -14,10 +14,6 @@ export function BottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const user = useAuthStore((s) => s.user);
-
-  const isAdmin =
-    user?.roleName === "super-admin" || user?.roleName === "owner";
 
   const items = [
     { icon: Home, label: "Beranda", path: "/", show: true },
@@ -32,7 +28,6 @@ export function BottomNav() {
       label: "Keuangan",
       path: "/expenses",
       show:
-        isAdmin ||
         hasPermission(PERMISSIONS.EXP_VIEW_ALL) ||
         hasPermission(PERMISSIONS.REPORT_VIEW_PROFIT),
     },
@@ -40,7 +35,7 @@ export function BottomNav() {
       icon: MapPin,
       label: "Lokasi",
       path: "/locations",
-      show: isAdmin || hasPermission(PERMISSIONS.BRANCH_VIEW_ALL),
+      show: hasPermission(PERMISSIONS.BRANCH_VIEW_ALL),
     },
     { icon: User, label: "Profil", path: "/profile", show: true },
   ].filter((item) => item.show);

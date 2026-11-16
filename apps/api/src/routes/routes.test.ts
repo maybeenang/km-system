@@ -104,8 +104,8 @@ describe("Auth Routes", () => {
           isActive: true,
         },
       ],
-      [{ slug: "wo.create" }],
-      [{ slug: "cms.manage_access" }],
+      [{ slug: "wo-create" }],
+      [{ slug: "cms-manage_access" }],
       [{ branchId: 1 }]
     );
 
@@ -119,7 +119,7 @@ describe("Auth Routes", () => {
       user: { permissions: string[] };
     };
     expect(body.accessToken).toBeTruthy();
-    expect(body.user.permissions).toContain("wo.create");
+    expect(body.user.permissions).toContain("wo-create");
     const setCookieHeader = res.headers.get("set-cookie") ?? "";
     expect(setCookieHeader).toContain("refresh_token=");
     const cookieMatch = setCookieHeader.match(/refresh_token=([^;]+)/);
@@ -138,8 +138,8 @@ describe("Auth Routes", () => {
           isActive: true,
         },
       ],
-      [{ slug: "wo.create" }],
-      [{ slug: "cms.manage_access" }],
+      [{ slug: "wo-create" }],
+      [{ slug: "cms-manage_access" }],
       [{ branchId: 1 }]
     );
     const refreshRes = await req("/api/auth/refresh", {
@@ -190,7 +190,7 @@ describe("Auth Routes", () => {
 });
 
 describe("Branches Routes", () => {
-  it("GET /api/branches - branch.view_all", async () => {
+  it("GET /api/branches - branch-view_all", async () => {
     const token = await makeToken([PERMISSIONS.BRANCH_VIEW_ALL]);
     mockQueue.push([{ id: 1, name: "Pusat" }]);
     const res = await req("/api/branches?cursor=10&limit=10", {}, token);
@@ -274,7 +274,7 @@ describe("RBAC Routes", () => {
     mockQueue.push([{ id: 1, name: "super-admin" }], [{ roleId: 1, permissionId: 1 }]);
     expect((await req("/api/rbac/roles", {}, token)).status).toBe(200);
 
-    mockQueue.push([{ id: 1, slug: "wo.create" }]);
+    mockQueue.push([{ id: 1, slug: "wo-create" }]);
     expect((await req("/api/rbac/permissions", {}, token)).status).toBe(200);
 
     expect((await req("/api/rbac/roles/abc/permissions", { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) }, token)).status).toBe(400);
@@ -462,7 +462,7 @@ describe("Work Orders Routes", () => {
     const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], []);
     expect((await req("/api/work-orders", {}, noBranchToken)).status).toBe(200);
 
-    // POST without wo.create -> 403
+    // POST without wo-create -> 403
     const basicToken = await makeToken([], [1], "karyawan");
     expect(
       (

@@ -43,6 +43,13 @@
       "when": 1794854577527,
       "tag": "0005_keen_tattoo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794856154327,
+      "tag": "0006_odd_inertia",
+      "breakpoints": true
     }
   ]
 }

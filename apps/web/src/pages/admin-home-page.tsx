@@ -6,9 +6,11 @@ import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useProfitQuery } from "@/hooks/use-expenses";
 import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
+import { PERMISSIONS } from "@bengkel/shared";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -23,6 +25,9 @@ function formatRupiah(amount: number): string {
 export function AdminHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const canManageAccess = useAuthStore((s) =>
+    s.hasPermission(PERMISSIONS.CMS_MANAGE_ACCESS),
+  );
   const { data: branchPages } = useBranchesInfiniteQuery(50);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -60,7 +65,30 @@ export function AdminHomePage() {
         </header>
 
         {/* Branch Selector */}
-        {branches.length > 0 && (
+        {branches.length > 0 && !canManageAccess && (
+          <Tabs
+            value={selectedBranchId?.toString() ?? "all"}
+            onValueChange={(value) =>
+              setFilters({ branchId: value === "all" ? undefined : Number(value) })
+            }
+          >
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              <TabsTrigger value="all" className="shrink-0 flex-none">
+                Semua cabang
+              </TabsTrigger>
+              {branches.map((branch) => (
+                <TabsTrigger
+                  key={branch.id}
+                  value={String(branch.id)}
+                  className="shrink-0 flex-none"
+                >
+                  {branch.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {branches.length > 0 && canManageAccess && (
           <div className="flex gap-2 overflow-x-auto pb-1">
             <button
               type="button"

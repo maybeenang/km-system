@@ -15,7 +15,7 @@ export type WorkOrderItem = {
   plateNumber: string;
   vehicleInfo: string | null;
   description: string | null;
-  /** `null` when the caller lacks `wo.view_price`. */
+  /** `null` when the caller lacks `wo-view_price`. */
   totalAmount: number | null;
   paymentStatus: "NA" | "HUTANG" | "LUNAS";
   workStatus: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";

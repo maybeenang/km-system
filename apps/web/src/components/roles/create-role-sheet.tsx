@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { accessIdentifierSchema } from "@bengkel/shared";
 import type { PermissionItem } from "@/services/user-service";
 import { useCreateRoleMutation } from "@/hooks/use-users";
 import { getApiErrorMessage } from "@/lib/error";
@@ -14,7 +15,7 @@ import { SurfaceCard } from "@/components/ui/surface-card";
 import { Switch } from "@/components/ui/switch";
 
 const createRoleSchema = z.object({
-  name: z.string().min(1, "Nama role wajib diisi"),
+  name: accessIdentifierSchema,
   description: z.string().optional(),
 });
 
