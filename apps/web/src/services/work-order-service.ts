@@ -20,6 +20,7 @@ export type WorkOrderItem = {
   paymentStatus: "NA" | "HUTANG" | "LUNAS";
   workStatus: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
   rejectReason: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   beforePhotoCount: number;

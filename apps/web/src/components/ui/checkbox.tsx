@@ -17,7 +17,7 @@ function Checkbox({
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="flex items-center justify-center text-primary-foreground"
+        className="flex items-center justify-center text-card"
       >
         <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} />
       </CheckboxPrimitive.Indicator>

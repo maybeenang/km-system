@@ -2,6 +2,8 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
+Commit terakhir mencakup UI bulk select WO, komponen item daftar, dan waktu selesai pekerjaan.
+
 ## 1. Setup & Rules
 
 - `AGENTS.md`: aturan komunikasi, arsitektur monorepo (`apps/api`, `apps/web`, `packages/shared`), konvensi Hono, Drizzle, dan Zod.
@@ -9,7 +11,7 @@ Ringkasan progres pengembangan untuk handoff antar session.
 
 ## 2. Database (`apps/api/src/db/`)
 
-Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (terakhir `0004_parallel_azazel.sql`):
+Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (terakhir `0005_keen_tattoo.sql`):
 
 - `branches`: `id`, `name`, `createdAt`
 - `clients`: `id`, `name`, `showroomName` (nullable), `phone`, `address`, `createdAt`
@@ -18,7 +20,7 @@ Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal
 - `user_permissions`: direct permission per user (additive terhadap `role_permissions`)
 - `users`: tambah kolom `phone` (nullable)
 - `user_branches`: mapping user ke cabang
-- `work_orders`: `assignedTo`, `closingId`, `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`PENDING | ASSIGNED | DOING | REJECTED | DONE`, default `PENDING`), `rejectReason`, `totalAmount` snapshot angka
+- `work_orders`: `assignedTo`, `closingId`, `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`PENDING | ASSIGNED | DOING | REJECTED | DONE`, default `PENDING`), `rejectReason`, `totalAmount` snapshot angka, `completedAt` waktu pertama ditandai selesai (migrasi mengisi data lama dari audit log jika tersedia)
 - `work_order_photos`: foto before/after WO (`type`, `storageKey`, `mimeType`) — migrasi `0003`
 - `storage_blobs`: fallback blob storage D1 untuk dev — migrasi `0003`
 - `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId`, `closingId`
@@ -78,7 +80,8 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
   - **Work Order UX (terkini)**: PhotoInput/PhotoView pakai aspect `4/3` (persegi panjang landscape); input foto dipindah ke akhir form (setelah semua field, sebelum tombol submit) di create/edit/complete sheet; edit sheet tombol simpan `type="button"` + `onClick={form.handleSubmit(...)}` karena di luar `<form>`; title item/ sheet memprioritaskan `Nama Client — Showroom` (`woClientTitle`), plat nomor sebagai chip hitam-putih mono (`rounded-md`); label "Plat nomor" (bukan nomor polisi); badge status berwarna (PENDING abu, ASSIGNED biru, DOING amber, REJECTED merah, DONE hijau; HUTANG oranye, LUNAS hijau); foto layout vertikal (bukan grid 2 kolom); gambar klik → zoom via `react-medium-image-zoom` (blob auth); `#id` dihapus dari card; CTA "Selesaikan" di card list untuk WO `DOING` milik user; field kosong (kendaraan/deskripsi) tidak dirender (tanpa fallback "-")
   - **Create WO flow**: toggle "Untuk diri sendiri" menentukan flow. Off (assign ke karyawan lain) → input foto disembunyikan sejak toggle dimatikan (tanpa menunggu karyawan dipilih), status `PENDING`. On (diri sendiri) → `assignedTo` direset, foto after wajib, status langsung `DONE`.
   - **Sticky submit di BottomSheet**: semua sheet berbentuk form menaruh tombol submit di prop `footer` `BottomSheet` (fixed di bawah, tidak ikut scroll) dengan atribut `form="<id>"`; `edit-value-sheet` (CMS) dikecualikan karena punya banyak tombol simpan per cabang.
-  - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan).
+  - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan). Item `DONE` menampilkan tanggal dan jam selesai dari `completedAt` dalam waktu Jakarta jika tersedia.
+  - **Bulk status pembayaran (UI awal)**: tombol "Pilih" mengaktifkan checkbox pada daftar WO; hanya WO `DONE` yang belum tutup buku dapat dipilih. Tap item memilih, "Pilih yang tampil" memilih item yang sudah dimuat, dan bar aksi menggantikan navigasi bawah. Item daftar dipisah ke `components/work-orders/work-order-list-item.tsx`. Sheet menampilkan pilihan Hutang/Lunas sesuai permission; tombol simpan masih nonaktif. Belum ada perubahan API atau penyimpanan massal.
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, kartu kas bersih (`report.view_profit`), tombol "Catat pengeluaran" (`exp.create`) → `CreateExpenseSheet` (cabang, judul, nominal, catatan; type selalu `EXPENSE`), filter Semua/Pemasukan/Pengeluaran, list transaksi dikelompokkan per hari + infinite scroll (`exp.view_all`); user tanpa kedua permission di-redirect ke `/`. Hook di `hooks/use-expenses.ts` (`useProfitQuery` dipindah dari `use-home.ts`). Belum ada: kategori, tanggal manual, foto struk, filter periode (tidak ada di API/schema).

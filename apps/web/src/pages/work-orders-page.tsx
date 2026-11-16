@@ -1,14 +1,7 @@
 import { useMemo, useState, useDeferredValue } from "react";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Plus,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
-import { formatRupiah } from "@/lib/format";
 import type { WorkOrderItem } from "@/services/work-order-service";
 import {
   useAcceptWorkOrderMutation,
@@ -17,24 +10,29 @@ import {
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
-import {
-  PaymentStatusBadge,
-  WorkStatusBadge,
-} from "@/components/work-orders/wo-badges";
 import { CreateWorkOrderSheet } from "@/components/work-orders/create-work-order-sheet";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { WoFilterSheet } from "@/components/work-orders/wo-filter-sheet";
-import { woClientTitle } from "@/components/work-orders/wo-title";
+import {
+  isWorkOrderBulkSelectable,
+  WorkOrderListItem,
+} from "@/components/work-orders/work-order-list-item";
 import type { WorkOrderFilters } from "@/hooks/use-work-orders";
+
+type BulkPaymentStatus = "HUTANG" | "LUNAS";
 
 export function WorkOrdersPage() {
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canCreate = hasPermission(PERMISSIONS.WO_CREATE);
+  const canSetHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
+  const canSetLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
+  const canBulkSelect = canSetHutang || canSetLunas;
   const userId = user ? Number(user.id ?? 0) : 0;
 
   const [searchInput, setSearchInput] = useState("");
@@ -42,6 +40,10 @@ export function WorkOrdersPage() {
   const [filters, setFilters] = useState<WorkOrderFilters>({});
   const [showFilter, setShowFilter] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showBulkAction, setShowBulkAction] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState<BulkPaymentStatus | null>(null);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
   const acceptWoMutation = useAcceptWorkOrderMutation();
@@ -69,6 +71,26 @@ export function WorkOrdersPage() {
     useWorkOrdersInfiniteQuery(queryFilters, 20);
 
   const workOrders = data?.pages.flatMap((p) => p.data) ?? [];
+  const selectableIds = workOrders
+    .filter(isWorkOrderBulkSelectable)
+    .map((wo) => wo.id);
+  const selectedCount = selectableIds.filter((id) => selectedIds.has(id)).length;
+  const allSelected =
+    selectableIds.length > 0 && selectedCount === selectableIds.length;
+  const cancelSelection = () => {
+    setIsSelecting(false);
+    setSelectedIds(new Set());
+    setShowBulkAction(false);
+    setBulkStatus(null);
+  };
+  const toggleSelection = (id: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   const detailWo =
     detailWoId !== null
       ? (workOrders.find((w) => w.id === detailWoId) ?? null)
@@ -90,7 +112,10 @@ export function WorkOrdersPage() {
             <Input
               type="search"
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
+              onChange={(e) => {
+                setSearchInput(e.target.value);
+                setSelectedIds(new Set());
+              }}
               placeholder="Cari plat nomor, kendaraan..."
               className="h-12 rounded-2xl bg-card pl-11"
             />
@@ -126,6 +151,48 @@ export function WorkOrdersPage() {
           </Button>
         )}
 
+        {canBulkSelect && (isSelecting || workOrders.length > 0) && (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              {isSelecting
+                ? `${selectedCount} pekerjaan dipilih`
+                : "Pekerjaan selesai dapat dipilih bersama"}
+            </p>
+            {isSelecting ? (
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={selectableIds.length === 0}
+                  onClick={() =>
+                    setSelectedIds(allSelected ? new Set() : new Set(selectableIds))
+                  }
+                >
+                  {allSelected ? "Hapus pilihan" : "Pilih yang tampil"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={cancelSelection}
+                >
+                  Batal
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsSelecting(true)}
+              >
+                Pilih
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* List */}
         {isLoading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
@@ -138,86 +205,19 @@ export function WorkOrdersPage() {
         ) : (
           <SurfaceCard className="divide-y divide-border/60">
             {workOrders.map((wo) => (
-              <button
+              <WorkOrderListItem
                 key={wo.id}
-                type="button"
-                onClick={() => setDetailWoId(wo.id)}
-                className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="truncate text-sm font-bold text-foreground">
-                    {woClientTitle(wo)}
-                  </p>
-                  {wo.totalAmount !== null && (
-                    <span className="shrink-0 text-sm font-extrabold text-foreground">
-                      {formatRupiah(wo.totalAmount)}
-                    </span>
-                  )}
-                </div>
-                {wo.vehicleInfo && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {wo.vehicleInfo}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  {wo.plateNumber && (
-                    <span className="rounded-md bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-background">
-                      {wo.plateNumber}
-                    </span>
-                  )}
-                  <WorkStatusBadge status={wo.workStatus} />
-                  <PaymentStatusBadge status={wo.paymentStatus} />
-                  {wo.assignedToName && (
-                    <span className="text-xs text-muted-foreground">
-                      {wo.assignedToName}
-                    </span>
-                  )}
-                </div>
-                {wo.workStatus === "PENDING" && wo.assignedTo === userId && (
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="flex-1"
-                      disabled={acceptWoMutation.isPending}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRejectingWo(wo);
-                      }}
-                    >
-                      Tolak
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="flex-1"
-                      disabled={acceptWoMutation.isPending}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        acceptWoMutation.mutate(wo.id);
-                      }}
-                    >
-                      <span>Terima tugas</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                )}
-                {wo.workStatus === "DOING" && wo.assignedTo === userId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="w-full"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCompletingWo(wo);
-                    }}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>Selesaikan</span>
-                  </Button>
-                )}
-              </button>
+                workOrder={wo}
+                userId={userId}
+                isSelecting={isSelecting}
+                selected={selectedIds.has(wo.id)}
+                acceptPending={acceptWoMutation.isPending}
+                onOpen={() => setDetailWoId(wo.id)}
+                onToggleSelection={() => toggleSelection(wo.id)}
+                onAccept={() => acceptWoMutation.mutate(wo.id)}
+                onReject={() => setRejectingWo(wo)}
+                onComplete={() => setCompletingWo(wo)}
+              />
             ))}
           </SurfaceCard>
         )}
@@ -240,13 +240,68 @@ export function WorkOrdersPage() {
         </p>
       </div>
 
-      <BottomNav />
+      {isSelecting ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-lg">
+          <div className="mx-auto flex max-w-md items-center gap-3">
+            <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+              {selectedCount} dipilih
+            </span>
+            <Button
+              type="button"
+              disabled={selectedCount === 0}
+              onClick={() => setShowBulkAction(true)}
+            >
+              Ubah pembayaran
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <BottomNav />
+      )}
+
+      <BottomSheet
+        open={showBulkAction}
+        onOpenChange={setShowBulkAction}
+        title="Ubah status pembayaran"
+        description={`${selectedCount} pekerjaan dipilih`}
+        footer={
+          <Button type="button" className="w-full" disabled>
+            Simpan perubahan
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-2 pt-2">
+          {canSetHutang && (
+            <Button
+              type="button"
+              variant={bulkStatus === "HUTANG" ? "default" : "outline"}
+              className="w-full justify-start"
+              onClick={() => setBulkStatus("HUTANG")}
+            >
+              Hutang
+            </Button>
+          )}
+          {canSetLunas && (
+            <Button
+              type="button"
+              variant={bulkStatus === "LUNAS" ? "default" : "outline"}
+              className="w-full justify-start"
+              onClick={() => setBulkStatus("LUNAS")}
+            >
+              Lunas
+            </Button>
+          )}
+        </div>
+      </BottomSheet>
 
       <WoFilterSheet
         open={showFilter}
         onOpenChange={setShowFilter}
         filters={filters}
-        onApply={setFilters}
+        onApply={(nextFilters) => {
+          setFilters(nextFilters);
+          setSelectedIds(new Set());
+        }}
       />
       <CreateWorkOrderSheet open={showCreate} onOpenChange={setShowCreate} />
       <WoDetailSheet workOrder={detailWo} onClose={() => setDetailWoId(null)} />

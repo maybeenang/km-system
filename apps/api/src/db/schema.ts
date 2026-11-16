@@ -116,6 +116,7 @@ export const workOrders = sqliteTable("work_orders", {
     .default("PENDING")
     .notNull(),
   rejectReason: text("reject_reason"),
+  completedAt: text("completed_at"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

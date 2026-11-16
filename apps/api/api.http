@@ -126,7 +126,7 @@ Authorization: Bearer {{token}}
 DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
 Authorization: Bearer {{token}}
 
-### Work Orders - List (price hidden without wo.view_price; ?assignedTo=1 filters by assignee)
+### Work Orders - List (includes completedAt for DONE; price hidden without wo.view_price; ?assignedTo=1 filters by assignee)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
@@ -145,7 +145,7 @@ Content-Type: application/json
   "assignedTo": 2
 }
 
-### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE, after photo required
+### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE with completedAt, after photo required
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=WebAppBoundary
@@ -206,7 +206,7 @@ Content-Type: application/json
   "reason": "Sedang menangani WO lain"
 }
 
-### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME; DONE requires AFTER photo)
+### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME; DONE requires AFTER photo and sets completedAt once)
 PATCH {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
 Content-Type: application/json

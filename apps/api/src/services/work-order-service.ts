@@ -133,6 +133,7 @@ export async function listWorkOrders(
     paymentStatus: r.wo.paymentStatus,
     workStatus: r.wo.workStatus,
     rejectReason: r.wo.rejectReason,
+    completedAt: r.wo.completedAt,
     createdAt: r.wo.createdAt,
     updatedAt: r.wo.updatedAt,
     beforePhotoCount: photoCounts.find(
@@ -184,6 +185,7 @@ export async function createWorkOrder(
       description: input.description ?? null,
       totalAmount,
       workStatus: isSelfReport ? "DONE" : "PENDING",
+      completedAt: isSelfReport ? new Date().toISOString() : null,
     })
     .returning();
 
@@ -232,9 +234,25 @@ export async function updateWorkOrder(
     if (!hasAfter) return { missingAfterPhoto: true as const, data: null };
   }
 
+  const [existing] = await db
+    .select({ completedAt: workOrders.completedAt })
+    .from(workOrders)
+    .where(eq(workOrders.id, id))
+    .limit(1);
+  if (!existing) return { notFound: true as const, data: null };
+
   const [updated] = await db
     .update(workOrders)
-    .set({ ...body, updatedAt: new Date().toISOString() })
+    .set({
+      ...body,
+      ...(body.workStatus === "DONE" && !existing.completedAt
+        ? { completedAt: new Date().toISOString() }
+        : {}),
+      ...(body.workStatus && body.workStatus !== "DONE"
+        ? { completedAt: null }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    })
     .where(eq(workOrders.id, id))
     .returning();
 

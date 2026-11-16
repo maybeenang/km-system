@@ -23,3 +23,18 @@ export function formatDate(value: string): string {
     year: "numeric",
   });
 }
+
+/** Formats an ISO / SQLite UTC timestamp in the workshop's local time. */
+export function formatDateTime(value: string): string {
+  const timestamp = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
