@@ -4,21 +4,27 @@ import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { getStorageProvider } from "../lib/storage";
 import {
+  acceptWorkOrder,
+  addWorkOrderPhoto,
   createWorkOrder,
   deleteWorkOrder,
+  listWorkOrderPhotos,
   listWorkOrders,
+  rejectWorkOrder,
   updateWorkOrder,
 } from "../services/work-order-service";
-import type { AppEnv } from "../types/env";
+import type { AppEnv, JwtUserPayload } from "../types/env";
 
 const createWoSchema = z.object({
-  branchId: z.number().int().positive(),
-  clientId: z.number().int().positive(),
+  branchId: z.coerce.number().int().positive(),
+  clientId: z.coerce.number().int().positive(),
   plateNumber: z.string().min(1),
   vehicleInfo: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
-  totalAmount: z.number().int().min(0).default(0),
+  totalAmount: z.coerce.number().int().min(0).optional(),
+  assignedTo: z.coerce.number().int().positive().optional().nullable(),
 });
 
 const updateWoSchema = z.object({
@@ -26,7 +32,9 @@ const updateWoSchema = z.object({
   vehicleInfo: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   totalAmount: z.number().int().min(0).optional(),
-  workStatus: z.enum(["ASSIGNED", "DOING", "REJECTED", "DONE"]).optional(),
+  workStatus: z
+    .enum(["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"])
+    .optional(),
   paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]).optional(),
 });
 
@@ -34,14 +42,30 @@ const woRoute = new Hono<AppEnv>();
 
 woRoute.use("*", authMiddleware);
 
+function getWoUserFlags(user: JwtUserPayload) {
+  return {
+    canAssign:
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.WO_ASSIGN),
+    canViewPrice:
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.WO_VIEW_PRICE),
+  };
+}
+
 woRoute.get(
   "/",
   zValidator(
     "query",
     paginationQuerySchema.extend({
       branchId: z.coerce.number().int().positive().optional(),
-      workStatus: z.enum(["ASSIGNED", "DOING", "REJECTED", "DONE"]).optional(),
+      workStatus: z
+        .enum(["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"])
+        .optional(),
       paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]).optional(),
+      assignedTo: z.coerce.number().int().positive().optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
       q: z.string().optional(),
     })
   ),
@@ -54,29 +78,81 @@ woRoute.get(
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
 
-    const result = await listWorkOrders(db, {
-      canViewAll,
-      userBranchIds: user.branchIds,
-      ...query,
-    });
-
-    return c.json(result);
+    return c.json(
+      await listWorkOrders(db, {
+        canViewAll,
+        userBranchIds: user.branchIds,
+        canViewPrice: getWoUserFlags(user).canViewPrice,
+        cursor: query.cursor,
+        limit: query.limit,
+        branchId: query.branchId,
+        workStatus: query.workStatus,
+        paymentStatus: query.paymentStatus,
+        assignedToId: query.assignedTo,
+        startDate: query.startDate,
+        endDate: query.endDate,
+        q: query.q,
+      })
+    );
   }
 );
 
-woRoute.post(
-  "/",
-  requirePermission(PERMISSIONS.WO_CREATE),
-  zValidator("json", createWoSchema),
-  async (c) => {
-    const body = c.req.valid("json");
-    const user = c.get("user");
-    const db = drizzle(c.env.DB);
+woRoute.post("/", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const storage = getStorageProvider(c.env);
+  const contentType = c.req.header("content-type") ?? "";
 
-    const created = await createWorkOrder(db, Number(user.sub), body);
-    return c.json({ data: created }, 201);
+  let input: z.infer<typeof createWoSchema>;
+  let files: { before?: File; after?: File } | undefined;
+
+  if (contentType.includes("multipart/form-data")) {
+    const parsedBody = await c.req.parseBody();
+    const asRecord: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(parsedBody)) {
+      if (typeof v === "string") asRecord[k] = v;
+      if (v instanceof File && v.size > 0) {
+        if (k === "before") files = { ...files, before: v };
+        if (k === "after") files = { ...files, after: v };
+      }
+    }
+    const parsed = createWoSchema.safeParse(asRecord);
+    if (!parsed.success) {
+      return c.json({ error: "Invalid input", issues: parsed.error.issues }, 400);
+    }
+    input = parsed.data;
+  } else {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createWoSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: "Invalid input", issues: parsed.error.issues }, 400);
+    }
+    input = parsed.data;
   }
-);
+
+  if (!user.permissions.includes(PERMISSIONS.WO_CREATE) && user.roleName !== "super-admin") {
+    return c.json({ error: "Forbidden: wo.create required" }, 403);
+  }
+
+  const res = await createWorkOrder(
+    db,
+    storage,
+    input,
+    files,
+    { userId: Number(user.sub), ...getWoUserFlags(user) }
+  );
+
+  if (res.forbidden) {
+    return c.json({ error: "Forbidden: wo.assign required" }, 403);
+  }
+  if (res.missingAfterPhoto) {
+    return c.json(
+      { error: "Laporan langsung wajib menyertakan foto after" },
+      400
+    );
+  }
+  return c.json({ data: res.data }, 201);
+});
 
 woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
   const id = Number(c.req.param("id"));
@@ -107,10 +183,118 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
   }
 
   const db = drizzle(c.env.DB);
-  const updated = await updateWorkOrder(db, id, Number(user.sub), body);
-  if (!updated) return c.json({ error: "Work order not found" }, 404);
+  const res = await updateWorkOrder(
+    db,
+    id,
+    Number(user.sub),
+    getWoUserFlags(user).canViewPrice,
+    body
+  );
 
-  return c.json({ data: updated });
+  if (res.notFound) return c.json({ error: "Work order not found" }, 404);
+  if (res.missingAfterPhoto) {
+    return c.json(
+      { error: "Foto after wajib diisi sebelum menandai selesai" },
+      400
+    );
+  }
+  return c.json({ data: res.data });
+});
+
+woRoute.post("/:id/accept", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const res = await acceptWorkOrder(db, id, Number(user.sub));
+
+  if (res.status === "not_found") {
+    return c.json({ error: "Work order not found" }, 404);
+  }
+  if (res.status === "forbidden") {
+    return c.json({ error: "Hanya penerima tugas yang dapat menerima" }, 403);
+  }
+  if (res.status === "invalid_state") {
+    return c.json({ error: "Work order tidak dalam status PENDING" }, 400);
+  }
+  return c.json({ data: res.data });
+});
+
+woRoute.post(
+  "/:id/reject",
+  zValidator("json", z.object({ reason: z.string().min(1, "Alasan wajib diisi") })),
+  async (c) => {
+    const id = Number(c.req.param("id"));
+    if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+
+    const { reason } = c.req.valid("json");
+    const user = c.get("user");
+    const db = drizzle(c.env.DB);
+    const res = await rejectWorkOrder(db, id, Number(user.sub), reason);
+
+    if (res.status === "not_found") {
+      return c.json({ error: "Work order not found" }, 404);
+    }
+    if (res.status === "forbidden") {
+      return c.json({ error: "Hanya penerima tugas yang dapat menolak" }, 403);
+    }
+    if (res.status === "invalid_state") {
+      return c.json({ error: "Work order tidak dalam status PENDING" }, 400);
+    }
+    return c.json({ data: res.data });
+  }
+);
+
+woRoute.post(
+  "/:id/photos",
+  zValidator("form", z.object({ type: z.enum(["BEFORE", "AFTER"]) })),
+  async (c) => {
+    const id = Number(c.req.param("id"));
+    if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+
+    const { type } = c.req.valid("form");
+    const body = await c.req.parseBody();
+    const file = body.photo;
+
+    if (!(file instanceof File) || file.size === 0) {
+      return c.json({ error: "Foto wajib diunggah" }, 400);
+    }
+    if (!file.type.startsWith("image/")) {
+      return c.json({ error: "File harus berupa gambar" }, 400);
+    }
+
+    const user = c.get("user");
+    const db = drizzle(c.env.DB);
+    const storage = getStorageProvider(c.env);
+    const res = await addWorkOrderPhoto(
+      db,
+      storage,
+      id,
+      Number(user.sub),
+      type,
+      file
+    );
+
+    if (res.status === "not_found") {
+      return c.json({ error: "Work order not found" }, 404);
+    }
+    if (res.status === "forbidden") {
+      return c.json({ error: "Tidak berhak mengunggah foto untuk WO ini" }, 403);
+    }
+    if (res.status === "invalid_state") {
+      return c.json({ error: "Work order sudah selesai" }, 400);
+    }
+    return c.json({ data: res.data }, 201);
+  }
+);
+
+woRoute.get("/:id/photos", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+
+  const db = drizzle(c.env.DB);
+  return c.json({ data: await listWorkOrderPhotos(db, id) });
 });
 
 woRoute.delete(
@@ -122,8 +306,9 @@ woRoute.delete(
 
     const user = c.get("user");
     const db = drizzle(c.env.DB);
+    const storage = getStorageProvider(c.env);
 
-    const deleted = await deleteWorkOrder(db, id, Number(user.sub));
+    const deleted = await deleteWorkOrder(db, storage, id, Number(user.sub));
     if (!deleted) return c.json({ error: "Work order not found" }, 404);
 
     return c.json({ ok: true });

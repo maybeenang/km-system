@@ -8,6 +8,13 @@ export function useSettingsQuery() {
   });
 }
 
+export function useSettingByKeyQuery(key: string) {
+  return useQuery({
+    queryKey: ["settings", key],
+    queryFn: () => settingsService.getByKey(key),
+  });
+}
+
 export function useCreateSettingKeyMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({

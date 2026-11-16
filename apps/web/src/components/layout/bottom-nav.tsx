@@ -3,7 +3,6 @@ import {
   ClipboardList,
   Home,
   MapPin,
-  Plus,
   User,
   Wallet,
 } from "lucide-react";
@@ -11,11 +10,7 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 
-type BottomNavProps = {
-  onFabClick?: () => void;
-};
-
-export function BottomNav({ onFabClick }: BottomNavProps) {
+export function BottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -77,17 +72,6 @@ export function BottomNav({ onFabClick }: BottomNavProps) {
           );
         })}
       </nav>
-
-      {hasPermission(PERMISSIONS.WO_CREATE) && (
-        <button
-          type="button"
-          onClick={onFabClick ?? (() => navigate("/work-orders"))}
-          aria-label="Tambah"
-          className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 cursor-pointer"
-        >
-          <Plus className="h-6 w-6" />
-        </button>
-      )}
     </div>
   );
 }

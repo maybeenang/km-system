@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -14,12 +15,16 @@ import {
   useCheckInMutation,
   useCheckOutMutation,
   usePauseMutation,
-  useUpdateWorkOrderMutation,
-  useWorkOrdersInfiniteQuery,
 } from "@/hooks/use-home";
+import {
+  useAcceptWorkOrderMutation,
+  useWorkOrdersInfiniteQuery,
+} from "@/hooks/use-work-orders";
 import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
+import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
+import type { WorkOrderItem } from "@/services/work-order-service";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -34,14 +39,15 @@ export function KaryawanHomePage() {
   const checkInMutation = useCheckInMutation();
   const pauseMutation = usePauseMutation();
   const checkOutMutation = useCheckOutMutation();
-  const updateWoMutation = useUpdateWorkOrderMutation();
+  const acceptWoMutation = useAcceptWorkOrderMutation();
+  const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
 
   const { data: assignedPages } = useWorkOrdersInfiniteQuery(
-    { workStatus: "ASSIGNED" },
+    { workStatus: "PENDING", assignedTo: user?.id },
     10
   );
   const { data: donePages } = useWorkOrdersInfiniteQuery(
-    { workStatus: "DONE" },
+    { workStatus: "DONE", assignedTo: user?.id },
     10
   );
 
@@ -202,7 +208,7 @@ export function KaryawanHomePage() {
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                      Ditugaskan
+                      Menunggu konfirmasi
                     </span>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
@@ -221,26 +227,16 @@ export function KaryawanHomePage() {
                       type="button"
                       variant="outline"
                       className="flex-1"
-                      disabled={updateWoMutation.isPending}
-                      onClick={() =>
-                        updateWoMutation.mutate({
-                          id: wo.id,
-                          payload: { workStatus: "REJECTED" },
-                        })
-                      }
+                      disabled={acceptWoMutation.isPending}
+                      onClick={() => setRejectingWo(wo)}
                     >
                       Tolak
                     </Button>
                     <Button
                       type="button"
                       className="flex-1"
-                      disabled={updateWoMutation.isPending}
-                      onClick={() =>
-                        updateWoMutation.mutate({
-                          id: wo.id,
-                          payload: { workStatus: "DOING" },
-                        })
-                      }
+                      disabled={acceptWoMutation.isPending}
+                      onClick={() => acceptWoMutation.mutate(wo.id)}
                     >
                       <span>Terima tugas</span>
                       <ArrowRight className="h-4 w-4" />
@@ -254,6 +250,11 @@ export function KaryawanHomePage() {
       </div>
 
       <BottomNav />
+
+      <RejectWorkOrderSheet
+        workOrder={rejectingWo}
+        onClose={() => setRejectingWo(null)}
+      />
     </div>
   );
 }

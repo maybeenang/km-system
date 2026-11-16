@@ -9,10 +9,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
-import {
-  useProfitQuery,
-  useWorkOrdersInfiniteQuery,
-} from "@/hooks/use-home";
+import { useProfitQuery } from "@/hooks/use-home";
+import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
@@ -153,6 +151,11 @@ export function AdminHomePage() {
                   <p className="text-xs text-muted-foreground">
                     {wo.vehicleInfo || wo.description || "-"}
                   </p>
+                  {wo.rejectReason && (
+                    <p className="text-xs text-destructive">
+                      Alasan: {wo.rejectReason}
+                    </p>
+                  )}
                 </div>
               ))}
             </SurfaceCard>

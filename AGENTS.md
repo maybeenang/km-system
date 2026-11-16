@@ -18,9 +18,10 @@
 
 ### General
 - Read `PROGRESS.md` at the start of a session for current project state, and update `PROGRESS.md` whenever major features, schemas, or endpoints are added/changed, and after every `git commit`.
+- **Never run dev servers (`pnpm dev*`) or builds (`pnpm build`, `vite build`) — the user runs those themselves.** Verify changes with typecheck only (`tsc --noEmit`).
 - Keep changes consistent with existing structure, naming, and patterns.
 - Share types, permission slugs, and validation schemas via `@bengkel/shared` whenever used by both `api` and `web`.
-- Run typecheck (`tsc --noEmit` / `pnpm --filter @bengkel/web build`) after changes to verify no type errors.
+- Run typecheck (`tsc --noEmit`) after changes to verify no type errors.
 
 ### API (`apps/api`)
 - Use `createFactory<AppEnv>()` or typed `Hono<AppEnv>` with `Bindings` (`DB`, `JWT_SECRET`) and `Variables` (`user`).

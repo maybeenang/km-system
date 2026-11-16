@@ -7,6 +7,7 @@ import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   createBranch,
   deleteBranch,
+  listBranchMembers,
   listBranches,
   updateBranch,
 } from "../services/branch-service";
@@ -38,6 +39,18 @@ branchesRoute.get("/", zValidator("query", paginationQuerySchema), async (c) => 
     })
   );
 });
+
+branchesRoute.get(
+  "/:id/members",
+  requirePermission(PERMISSIONS.WO_ASSIGN),
+  async (c) => {
+    const id = Number(c.req.param("id"));
+    if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+
+    const db = drizzle(c.env.DB);
+    return c.json({ data: await listBranchMembers(db, id) });
+  }
+);
 
 branchesRoute.post(
   "/",

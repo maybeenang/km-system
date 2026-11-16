@@ -1,28 +1,66 @@
 import type { PaginatedResponse } from "@bengkel/shared";
 import { api } from "@/lib/api";
+import { compressImage } from "@/lib/image";
 
 export type WorkOrderItem = {
   id: number;
   branchId: number;
   clientId: number;
-  createdBy: number;
+  clientName: string | null;
+  showroomName: string | null;
   assignedTo: number | null;
+  assignedToName: string | null;
+  createdBy: number;
   closingId: number | null;
   plateNumber: string;
   vehicleInfo: string | null;
   description: string | null;
-  totalAmount: number;
+  /** `null` when the caller lacks `wo.view_price`. */
+  totalAmount: number | null;
   paymentStatus: "NA" | "HUTANG" | "LUNAS";
-  workStatus: "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
+  workStatus: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
+  rejectReason: string | null;
   createdAt: string;
   updatedAt: string;
+  beforePhotoCount: number;
+  afterPhotoCount: number;
+};
+
+export type WorkOrderPhoto = {
+  id: number;
+  type: "BEFORE" | "AFTER";
+  storageKey: string;
+  mimeType: string;
+  createdAt: string;
+};
+
+export type WorkOrderCreatePayload = {
+  branchId: number;
+  clientId: number;
+  plateNumber: string;
+  vehicleInfo?: string | null;
+  description?: string | null;
+  totalAmount?: number;
+  assignedTo?: number | null;
+};
+
+export type WorkOrderUpdatePayload = {
+  plateNumber?: string;
+  vehicleInfo?: string | null;
+  description?: string | null;
+  totalAmount?: number;
+  workStatus?: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
+  paymentStatus?: "NA" | "HUTANG" | "LUNAS";
 };
 
 export const workOrderService = {
   list: (params: {
     branchId?: number;
-    workStatus?: "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
-    paymentStatus?: "NA" | "HUTANG" | "LUNAS";
+    workStatus?: WorkOrderItem["workStatus"];
+    paymentStatus?: WorkOrderItem["paymentStatus"];
+    assignedTo?: number;
+    startDate?: string;
+    endDate?: string;
     q?: string;
     cursor?: number;
     limit?: number;
@@ -30,31 +68,69 @@ export const workOrderService = {
     api
       .get<PaginatedResponse<WorkOrderItem>>("/api/work-orders", { params })
       .then((r) => r.data),
-  create: (payload: {
-    branchId: number;
-    clientId: number;
-    plateNumber: string;
-    vehicleInfo?: string | null;
-    description?: string | null;
-    totalAmount: number;
-  }) =>
-    api
-      .post<{ data: WorkOrderItem }>("/api/work-orders", payload)
-      .then((r) => r.data.data),
-  update: (
-    id: number,
-    payload: {
-      plateNumber?: string;
-      vehicleInfo?: string | null;
-      description?: string | null;
-      totalAmount?: number;
-      workStatus?: "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
-      paymentStatus?: "NA" | "HUTANG" | "LUNAS";
+
+  /** JSON = assign flow (PENDING). With files = self report (DONE, after required). */
+  create: async (payload: WorkOrderCreatePayload, files?: { before?: File; after?: File }) => {
+    if (files?.before || files?.after) {
+      const form = new FormData();
+      form.append("branchId", String(payload.branchId));
+      form.append("clientId", String(payload.clientId));
+      form.append("plateNumber", payload.plateNumber);
+      if (payload.vehicleInfo) form.append("vehicleInfo", payload.vehicleInfo);
+      if (payload.description) form.append("description", payload.description);
+      if (payload.totalAmount !== undefined)
+        form.append("totalAmount", String(payload.totalAmount));
+      if (payload.assignedTo) form.append("assignedTo", String(payload.assignedTo));
+      if (files.before) form.append("before", await compressImage(files.before));
+      if (files.after) form.append("after", await compressImage(files.after));
+      // Override the instance default `application/json`: axios would otherwise
+      // serialize the FormData into JSON and drop the File blobs.
+      return api
+        .post<{ data: WorkOrderItem }>("/api/work-orders", form, {
+          headers: { "Content-Type": "multipart/form-data" },
+        })
+        .then((r) => r.data.data);
     }
-  ) =>
+    return api
+      .post<{ data: WorkOrderItem }>("/api/work-orders", payload)
+      .then((r) => r.data.data);
+  },
+
+  update: (id: number, payload: WorkOrderUpdatePayload) =>
     api
       .patch<{ data: WorkOrderItem }>(`/api/work-orders/${id}`, payload)
       .then((r) => r.data.data),
+
+  accept: (id: number) =>
+    api
+      .post<{ data: WorkOrderItem }>(`/api/work-orders/${id}/accept`)
+      .then((r) => r.data.data),
+
+  reject: (id: number, reason: string) =>
+    api
+      .post<{ data: WorkOrderItem }>(`/api/work-orders/${id}/reject`, { reason })
+      .then((r) => r.data.data),
+
+  uploadPhoto: async (id: number, type: "BEFORE" | "AFTER", file: File) => {
+    const form = new FormData();
+    form.append("type", type);
+    form.append("photo", await compressImage(file));
+    return api
+      .post<{ data: WorkOrderPhoto }>(`/api/work-orders/${id}/photos`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data.data);
+  },
+
   remove: (id: number) =>
     api.delete(`/api/work-orders/${id}`).then((r) => r.data),
+
+  photos: (id: number) =>
+    api
+      .get<{ data: WorkOrderPhoto[] }>(`/api/work-orders/${id}/photos`)
+      .then((r) => r.data.data),
 };
+
+export function workOrderPhotoUrl(storageKey: string): string {
+  return `${api.defaults.baseURL}/api/files/${storageKey}`;
+}

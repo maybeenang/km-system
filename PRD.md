@@ -36,14 +36,17 @@
 - Owner/Admin dapat memantau lokasi & rute karyawan secara real-time (sesuai permission).
 
 ### 3.3 Work Order (Perbaikan Spidometer Mobil)
-- Mencatat data **Customer** (`clients`: nama, nama showroom, nomor HP, alamat) dan **Kendaraan** (`plateNumber`, `vehicleInfo`, `description` kerusakan).
-- **Dua cara pembuatan WO**:
-  1. Di-assign ke karyawan tertentu (`workStatus: ASSIGNED`), karyawan dapat **Terima (`DOING`)** atau **Tolak (`REJECTED`)**.
-  2. Karyawan **submit sendiri** langsung tanpa di-assign.
-- **Harga Dasar (`base_price`)**: diambil secara dinamis dari setting CMS (dapat di-override per cabang atau per WO jika punya permission `wo.edit_price`).
+- Mencatat data **Customer** (`clients`: nama, nama showroom, nomor HP, alamat — bisa dibuat langsung inline dari form WO) dan **Kendaraan** (`plateNumber`, `vehicleInfo`, `description` kerusakan).
+- **Dua cara pembuatan WO** (dipilih lewat switch "Untuk diri sendiri (laporan langsung)" — hanya tampil bagi pemilik `wo.assign`):
+  1. **Assign ke karyawan lain**: WO dibuat dengan `workStatus: PENDING`; karyawan penerima dapat **Terima (`DOING`)** atau **Tolak (`REJECTED`, alasan wajib)**. Form assign menampilkan dropdown karyawan milik cabang terpilih (endpoint `GET /api/branches/:id/members`, gated `wo.assign`).
+  2. **Laporan langsung (self-report)**: langsung `DONE` saat dibuat, wajib menyertakan **foto after** (divalidasi client & server).
+- **Harga**: default diambil dari `base_price` CMS (dapat override per cabang); tersimpan sebagai snapshot angka di WO. Tanpa permission `wo.view_price`, field harga disembunyikan total dan server mengisi `base_price`; edit harga hanya dengan `wo.edit_price`.
+- **Status pembayaran** (`NA | HUTANG | LUNAS`): input disembunyikan dari user tanpa permission `wo.status_hutang`/`wo.status_lunas` (server tetap men-gate). WO berstatus `DONE` tidak dapat diubah `workStatus`-nya lagi.
+- **Foto before/after**: before direkomendasikan, after wajib (untuk self-report). Kompresi di client (canvas, JPEG max 1280px q0.8), diupload multipart ke `StorageProvider` (R2 di produksi, blob D1 `storage_blobs` di dev), disajikan via `GET /api/files/*` yang terproteksi token (render pakai blob URL, bukan `<img src>` langsung).
 - **Dual State**:
-  - `workStatus`: `ASSIGNED | DOING | REJECTED | DONE`
+  - `workStatus`: `PENDING | ASSIGNED | DOING | REJECTED | DONE`
   - `paymentStatus`: `NA | HUTANG | LUNAS`
+- **UI `/work-orders`**: search (nomor polisi/kendaraan) + tombol filter membuka bottom sheet filter (rentang waktu, cabang, karyawan, status pembayaran) dengan badge jumlah filter aktif; tombol "Tambah pekerjaan" full-width di antara search dan list; klik item WO membuka **bottom sheet detail read-only** (badge, harga, info, deskripsi, foto) dengan tombol edit di kanan judul yang **menumpuk** di atas detail (pola nested drawer).
 
 ### 3.4 Keuangan, Pemasukan Otomatis & Pengeluaran
 - **Pemasukan Otomatis**: saat Owner/Admin mengubah `paymentStatus` Work Order menjadi `LUNAS`, sistem otomatis mencatat transaksi `INCOME` ke tabel `expenses` (`workOrderId` terisi).

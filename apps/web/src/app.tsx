@@ -5,6 +5,7 @@ import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
 import { AdminHomePage } from "./pages/admin-home-page";
 import { KaryawanHomePage } from "./pages/karyawan-home-page";
+import { WorkOrdersPage } from "./pages/work-orders-page";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
@@ -62,6 +63,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <HomeDispatcher />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/work-orders"
+          element={
+            <ProtectedRoute>
+              <WorkOrdersPage />
             </ProtectedRoute>
           }
         />

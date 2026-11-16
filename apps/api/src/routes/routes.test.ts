@@ -12,6 +12,7 @@ function createChain(result: unknown) {
     leftJoin: () => chain,
     where: () => chain,
     orderBy: () => chain,
+    groupBy: () => chain,
     limit: () => chain,
     values: () => chain,
     set: () => chain,
@@ -451,29 +452,59 @@ describe("Work Orders Routes", () => {
   it("GET/POST/PATCH/DELETE /api/work-orders", async () => {
     const token = await makeToken();
 
-    mockQueue.push([{ id: 1, plateNumber: "B1234CD" }]);
+    // GET list: joined rows + photo counts
+    mockQueue.push(
+      [{ wo: { id: 1, plateNumber: "B1234CD" }, clientName: "C", showroomName: null, assignedToName: "A" }],
+      []
+    );
     expect((await req("/api/work-orders?branchId=1&workStatus=ASSIGNED&paymentStatus=NA&q=B1234&cursor=5", {}, token)).status).toBe(200);
 
     const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], []);
     expect((await req("/api/work-orders", {}, noBranchToken)).status).toBe(200);
 
-    mockQueue.push([{ id: 1, plateNumber: "B1234CD" }], []);
+    // POST without wo.create -> 403
+    const basicToken = await makeToken([], [1], "karyawan");
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          { method: "POST", body: JSON.stringify({ branchId: 1, clientId: 1, plateNumber: "B1234CD" }) },
+          basicToken
+        )
+      ).status
+    ).toBe(403);
+
+    // POST assign to other user -> PENDING (requires base_price lookup: 2 selects)
+    mockQueue.push([{ id: 1, defaultValue: "150000" }], [], [{ id: 1, workStatus: "PENDING" }], []);
     expect(
       (
         await req(
           "/api/work-orders",
           {
             method: "POST",
-            body: JSON.stringify({ branchId: 1, clientId: 1, plateNumber: "B1234CD", totalAmount: 100000 }),
+            body: JSON.stringify({ branchId: 1, clientId: 1, plateNumber: "B1234CD", totalAmount: 100000, assignedTo: 2 }),
           },
           token
         )
       ).status
     ).toBe(201);
 
+    // POST self-report without after photo -> 400 (no DB access needed)
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          {
+            method: "POST",
+            body: JSON.stringify({ branchId: 1, clientId: 1, plateNumber: "B1234CD" }),
+          },
+          token
+        )
+      ).status
+    ).toBe(400);
+
     expect((await req("/api/work-orders/abc", { method: "PATCH", body: JSON.stringify({}) }, token)).status).toBe(400);
 
-    const basicToken = await makeToken([], [1], "karyawan");
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ totalAmount: 50000 }) }, basicToken)).status).toBe(403);
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "HUTANG" }) }, basicToken)).status).toBe(403);
     expect((await req("/api/work-orders/1", { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) }, basicToken)).status).toBe(403);
@@ -496,8 +527,28 @@ describe("Work Orders Routes", () => {
     expect((await req("/api/work-orders/abc", { method: "DELETE" }, token)).status).toBe(400);
     mockQueue.push([]);
     expect((await req("/api/work-orders/99", { method: "DELETE" }, token)).status).toBe(404);
-    mockQueue.push([{ id: 1 }], []);
+    mockQueue.push([], [{ id: 1 }], []);
     expect((await req("/api/work-orders/1", { method: "DELETE" }, token)).status).toBe(200);
+  });
+
+  it("accept/reject /api/work-orders/:id", async () => {
+    const token = await makeToken();
+
+    // accept: wo in PENDING assigned to current user (id 1)
+    mockQueue.push([{ id: 1, assignedTo: 1, workStatus: "PENDING" }], [{ id: 1, workStatus: "DOING" }], []);
+    expect((await req("/api/work-orders/1/accept", { method: "POST" }, token)).status).toBe(200);
+
+    // reject: wo not in PENDING -> 400
+    mockQueue.push([{ id: 1, assignedTo: 1, workStatus: "DONE" }]);
+    expect(
+      (await req("/api/work-orders/1/reject", { method: "POST", body: JSON.stringify({ reason: "tidak bisa" }) }, token)).status
+    ).toBe(400);
+
+    // reject: assigned to someone else -> 403
+    mockQueue.push([{ id: 1, assignedTo: 2, workStatus: "PENDING" }]);
+    expect(
+      (await req("/api/work-orders/1/reject", { method: "POST", body: JSON.stringify({ reason: "tidak bisa" }) }, token)).status
+    ).toBe(403);
   });
 });
 

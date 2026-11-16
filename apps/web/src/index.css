@@ -6,6 +6,10 @@
   --color-foreground: #18181b;
   --color-card: #ffffff;
   --color-card-foreground: #18181b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #18181b;
+  --color-accent: #f4f1ea;
+  --color-accent-foreground: #18181b;
   --color-primary: #facc15;
   --color-primary-hover: #eab308;
   --color-primary-foreground: #18181b;

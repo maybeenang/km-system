@@ -1,6 +1,8 @@
 export const PERMISSIONS = {
   WO_CREATE: "wo.create",
+  WO_ASSIGN: "wo.assign",
   WO_EDIT_PRICE: "wo.edit_price",
+  WO_VIEW_PRICE: "wo.view_price",
   WO_STATUS_HUTANG: "wo.status_hutang",
   WO_STATUS_LUNAS: "wo.status_lunas",
   WO_DELETE: "wo.delete",

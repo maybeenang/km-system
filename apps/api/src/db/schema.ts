@@ -111,12 +111,36 @@ export const workOrders = sqliteTable("work_orders", {
     .default("NA")
     .notNull(),
   workStatus: text("work_status", {
-    enum: ["ASSIGNED", "DOING", "REJECTED", "DONE"],
+    enum: ["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"],
   })
-    .default("ASSIGNED")
+    .default("PENDING")
     .notNull(),
+  rejectReason: text("reject_reason"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const storageBlobs = sqliteTable("storage_blobs", {
+  key: text("key").primaryKey(),
+  mimeType: text("mime_type").notNull(),
+  data: text("data").notNull(), // base64
+  sizeBytes: integer("size_bytes").default(0).notNull(),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const workOrderPhotos = sqliteTable("work_order_photos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  workOrderId: integer("work_order_id")
+    .notNull()
+    .references(() => workOrders.id, { onDelete: "cascade" }),
+  type: text("type", { enum: ["BEFORE", "AFTER"] }).notNull(),
+  storageKey: text("storage_key").notNull(),
+  mimeType: text("mime_type").default("image/jpeg").notNull(),
+  sizeBytes: integer("size_bytes").default(0).notNull(),
+  uploadedBy: integer("uploaded_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
 export const expenses = sqliteTable("expenses", {

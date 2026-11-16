@@ -114,11 +114,11 @@ Content-Type: application/json
   "value": "[{\"label\":\"Ganti Oli\",\"value\":\"oli\"},{\"label\":\"Tune Up\",\"value\":\"tune_up\"},{\"label\":\"Body Repair\",\"value\":\"body\"}]"
 }
 
-### Work Orders - List
+### Work Orders - List (price hidden without wo.view_price; ?assignedTo=1 filters by assignee)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Work Orders - Create
+### Work Orders - Assign to another employee (requires wo.assign) -> PENDING
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -129,10 +129,72 @@ Content-Type: application/json
   "plateNumber": "B 1234 CD",
   "vehicleInfo": "Toyota Avanza 2020",
   "description": "Ganti oli + tune up",
-  "totalAmount": 350000
+  "totalAmount": 350000,
+  "assignedTo": 2
 }
 
-### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME)
+### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE, after photo required
+POST {{baseUrl}}/api/work-orders
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="branchId"
+
+1
+--WebAppBoundary
+Content-Disposition: form-data; name="clientId"
+
+1
+--WebAppBoundary
+Content-Disposition: form-data; name="plateNumber"
+
+B 1234 CD
+--WebAppBoundary
+Content-Disposition: form-data; name="description"
+
+Jarum speedometer mati
+--WebAppBoundary
+Content-Disposition: form-data; name="photo"; filename="after.jpg"
+Content-Type: image/jpeg
+
+< ./../../Downloads/after.jpg
+--WebAppBoundary--
+
+### Work Orders - Upload photo (BEFORE recommended / AFTER required before DONE)
+POST {{baseUrl}}/api/work-orders/1/photos
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="type"
+
+AFTER
+--WebAppBoundary
+Content-Disposition: form-data; name="photo"; filename="after.jpg"
+Content-Type: image/jpeg
+
+< ./../../Downloads/after.jpg
+--WebAppBoundary--
+
+### Work Orders - List photos
+GET {{baseUrl}}/api/work-orders/1/photos
+Authorization: Bearer {{token}}
+
+### Work Orders - Accept (assignee only, PENDING -> DOING)
+POST {{baseUrl}}/api/work-orders/1/accept
+Authorization: Bearer {{token}}
+
+### Work Orders - Reject (assignee only, PENDING -> REJECTED with reason)
+POST {{baseUrl}}/api/work-orders/1/reject
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Sedang menangani WO lain"
+}
+
+### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME; DONE requires AFTER photo)
 PATCH {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -141,6 +203,14 @@ Content-Type: application/json
   "workStatus": "DONE",
   "paymentStatus": "LUNAS"
 }
+
+### Files - Serve photo blob
+GET {{baseUrl}}/api/files/work-orders/1/after-1700000000-abc123.jpg
+Authorization: Bearer {{token}}
+
+### Branches - Members for assignment dropdown (requires wo.assign)
+GET {{baseUrl}}/api/branches/1/members
+Authorization: Bearer {{token}}
 
 ### Expenses - List
 GET {{baseUrl}}/api/expenses?branchId=1&limit=20

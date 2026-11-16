@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import { branches } from "../db/schema";
+import { branches, userBranches, users } from "../db/schema";
 import { logAudit } from "../lib/audit";
 
 export async function listBranches(
@@ -31,6 +31,16 @@ export async function listBranches(
     .limit(params.limit + 1);
 
   return buildPaginatedResponse(rows, params.limit);
+}
+
+export async function listBranchMembers(db: DrizzleD1Database, branchId: number) {
+  const rows = await db
+    .select({ id: users.id, name: users.name, username: users.username })
+    .from(userBranches)
+    .innerJoin(users, eq(userBranches.userId, users.id))
+    .where(and(eq(userBranches.branchId, branchId), eq(users.isActive, true)));
+
+  return rows;
 }
 
 export async function createBranch(

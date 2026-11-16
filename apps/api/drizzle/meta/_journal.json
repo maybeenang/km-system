@@ -22,6 +22,20 @@
       "when": 1794609397764,
       "tag": "0002_married_mulholland_black",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794837610642,
+      "tag": "0003_simple_firebird",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794837661745,
+      "tag": "0004_parallel_azazel",
+      "breakpoints": true
     }
   ]
 }

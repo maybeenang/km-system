@@ -11,6 +11,8 @@ export type JwtUserPayload = {
 export type Bindings = {
   DB: D1Database;
   JWT_SECRET: string;
+  /** Optional R2 binding for photo storage. Falls back to D1 blob storage when absent. */
+  PHOTOS_BUCKET?: R2Bucket;
 };
 
 export type Variables = {

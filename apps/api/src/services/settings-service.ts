@@ -163,6 +163,15 @@ export async function createSettingKey(
   return { conflict: false as const, data: created };
 }
 
+export async function getBasePrice(
+  db: DrizzleD1Database,
+  branchId: number | null
+): Promise<number> {
+  const setting = await getSettingByKey(db, "base_price", branchId);
+  const value = Number(setting?.value);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export async function upsertSettingValue(
   db: DrizzleD1Database,
   actorId: number,

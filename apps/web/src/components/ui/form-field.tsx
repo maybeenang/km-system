@@ -23,6 +23,8 @@ type FormFieldProps<
   label: string;
   description?: string;
   forceInvalid?: boolean;
+  /** Renders a red asterisk next to the label (visual only; validation is Zod's job). */
+  required?: boolean;
   renderInput?: (params: {
     field: ControllerRenderProps<TFieldValues, TName>;
     isInvalid: boolean;
@@ -42,6 +44,7 @@ export function FormField<
   label,
   description,
   forceInvalid = false,
+  required = false,
   renderInput,
   id,
   ...inputProps
@@ -57,7 +60,10 @@ export function FormField<
 
         return (
           <Field data-invalid={isInvalid || undefined}>
-            <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+            <FieldLabel htmlFor={fieldId}>
+              {label}
+              {required && <span className="ml-0.5 text-destructive">*</span>}
+            </FieldLabel>
             {renderInput ? (
               renderInput({ field, isInvalid, id: fieldId })
             ) : (

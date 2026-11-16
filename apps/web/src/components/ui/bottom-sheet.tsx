@@ -16,6 +16,8 @@ type BottomSheetProps = {
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
+  /** Optional action rendered at the right of the title row (e.g. edit button). */
+  headerAction?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -27,6 +29,7 @@ export function BottomSheet({
   title,
   description,
   icon,
+  headerAction,
   children,
   footer,
   className,
@@ -36,7 +39,7 @@ export function BottomSheet({
       <DrawerContent
         className={cn(
           "mx-auto flex max-h-[92dvh] w-full max-w-md flex-col border-border/60 bg-card",
-          className
+          className,
         )}
       >
         <div
@@ -45,13 +48,18 @@ export function BottomSheet({
         />
         <DrawerHeader className="shrink-0 px-5 pt-2 pb-2 text-left">
           <div className="flex items-center gap-2">
-            {icon ? <div className="shrink-0 text-foreground">{icon}</div> : null}
+            {icon ? (
+              <div className="shrink-0 text-foreground">{icon}</div>
+            ) : null}
             <DrawerTitle className="text-lg font-bold text-foreground">
               {title}
             </DrawerTitle>
+            {headerAction ? (
+              <div className="ml-auto shrink-0">{headerAction}</div>
+            ) : null}
           </div>
           {description ? (
-            <DrawerDescription className="font-mono text-xs text-muted-foreground">
+            <DrawerDescription className="text-xs text-muted-foreground text-left">
               {description}
             </DrawerDescription>
           ) : (

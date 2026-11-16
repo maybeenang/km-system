@@ -1,0 +1,391 @@
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Plus } from "lucide-react";
+import { PERMISSIONS } from "@bengkel/shared";
+import { useAuthStore } from "@/stores/auth-store";
+import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
+import {
+  useBranchMembersQuery,
+  useClientsInfiniteQuery,
+} from "@/hooks/use-clients";
+import { useSettingByKeyQuery } from "@/hooks/use-settings";
+import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
+import { getApiErrorMessage } from "@/lib/error";
+import type { ClientItem } from "@/services/client-service";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { FieldGroup } from "@/components/ui/field";
+import { FormField } from "@/components/ui/form-field";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import { PhotoInput } from "@/components/work-orders/photo-input";
+import { CreateClientSheet } from "@/components/clients/create-client-sheet";
+
+const createWorkOrderSchema = z.object({
+  branchId: z.coerce.number().int().positive("Cabang wajib dipilih"),
+  clientId: z.coerce.number().int().positive("Client wajib dipilih"),
+  assignedTo: z
+    .union([z.coerce.number().int().positive(), z.literal("")])
+    .optional(),
+  plateNumber: z.string().min(1, "Nomor polisi wajib diisi"),
+  vehicleInfo: z.string().optional(),
+  description: z.string().optional(),
+  totalAmount: z.coerce.number().int().min(0).optional(),
+});
+
+type CreateWorkOrderForm = z.infer<typeof createWorkOrderSchema>;
+
+type CreateWorkOrderSheetProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+function clientLabel(cl: ClientItem) {
+  return cl.showroomName ? `${cl.name} (${cl.showroomName})` : cl.name;
+}
+
+export function CreateWorkOrderSheet({
+  open,
+  onOpenChange,
+}: CreateWorkOrderSheetProps) {
+  const user = useAuthStore((s) => s.user);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
+  const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
+  const userId = user ? Number(user.id ?? 0) : 0;
+
+  const { data: branchPages } = useBranchesInfiniteQuery(100);
+  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
+  const { data: clientPages } = useClientsInfiniteQuery({}, 100);
+  const clients = clientPages?.pages.flatMap((p) => p.data) ?? [];
+  const { data: basePriceSetting } = useSettingByKeyQuery("base_price");
+
+  const [beforeFile, setBeforeFile] = useState<File | null>(null);
+  const [afterFile, setAfterFile] = useState<File | null>(null);
+  const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
+  const [selfReport, setSelfReport] = useState(true);
+  const [showCreateClient, setShowCreateClient] = useState(false);
+
+  const singleBranchId =
+    user && user.branchIds.length === 1 ? user.branchIds[0] : undefined;
+
+  const form = useForm<CreateWorkOrderForm>({
+    resolver: zodResolver(createWorkOrderSchema),
+    defaultValues: {
+      plateNumber: "",
+      vehicleInfo: "",
+      description: "",
+      assignedTo: "",
+    },
+  });
+
+  const branchId = form.watch("branchId");
+  const assignedTo = form.watch("assignedTo");
+  const effectiveBranchId = singleBranchId ?? branchId;
+  const { data: members = [] } = useBranchMembersQuery(
+    canAssign && effectiveBranchId ? effectiveBranchId : undefined,
+  );
+
+  useEffect(() => {
+    if (open) {
+      form.reset({
+        plateNumber: "",
+        vehicleInfo: "",
+        description: "",
+        assignedTo: "",
+        ...(singleBranchId ? { branchId: singleBranchId } : {}),
+        ...(canViewPrice && basePriceSetting?.value
+          ? { totalAmount: Number(basePriceSetting.value) }
+          : {}),
+      });
+      setBeforeFile(null);
+      setAfterFile(null);
+      setAfterPhotoError(null);
+      setSelfReport(true);
+    }
+  }, [open, form, singleBranchId, canViewPrice, basePriceSetting]);
+
+  const isAssignFlow =
+    canAssign && !selfReport && typeof assignedTo === "number";
+
+  const mutation = useCreateWorkOrderMutation(() => {
+    form.reset();
+    onOpenChange(false);
+  });
+
+  // BE-side guard also returns "wajib menyertakan foto after"; show it inline.
+  const mutationMessage = mutation.isError
+    ? getApiErrorMessage(mutation.error, "")
+    : "";
+  const afterError =
+    afterPhotoError ??
+    (mutationMessage.includes("foto after") ? mutationMessage : null);
+
+  if (!user) return null;
+
+  const onSubmit = form.handleSubmit((v) => {
+    // Client-side guard: assigning requires picking an employee.
+    if (canAssign && !selfReport && typeof v.assignedTo !== "number") {
+      form.setError("assignedTo", { message: "Pilih karyawan penerima tugas" });
+      return;
+    }
+    // Client-side guard: self report requires an after photo (BE validates too).
+    if (!isAssignFlow && !afterFile) {
+      setAfterPhotoError("Laporan langsung wajib menyertakan foto after");
+      return;
+    }
+    setAfterPhotoError(null);
+    mutation.mutate({
+      payload: {
+        branchId: effectiveBranchId ?? v.branchId,
+        clientId: v.clientId,
+        plateNumber: v.plateNumber.trim(),
+        vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
+        description: v.description?.trim() ? v.description.trim() : null,
+        totalAmount: canViewPrice ? v.totalAmount : undefined,
+        assignedTo: typeof v.assignedTo === "number" ? v.assignedTo : undefined,
+      },
+      files: {
+        before: beforeFile ?? undefined,
+        // Self report flow requires an after photo; assign flow skips it.
+        after: isAssignFlow ? undefined : (afterFile ?? undefined),
+      },
+    });
+  });
+
+  return (
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tambah pekerjaan"
+      description={
+        isAssignFlow
+          ? "Ditugaskan ke karyawan lain (menunggu konfirmasi)"
+          : "Laporan pekerjaan langsung (langsung selesai)"
+      }
+    >
+      <form onSubmit={onSubmit} className="space-y-4 pt-2">
+        {mutation.isError && !afterError && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {getApiErrorMessage(mutation.error, "Gagal membuat work order.")}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Branch first: assignee list depends on it. Hidden when single branch. */}
+        {!singleBranchId && (
+          <FormField
+            control={form.control}
+            name="branchId"
+            label="Cabang"
+            required
+            renderInput={({ field, isInvalid, id }) => (
+              <NativeSelect
+                id={id}
+                value={field.value ? String(field.value) : ""}
+                aria-invalid={isInvalid}
+                onChange={(e) => {
+                  field.onChange(Number(e.target.value));
+                  form.setValue("assignedTo", "");
+                }}
+              >
+                <option value="" disabled>
+                  Pilih cabang
+                </option>
+                {branches.map((b) => (
+                  <NativeSelectOption key={b.id} value={String(b.id)}>
+                    {b.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          />
+        )}
+
+        <div className="space-y-2">
+          <FormField
+            control={form.control}
+            name="clientId"
+            label="Client"
+            required
+            renderInput={({ field, isInvalid }) => (
+              <Combobox
+                items={clients}
+                itemToStringLabel={clientLabel}
+                itemToStringValue={clientLabel}
+                value={clients.find((cl) => cl.id === field.value) ?? null}
+                onValueChange={(cl) => field.onChange(cl ? cl.id : null)}
+              >
+                <ComboboxInput
+                  placeholder="Cari client..."
+                  aria-invalid={isInvalid}
+                />
+                <ComboboxContent>
+                  <ComboboxEmpty>Client tidak ditemukan.</ComboboxEmpty>
+                  <ComboboxList>
+                    {(cl) => (
+                      <ComboboxItem key={cl.id} value={cl}>
+                        {clientLabel(cl)}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+            )}
+          />
+          <button
+            type="button"
+            onClick={() => setShowCreateClient(true)}
+            className="flex items-center gap-1 text-xs font-semibold text-foreground underline-offset-2 hover:underline cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Client belum ada? Buat baru</span>
+          </button>
+        </div>
+
+        {canAssign && (
+          <>
+            <label className="flex cursor-pointer items-center gap-2.5">
+              <Switch
+                checked={selfReport}
+                onCheckedChange={(checked) => setSelfReport(checked)}
+                size="sm"
+                aria-label="Untuk diri sendiri"
+              />
+              <span className="text-sm font-medium text-foreground">
+                Untuk diri sendiri (laporan langsung)
+              </span>
+            </label>
+
+            {!selfReport && (
+              <FormField
+                control={form.control}
+                name="assignedTo"
+                label="Tugaskan ke"
+                required
+                description="Karyawan harus menerima tugas sebelum mengerjakan."
+                renderInput={({ field, isInvalid, id }) => (
+                  <NativeSelect
+                    id={id}
+                    aria-invalid={isInvalid}
+                    value={field.value === undefined ? "" : String(field.value)}
+                    onChange={(e) =>
+                      field.onChange(
+                        e.target.value === "" ? "" : Number(e.target.value),
+                      )
+                    }
+                  >
+                    <option value="" disabled>
+                      Pilih karyawan
+                    </option>
+                    {members
+                      .filter((m) => m.id !== userId)
+                      .map((m) => (
+                        <NativeSelectOption key={m.id} value={String(m.id)}>
+                          {m.name}
+                        </NativeSelectOption>
+                      ))}
+                  </NativeSelect>
+                )}
+              />
+            )}
+          </>
+        )}
+
+        <FieldGroup className="gap-4">
+          <FormField
+            control={form.control}
+            name="plateNumber"
+            label="Nomor polisi"
+            required
+            placeholder="B 1234 ABC"
+          />
+          <FormField
+            control={form.control}
+            name="vehicleInfo"
+            label="Info kendaraan"
+            placeholder="Toyota Avansa 2015, hitam"
+          />
+          <FormField
+            control={form.control}
+            name="description"
+            label="Deskripsi kerusakan"
+            placeholder="Jarum speedometer mati"
+          />
+          {canViewPrice && (
+            <FormField
+              control={form.control}
+              name="totalAmount"
+              label={`Harga${basePriceSetting ? " (default dari CMS)" : ""}`}
+              type="number"
+              min={0}
+              inputMode="numeric"
+              required
+              placeholder={String(basePriceSetting?.value ?? "150000")}
+            />
+          )}
+        </FieldGroup>
+
+        {/* Photos: only for the self report flow (direct DONE). */}
+        {!isAssignFlow && (
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-foreground">
+              Foto pekerjaan
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <PhotoInput
+                label="Foto before"
+                file={beforeFile}
+                onFileChange={setBeforeFile}
+              />
+              <PhotoInput
+                label="Foto after"
+                required
+                file={afterFile}
+                error={afterError}
+                onFileChange={(f) => {
+                  setAfterFile(f);
+                  if (f) setAfterPhotoError(null);
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending
+            ? "Menyimpan..."
+            : isAssignFlow
+              ? "Tugaskan pekerjaan"
+              : "Laporkan pekerjaan"}
+        </Button>
+      </form>
+
+      <CreateClientSheet
+        open={showCreateClient}
+        onOpenChange={setShowCreateClient}
+        onCreated={(client) => form.setValue("clientId", client.id)}
+      />
+    </BottomSheet>
+  );
+}
