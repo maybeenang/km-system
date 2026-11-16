@@ -38,6 +38,12 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - System setting keys (`is_system = 1`): `base_price` (+ override per cabang), `company_name`, `tracking_interval_minutes`, `damage_types`, `expense_categories`
 - Mapping permission baru (`wo-assign`, `wo-view_price`) ke role
 
+Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar dengan `pnpm db:seed-demo:local`):
+
+- Data relatif 90 hari terakhir: 2 cabang tambahan, 12 client, 6 karyawan demo, 90 pekerjaan dengan variasi status kerja dan pembayaran, 93 transaksi kas (48 pemasukan WO lunas, 45 pengeluaran), 74 absensi, 74 log lokasi, dan 213 audit log.
+- Akun demo `demo_rizky`, `demo_maya`, `demo_dimas`, `demo_nadia`, `demo_bayu`, `demo_ayu` memakai password lokal `password123`.
+- Menggunakan ID tetap dan `INSERT OR IGNORE`; dijalankan ulang tanpa menambah duplikat. Data sudah diterapkan dan diverifikasi pada D1 lokal. Tutup buku historis tidak diisi karena proses tutup buku saat ini mengambil seluruh data yang belum ditutup, tanpa batas periode.
+
 ## 3. REST API (`apps/api/src/`)- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
 
 - `apps/api/src/middlewares/auth.ts`:

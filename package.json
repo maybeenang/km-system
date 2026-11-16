@@ -6,6 +6,7 @@
     "dev:web": "pnpm --filter @bengkel/web dev",
     "db:generate": "pnpm --filter @bengkel/api db:generate",
     "db:migrate:local": "pnpm --filter @bengkel/api db:migrate:local",
-    "db:seed:local": "pnpm --filter @bengkel/api db:seed:local"
+    "db:seed:local": "pnpm --filter @bengkel/api db:seed:local",
+    "db:seed-demo:local": "pnpm --filter @bengkel/api db:seed-demo:local"
   }
 }
