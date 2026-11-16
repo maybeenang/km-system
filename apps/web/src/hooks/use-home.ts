@@ -1,10 +1,5 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attendanceService } from "@/services/attendance-service";
-import { expenseService } from "@/services/expense-service";
 
 export function useAttendanceMeQuery() {
   return useQuery({
@@ -40,12 +35,5 @@ export function useCheckOutMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance", "me"] });
     },
-  });
-}
-
-export function useProfitQuery(branchId?: number) {
-  return useQuery({
-    queryKey: ["expenses", "profit", branchId],
-    queryFn: () => expenseService.getProfit(branchId),
   });
 }

@@ -1,15 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Lock,
-  MapPin,
-  Receipt,
-  Tag,
-} from "lucide-react";
+import { Lock, MapPin, Receipt, Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
-import { useProfitQuery } from "@/hooks/use-home";
+import { useProfitQuery } from "@/hooks/use-expenses";
 import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
@@ -32,13 +27,13 @@ export function AdminHomePage() {
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
   const [selectedBranchId, setSelectedBranchId] = useState<number | undefined>(
-    undefined
+    undefined,
   );
 
   const { data: profit } = useProfitQuery(selectedBranchId);
   const { data: rejectedPages } = useWorkOrdersInfiniteQuery(
     { branchId: selectedBranchId, workStatus: "REJECTED" },
-    5
+    5,
   );
   const rejectedWos = rejectedPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -75,7 +70,7 @@ export function AdminHomePage() {
                 "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                 selectedBranchId === undefined
                   ? "bg-foreground text-card"
-                  : "border border-border bg-card text-foreground"
+                  : "border border-border bg-card text-foreground",
               )}
             >
               Semua cabang
@@ -89,7 +84,7 @@ export function AdminHomePage() {
                   "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                   selectedBranchId === b.id
                     ? "bg-foreground text-card"
-                    : "border border-border bg-card text-foreground"
+                    : "border border-border bg-card text-foreground",
                 )}
               >
                 {b.name}

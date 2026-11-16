@@ -81,6 +81,7 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
   - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan).
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
+  - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, kartu kas bersih (`report.view_profit`), tombol "Catat pengeluaran" (`exp.create`) → `CreateExpenseSheet` (cabang, judul, nominal, catatan; type selalu `EXPENSE`), filter Semua/Pemasukan/Pengeluaran, list transaksi dikelompokkan per hari + infinite scroll (`exp.view_all`); user tanpa kedua permission di-redirect ke `/`. Hook di `hooks/use-expenses.ts` (`useProfitQuery` dipindah dari `use-home.ts`). Belum ada: kategori, tanggal manual, foto struk, filter periode (tidak ada di API/schema).
   - `/profile` (`profile-page.tsx`)
   - `/settings` (`settings-page.tsx`)
   - `/settings/cms` (`cms-page.tsx` — `?tab=all|single|list`, dynamic input sesuai tipe)
@@ -92,5 +93,5 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 
 ## 5. Next Step
 
-- **Frontend Operasional (`apps/web`)**: Clients (`/clients`), Expenses (`/expenses`), Tutup Buku (`/closings`), Pantau Lokasi (`/locations`), Chart di Dashboard.
+- **Frontend Operasional (`apps/web`)**: Clients (`/clients`), Tutup Buku (`/closings`), Pantau Lokasi (`/locations`), Chart di Dashboard.
 - **Keputusan pending**: `ui/checkbox.tsx` saat ini tidak terpakai (edit sheet pakai `Switch`) — hapus atau simpan.
