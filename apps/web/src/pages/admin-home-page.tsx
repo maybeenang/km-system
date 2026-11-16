@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,6 +8,7 @@ import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
+import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -26,9 +26,8 @@ export function AdminHomePage() {
   const { data: branchPages } = useBranchesInfiniteQuery(50);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
-  const [selectedBranchId, setSelectedBranchId] = useState<number | undefined>(
-    undefined,
-  );
+  const { params, setFilters } = useUrlFilters();
+  const selectedBranchId = positiveIdParam(params, "branchId");
 
   const { data: profit } = useProfitQuery(selectedBranchId);
   const { data: rejectedPages } = useWorkOrdersInfiniteQuery(
@@ -65,7 +64,7 @@ export function AdminHomePage() {
           <div className="flex gap-2 overflow-x-auto pb-1">
             <button
               type="button"
-              onClick={() => setSelectedBranchId(undefined)}
+              onClick={() => setFilters({ branchId: undefined })}
               className={cn(
                 "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                 selectedBranchId === undefined
@@ -79,7 +78,7 @@ export function AdminHomePage() {
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setSelectedBranchId(b.id)}
+                onClick={() => setFilters({ branchId: b.id })}
                 className={cn(
                   "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                   selectedBranchId === b.id

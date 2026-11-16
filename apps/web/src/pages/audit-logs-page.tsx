@@ -8,10 +8,12 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { AuditDetailSheet } from "@/components/audit-logs/audit-detail-sheet";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 
 export function AuditLogsPage() {
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const { params, setFilters } = useUrlFilters();
+  const startDate = params.get("startDate") ?? "";
+  const endDate = params.get("endDate") ?? "";
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
 
   const {
@@ -50,7 +52,7 @@ export function AuditLogsPage() {
               id="startDate"
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => setFilters({ startDate: e.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -61,7 +63,7 @@ export function AuditLogsPage() {
               id="endDate"
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => setFilters({ endDate: e.target.value })}
             />
           </div>
         </div>

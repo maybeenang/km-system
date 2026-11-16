@@ -40,6 +40,8 @@
 
 ### Web (`apps/web`)
 - Use TanStack Query for server state, Zustand for client/auth state, and React Hook Form + Zod for forms.
+- Debounce every search with the installed `debounce-fn` library before filtering data or issuing a query; keep the text input responsive.
+- Store active list filters and search text in URL query parameters so refresh and browser navigation restore the same view.
 - Gate UI actions/routes using `PERMISSIONS` from `@bengkel/shared`.
 - Before building any UI page or component, always inspect the relevant design image(s) in `designs/` first as a visual reference (strictly reference only, not literal/actual system data or flow), then adapt it to the actual API and requirements using Tailwind CSS, `cn()`, and shadcn/ui.
 - Never use string interpolation/template literals in `className`; always use `cn()`.

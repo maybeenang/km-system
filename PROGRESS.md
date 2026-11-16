@@ -2,7 +2,7 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terakhir mencakup UI bulk select WO, komponen item daftar, dan waktu selesai pekerjaan.
+Commit terakhir mencakup debounce pencarian dan penyimpanan state filter di query string URL.
 
 ## 1. Setup & Rules
 
@@ -81,6 +81,7 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
   - **Create WO flow**: toggle "Untuk diri sendiri" menentukan flow. Off (assign ke karyawan lain) → input foto disembunyikan sejak toggle dimatikan (tanpa menunggu karyawan dipilih), status `PENDING`. On (diri sendiri) → `assignedTo` direset, foto after wajib, status langsung `DONE`.
   - **Sticky submit di BottomSheet**: semua sheet berbentuk form menaruh tombol submit di prop `footer` `BottomSheet` (fixed di bawah, tidak ikut scroll) dengan atribut `form="<id>"`; `edit-value-sheet` (CMS) dikecualikan karena punya banyak tombol simpan per cabang.
   - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan). Item `DONE` menampilkan tanggal dan jam selesai dari `completedAt` dalam waktu Jakarta jika tersedia.
+  - **Pencarian & filter URL**: pencarian daftar WO, client pada form WO, CMS, dan Permission memakai `debounce-fn` (300 ms); teks input tetap responsif. Query string menyimpan pencarian dan filter WO, tab/pencarian CMS, pencarian Permission, rentang Audit Log, filter cabang/jenis Keuangan, dan filter cabang Beranda Admin; refresh mengembalikan state.
   - **Bulk status pembayaran (UI awal)**: tombol "Pilih" mengaktifkan checkbox pada daftar WO; hanya WO `DONE` yang belum tutup buku dapat dipilih. Tap item memilih, "Pilih yang tampil" memilih item yang sudah dimuat, dan bar aksi menggantikan navigasi bawah. Item daftar dipisah ke `components/work-orders/work-order-list-item.tsx`. Sheet menampilkan pilihan Hutang/Lunas sesuai permission; tombol simpan masih nonaktif. Belum ada perubahan API atau penyimpanan massal.
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis

@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Lock, Search } from "lucide-react";
 import type { PermissionItem } from "@/services/user-service";
 import { usePermissionsQuery } from "@/hooks/use-users";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 
 const GROUP_LABELS: Record<string, string> = {
   wo: "Pekerjaan (Work Order)",
@@ -15,18 +17,20 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 export function PermissionsPage() {
-  const [search, setSearch] = useState("");
+  const { params, setFilters } = useUrlFilters();
+  const search = params.get("q") ?? "";
+  const debouncedSearch = useDebouncedValue(search);
   const { data: permissions = [], isLoading } = usePermissionsQuery();
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     if (!q) return permissions;
     return permissions.filter(
       (p) =>
         p.slug.toLowerCase().includes(q) ||
         (p.description ?? "").toLowerCase().includes(q)
     );
-  }, [permissions, search]);
+  }, [permissions, debouncedSearch]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, PermissionItem[]>();
@@ -57,7 +61,7 @@ export function PermissionsPage() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => setFilters({ q: e.target.value })}
             placeholder="Cari nama atau kode"
             className="pl-10"
           />

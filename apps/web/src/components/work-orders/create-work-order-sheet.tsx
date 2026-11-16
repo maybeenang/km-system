@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
 } from "@/hooks/use-clients";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/error";
 import type { ClientItem } from "@/services/client-service";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,14 @@ export function CreateWorkOrderSheet({
   const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
   const [selfReport, setSelfReport] = useState(true);
   const [showCreateClient, setShowCreateClient] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const debouncedClientSearch = useDebouncedValue(clientSearch);
+  const filteredClients = useMemo(() => {
+    const query = debouncedClientSearch.trim().toLowerCase();
+    return query
+      ? clients.filter((client) => clientLabel(client).toLowerCase().includes(query))
+      : clients;
+  }, [clients, debouncedClientSearch]);
 
   const singleBranchId =
     user && user.branchIds.length === 1 ? user.branchIds[0] : undefined;
@@ -113,6 +122,7 @@ export function CreateWorkOrderSheet({
           : {}),
       });
       setBeforeFile(null);
+      setClientSearch("");
       setAfterFile(null);
       setAfterPhotoError(null);
       setSelfReport(true);
@@ -244,8 +254,10 @@ export function CreateWorkOrderSheet({
             renderInput={({ field, isInvalid }) => (
               <Combobox
                 items={clients}
+                filteredItems={filteredClients}
                 itemToStringLabel={clientLabel}
                 itemToStringValue={clientLabel}
+                onInputValueChange={setClientSearch}
                 value={clients.find((cl) => cl.id === field.value) ?? null}
                 onValueChange={(cl) => field.onChange(cl ? cl.id : null)}
               >

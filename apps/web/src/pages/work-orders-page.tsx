@@ -1,4 +1,4 @@
-import { useMemo, useState, useDeferredValue } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,8 @@ import {
   WorkOrderListItem,
 } from "@/components/work-orders/work-order-list-item";
 import type { WorkOrderFilters } from "@/hooks/use-work-orders";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 
 type BulkPaymentStatus = "HUTANG" | "LUNAS";
 
@@ -35,9 +37,28 @@ export function WorkOrdersPage() {
   const canBulkSelect = canSetHutang || canSetLunas;
   const userId = user ? Number(user.id ?? 0) : 0;
 
-  const [searchInput, setSearchInput] = useState("");
-  const deferredSearch = useDeferredValue(searchInput);
-  const [filters, setFilters] = useState<WorkOrderFilters>({});
+  const { params, setFilters: setUrlFilters } = useUrlFilters();
+  const searchInput = params.get("q") ?? "";
+  const debouncedSearch = useDebouncedValue(searchInput);
+  const filters = useMemo<WorkOrderFilters>(() => {
+    const paymentStatus = params.get("paymentStatus");
+    const workStatus = params.get("workStatus");
+    return {
+      branchId: positiveIdParam(params, "branchId"),
+      assignedTo: positiveIdParam(params, "assignedTo"),
+      paymentStatus:
+        paymentStatus === "NA" || paymentStatus === "HUTANG" || paymentStatus === "LUNAS"
+          ? paymentStatus
+          : undefined,
+      workStatus:
+        workStatus === "PENDING" || workStatus === "ASSIGNED" ||
+        workStatus === "DOING" || workStatus === "REJECTED" || workStatus === "DONE"
+          ? workStatus
+          : undefined,
+      startDate: params.get("startDate") || undefined,
+      endDate: params.get("endDate") || undefined,
+    };
+  }, [params]);
   const [showFilter, setShowFilter] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -54,6 +75,7 @@ export function WorkOrdersPage() {
   const activeFilterCount = [
     filters.branchId,
     filters.assignedTo,
+    filters.workStatus,
     filters.paymentStatus,
     filters.startDate,
     filters.endDate,
@@ -62,9 +84,9 @@ export function WorkOrdersPage() {
   const queryFilters = useMemo(
     () => ({
       ...filters,
-      q: deferredSearch.trim() ? deferredSearch.trim() : undefined,
+      q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
     }),
-    [filters, deferredSearch],
+    [filters, debouncedSearch],
   );
 
   const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
@@ -113,7 +135,7 @@ export function WorkOrdersPage() {
               type="search"
               value={searchInput}
               onChange={(e) => {
-                setSearchInput(e.target.value);
+                setUrlFilters({ q: e.target.value });
                 setSelectedIds(new Set());
               }}
               placeholder="Cari plat nomor, kendaraan..."
@@ -299,7 +321,14 @@ export function WorkOrdersPage() {
         onOpenChange={setShowFilter}
         filters={filters}
         onApply={(nextFilters) => {
-          setFilters(nextFilters);
+          setUrlFilters({
+            branchId: nextFilters.branchId,
+            assignedTo: nextFilters.assignedTo,
+            workStatus: nextFilters.workStatus,
+            paymentStatus: nextFilters.paymentStatus,
+            startDate: nextFilters.startDate,
+            endDate: nextFilters.endDate,
+          });
           setSelectedIds(new Set());
         }}
       />

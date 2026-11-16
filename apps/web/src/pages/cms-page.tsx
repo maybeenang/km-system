@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { ChevronRight, Lock, Plus, Search } from "lucide-react";
 import type { SettingItem } from "@/services/settings-service";
 import { useSettingsQuery, useSettingOverridesQuery } from "@/hooks/use-settings";
@@ -11,25 +10,21 @@ import { SurfaceCard } from "@/components/ui/surface-card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateKeySheet } from "@/components/cms/create-key-sheet";
 import { EditValueSheet } from "@/components/cms/edit-value-sheet";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 
 export function CmsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get("tab");
+  const { params, setFilters } = useUrlFilters();
+  const tabParam = params.get("tab");
   const tab: "all" | "single" | "list" =
     tabParam === "single" || tabParam === "list" ? tabParam : "all";
 
   const handleTabChange = (next: string) => {
-    setSearchParams(
-      (prev) => {
-        const updated = new URLSearchParams(prev);
-        updated.set("tab", next);
-        return updated;
-      },
-      { replace: true }
-    );
+    setFilters({ tab: next === "all" ? undefined : next });
   };
 
-  const [search, setSearch] = useState("");
+  const search = params.get("q") ?? "";
+  const debouncedSearch = useDebouncedValue(search);
   const [editingItem, setEditingItem] = useState<SettingItem | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
@@ -54,7 +49,7 @@ export function CmsPage() {
   }, [overrides, branches]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return settings.filter((item) => {
       if (tab === "single" && item.type === "json") return false;
       if (tab === "list" && item.type !== "json") return false;
@@ -65,7 +60,7 @@ export function CmsPage() {
         item.group.toLowerCase().includes(q)
       );
     });
-  }, [settings, search, tab]);
+  }, [settings, debouncedSearch, tab]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, SettingItem[]>();
@@ -106,7 +101,7 @@ export function CmsPage() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => setFilters({ q: e.target.value })}
             placeholder="Cari data atau kunci"
             className="pl-10"
           />

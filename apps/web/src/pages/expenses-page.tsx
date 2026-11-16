@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CreateExpenseSheet } from "@/components/expenses/create-expense-sheet";
+import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 
 type TypeFilter = "ALL" | "INCOME" | "EXPENSE";
 
@@ -39,10 +40,11 @@ export function ExpensesPage() {
   const canViewProfit = hasPermission(PERMISSIONS.REPORT_VIEW_PROFIT);
   const canCreate = hasPermission(PERMISSIONS.EXP_CREATE);
 
-  const [selectedBranchId, setSelectedBranchId] = useState<number | undefined>(
-    undefined,
-  );
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
+  const { params, setFilters } = useUrlFilters();
+  const selectedBranchId = positiveIdParam(params, "branchId");
+  const typeParam = params.get("type");
+  const typeFilter: TypeFilter =
+    typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : "ALL";
   const [showCreate, setShowCreate] = useState(false);
 
   const { data: branchPages } = useBranchesInfiniteQuery(100);
@@ -77,7 +79,7 @@ export function ExpensesPage() {
           <div className="flex gap-2 overflow-x-auto pb-1">
             <button
               type="button"
-              onClick={() => setSelectedBranchId(undefined)}
+              onClick={() => setFilters({ branchId: undefined })}
               className={cn(
                 "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                 selectedBranchId === undefined
@@ -91,7 +93,7 @@ export function ExpensesPage() {
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setSelectedBranchId(b.id)}
+                onClick={() => setFilters({ branchId: b.id })}
                 className={cn(
                   "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                   selectedBranchId === b.id
@@ -152,7 +154,7 @@ export function ExpensesPage() {
                 <button
                   key={f.value}
                   type="button"
-                  onClick={() => setTypeFilter(f.value)}
+                  onClick={() => setFilters({ type: f.value === "ALL" ? undefined : f.value })}
                   className={cn(
                     "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
                     typeFilter === f.value

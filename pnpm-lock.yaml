@@ -89,6 +89,9 @@ importers:
       date-fns:
         specifier: ^4.1.0
         version: 4.4.0
+      debounce-fn:
+        specifier: 4.0.0
+        version: 4.0.0
       lucide-react:
         specifier: ^0.475.0
         version: 0.475.0(react@19.3.1)
