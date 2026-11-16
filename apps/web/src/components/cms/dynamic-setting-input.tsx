@@ -15,6 +15,7 @@ type DynamicSettingInputProps = {
   onChange: (value: string) => void;
   isInvalid?: boolean;
   placeholder?: string;
+  disabled?: boolean;
 };
 
 function parseJsonList(raw: string): string[] {
@@ -39,6 +40,7 @@ export function DynamicSettingInput({
   onChange,
   isInvalid,
   placeholder,
+  disabled = false,
 }: DynamicSettingInputProps) {
   if (type === "boolean") {
     return (
@@ -47,6 +49,7 @@ export function DynamicSettingInput({
         value={value === "true" ? "true" : "false"}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={isInvalid}
+        disabled={disabled}
       >
         <NativeSelectOption value="true">true (Aktif / Ya)</NativeSelectOption>
         <NativeSelectOption value="false">false (Nonaktif / Tidak)</NativeSelectOption>
@@ -63,11 +66,22 @@ export function DynamicSettingInput({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={isInvalid}
         placeholder={placeholder ?? "0"}
+        disabled={disabled}
       />
     );
   }
 
   if (type === "json") {
+    if (disabled) {
+      const lockedItems = parseJsonList(value);
+      return (
+        <div className="space-y-2">
+          {lockedItems.map((item, idx) => (
+            <Input key={idx} value={item} disabled readOnly />
+          ))}
+        </div>
+      );
+    }
     const items = parseJsonList(value);
 
     const updateItems = (next: string[]) => {
@@ -129,6 +143,7 @@ export function DynamicSettingInput({
       onChange={(e) => onChange(e.target.value)}
       aria-invalid={isInvalid}
       placeholder={placeholder ?? "Masukkan nilai..."}
+      disabled={disabled}
     />
   );
 }

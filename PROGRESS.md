@@ -31,8 +31,7 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - System setting keys (`is_system = 1`): `base_price` (+ override per cabang), `company_name`, `tracking_interval_minutes`, `damage_types`, `expense_categories`
 - Mapping permission baru (`wo.assign`, `wo.view_price`) ke role
 
-## 3. REST API (`apps/api/src/`)
-- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
+## 3. REST API (`apps/api/src/`)- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
 - `apps/api/src/middlewares/auth.ts`:
   - `authMiddleware`: verifikasi `Authorization: Bearer <token>` via `jose`
   - `requirePermission(slug)`: cek permission dari `c.get("user").permissions`
@@ -43,8 +42,8 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - `apps/api/src/routes/clients.ts`: `GET/POST/PATCH/DELETE /api/clients` (support `?q=` search)
 - `apps/api/src/routes/rbac.ts`: `GET /api/rbac/roles`, `GET /api/rbac/permissions`, `PUT /api/rbac/roles/:id/permissions`
 - `apps/api/src/routes/users.ts`: `GET/POST/PATCH /api/users` (assign `roleId`, `branchIds`, `permissionIds` direct)
-- `apps/api/src/routes/settings.ts`: `GET /api/settings`, `GET /api/settings/:key`, `POST /api/settings/keys`, `PUT /api/settings/values` (global + override `branchId`, auto-parse `json`/`boolean`/`number`)
-- `apps/api/src/routes/work-orders.ts`: `GET/POST/PATCH/DELETE /api/work-orders` (auto-sync `INCOME` ke `expenses` saat `LUNAS`, audit log) + multipart POST (foto), `POST /:id/accept`, `POST /:id/reject` (alasan wajib), `GET /:id/photos`; filter list `branchId`, `workStatus`, `paymentStatus`, `assignedTo`, `startDate`/`endDate`, `q`
+- `apps/api/src/routes/settings.ts`: `GET /api/settings`, `GET /api/settings/:key`, `POST /api/settings/keys`, `PUT /api/settings/values` (global + override `branchId`, auto-parse `json`/`boolean`/`number`), `GET /api/settings/overrides` (daftar override per cabang untuk badge CMS), `DELETE /api/settings/keys/:key` (hapus key non-sistem), `DELETE /api/settings/values/:key/:branchId` (hapus override cabang)
+- `apps/api/src/routes/work-orders.ts`: `GET/POST/PATCH/DELETE /api/work-orders` (auto-sync `INCOME` ke `expenses` saat `LUNAS`, audit log) + multipart POST (foto), `POST /:id/accept`, `POST /:id/reject` (alasan wajib), `GET /:id/photos`; filter list `branchId`, `workStatus`, `paymentStatus`, `assignedTo`, `startDate`/`endDate`, `q`; `plateNumber` opsional (assign flow boleh kosong)
 - `apps/api/src/routes/files.ts`: `GET /api/files/*` — menyajikan foto dari `StorageProvider` (auth-protected, Bearer wajib)
 - `apps/api/src/routes/branches.ts`: `GET /branches/:id/members` (gated `wo.assign`) untuk dropdown assign/filter karyawan
 - `apps/api/src/lib/storage.ts`: interface `StorageProvider` — R2 (`PHOTOS_BUCKET`) di produksi, D1 blob (`storage_blobs`) di dev
@@ -62,14 +61,16 @@ Seed (`apps/api/src/db/seed.sql`, idempotent `INSERT OR IGNORE`):
 - **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
 - **UI System**: shadcn/ui (`button`, `input`, `label`, `field`, `drawer`, `native-select`, `alert`, `tabs`, `switch`, `checkbox`, `combobox` — semua primitive `@base-ui/react`) + komponen reusable (`FormField` dengan red-asterisk `required`, `BottomSheet` dengan `headerAction`, `PageHeader`, `SurfaceCard`, `InfoRow`, `SettingsMenuItem`), font `@fontsource-variable/plus-jakarta-sans`, token warna di `index.css` (`--color-popover`, `--color-accent`, dll).
 - **Arsitektur**:
-  - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts`, `branch-service.ts`, `user-service.ts`, `client-service.ts`, `work-order-service.ts` (multipart upload + `workOrderPhotoUrl`)
+  - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts` (+ `getOverrides`, `deleteKey`, `deleteValue`), `branch-service.ts`, `user-service.ts`, `client-service.ts`, `work-order-service.ts` (multipart upload + `workOrderPhotoUrl`)
   - `apps/web/src/hooks/`: `use-settings.ts`, `use-branches.ts`, `use-users.ts`, `use-clients.ts`, `use-work-orders.ts` (list/create/update/delete/accept/reject/uploadPhoto/photos, tipe `WorkOrderFilters`)
   - `apps/web/src/lib/`: `image.ts` (kompresi canvas JPEG max 1280px q0.8), `format.ts` (`formatRupiah`)
-  - `apps/web/src/components/<feature>/`: form sheet terpisah (`CreateKeySheet`, `EditValueSheet`, `CreateBranchSheet`, `EditBranchSheet`, `CreateUserSheet`, `EditUserSheet`, `CreateWorkOrderSheet`, `EditWorkOrderSheet`, `WoDetailSheet`, `WoFilterSheet`, `CreateClientSheet`, `PhotoInput`, `WoBadges`)
+  - `apps/web/src/components/<feature>/`: form sheet terpisah (`CreateKeySheet`, `EditValueSheet` dengan target Global/Cabang + hapus override, `CreateBranchSheet`, `EditBranchSheet`, `CreateUserSheet`, `EditUserSheet`, `CreateWorkOrderSheet`, `EditWorkOrderSheet`, `CompleteWorkOrderSheet`, `WoDetailSheet`, `WoFilterSheet`, `RejectWorkOrderSheet`, `CreateClientSheet`, `PhotoInput`, `PhotoView` read-only + zoom, `WoBadges`, `wo-title.ts` helper `woClientTitle`)
 - **Halaman Selesai**:
   - `/login` (`login-page.tsx`)
   - `/` (`HomeDispatcher`: `admin-home-page.tsx` untuk `super-admin`/`owner`, `karyawan-home-page.tsx` untuk `karyawan` + `BottomNav`)
   - `/work-orders` (`work-orders-page.tsx`): search + tombol filter (bottom sheet: waktu/cabang/karyawan/pembayaran, badge filter aktif), tombol "Tambah pekerjaan" full-width, list infinite scroll; klik item → detail read-only (nested edit sheet menumpuk dari header); create sheet: branch hidden single-branch, **client Combobox searchable** (`ui/combobox.tsx`, Base UI) + inline "Client belum ada? Buat baru" (auto-select setelah dibuat), switch self-report/assign, `PhotoInput` tile (label + required star di atas, preview blob auth, error ring inline, timestamp); edit sheet: gating harga (`wo.view_price`), gating payment (`wo.status_hutang`/`wo.status_lunas`), status terkunci saat `DONE`, reject reason
+  - **Work Order UX (terkini)**: PhotoInput/PhotoView pakai aspect `4/3` (persegi panjang landscape); input foto dipindah ke akhir form (setelah semua field, sebelum tombol submit) di create/edit/complete sheet; edit sheet tombol simpan `type="button"` + `onClick={form.handleSubmit(...)}` karena di luar `<form>`; title item/ sheet memprioritaskan `Nama Client — Showroom` (`woClientTitle`), plat nomor sebagai chip hitam-putih mono (`rounded-md`); label "Plat nomor" (bukan nomor polisi); badge status berwarna (PENDING abu, ASSIGNED biru, DOING amber, REJECTED merah, DONE hijau; HUTANG oranye, LUNAS hijau); foto layout vertikal (bukan grid 2 kolom); gambar klik → zoom via `react-medium-image-zoom` (blob auth); `#id` dihapus dari card; CTA "Selesaikan" di card list untuk WO `DOING` milik user; field kosong (kendaraan/deskripsi) tidak dirender (tanpa fallback "-")
+  - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
   - `/profile` (`profile-page.tsx`)
   - `/settings` (`settings-page.tsx`)
   - `/settings/cms` (`cms-page.tsx` — `?tab=all|single|list`, dynamic input sesuai tipe)

@@ -1,5 +1,5 @@
 import { useMemo, useState, useDeferredValue } from "react";
-import { Plus, Search, SlidersHorizontal } from "lucide-react";
+import { CheckCircle2, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/lib/format";
@@ -16,19 +16,26 @@ import {
 } from "@/components/work-orders/wo-badges";
 import { CreateWorkOrderSheet } from "@/components/work-orders/create-work-order-sheet";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
+import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import { WoFilterSheet } from "@/components/work-orders/wo-filter-sheet";
+import { woClientTitle } from "@/components/work-orders/wo-title";
 import type { WorkOrderFilters } from "@/hooks/use-work-orders";
 
 export function WorkOrdersPage() {
+  const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canCreate = hasPermission(PERMISSIONS.WO_CREATE);
+  const userId = user ? Number(user.id ?? 0) : 0;
 
   const [searchInput, setSearchInput] = useState("");
   const deferredSearch = useDeferredValue(searchInput);
   const [filters, setFilters] = useState<WorkOrderFilters>({});
   const [showFilter, setShowFilter] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [detailWo, setDetailWo] = useState<WorkOrderItem | null>(null);
+  const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
+  // Track by id and derive the fresh object from list data so the detail
+  // sheet behind the edit sheet updates right after a successful edit.
+  const [detailWoId, setDetailWoId] = useState<number | null>(null);
 
   const activeFilterCount = [
     filters.branchId,
@@ -50,6 +57,10 @@ export function WorkOrdersPage() {
     useWorkOrdersInfiniteQuery(queryFilters, 20);
 
   const workOrders = data?.pages.flatMap((p) => p.data) ?? [];
+  const detailWo =
+    detailWoId !== null
+      ? (workOrders.find((w) => w.id === detailWoId) ?? null)
+      : null;
 
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
@@ -68,7 +79,7 @@ export function WorkOrdersPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Cari nomor polisi, kendaraan..."
+              placeholder="Cari plat nomor, kendaraan..."
               className="h-12 rounded-2xl bg-card pl-11"
             />
           </div>
@@ -118,12 +129,12 @@ export function WorkOrdersPage() {
               <button
                 key={wo.id}
                 type="button"
-                onClick={() => setDetailWo(wo)}
+                onClick={() => setDetailWoId(wo.id)}
                 className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
               >
                 <div className="flex items-start justify-between gap-3">
                   <p className="truncate text-sm font-bold text-foreground">
-                    {wo.clientName ?? "Client"}
+                    {woClientTitle(wo)}
                   </p>
                   {wo.totalAmount !== null && (
                     <span className="shrink-0 text-sm font-extrabold text-foreground">
@@ -131,13 +142,17 @@ export function WorkOrdersPage() {
                     </span>
                   )}
                 </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {wo.vehicleInfo}
-                </p>
+                {wo.vehicleInfo && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {wo.vehicleInfo}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-card">
-                    {wo.plateNumber}
-                  </span>
+                  {wo.plateNumber && (
+                    <span className="rounded-md bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-background">
+                      {wo.plateNumber}
+                    </span>
+                  )}
                   <WorkStatusBadge status={wo.workStatus} />
                   <PaymentStatusBadge status={wo.paymentStatus} />
                   {wo.assignedToName && (
@@ -145,10 +160,21 @@ export function WorkOrdersPage() {
                       {wo.assignedToName}
                     </span>
                   )}
-                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                    #{wo.id}
-                  </span>
                 </div>
+                {wo.workStatus === "DOING" && wo.assignedTo === userId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="w-full"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCompletingWo(wo);
+                    }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Selesaikan</span>
+                  </Button>
+                )}
               </button>
             ))}
           </SurfaceCard>
@@ -183,7 +209,11 @@ export function WorkOrdersPage() {
       <CreateWorkOrderSheet open={showCreate} onOpenChange={setShowCreate} />
       <WoDetailSheet
         workOrder={detailWo}
-        onClose={() => setDetailWo(null)}
+        onClose={() => setDetailWoId(null)}
+      />
+      <CompleteWorkOrderSheet
+        workOrder={completingWo}
+        onClose={() => setCompletingWo(null)}
       />
     </div>
   );

@@ -41,7 +41,7 @@ const createWorkOrderSchema = z.object({
   assignedTo: z
     .union([z.coerce.number().int().positive(), z.literal("")])
     .optional(),
-  plateNumber: z.string().min(1, "Nomor polisi wajib diisi"),
+  plateNumber: z.string(),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -311,8 +311,8 @@ export function CreateWorkOrderSheet({
           <FormField
             control={form.control}
             name="plateNumber"
-            label="Nomor polisi"
-            required
+            label="Plat nomor"
+            required={!isAssignFlow}
             placeholder="B 1234 ABC"
           />
           <FormField
@@ -331,7 +331,7 @@ export function CreateWorkOrderSheet({
             <FormField
               control={form.control}
               name="totalAmount"
-              label={`Harga${basePriceSetting ? " (default dari CMS)" : ""}`}
+              label="Harga"
               type="number"
               min={0}
               inputMode="numeric"
@@ -347,7 +347,7 @@ export function CreateWorkOrderSheet({
             <p className="text-sm font-semibold text-foreground">
               Foto pekerjaan
             </p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <PhotoInput
                 label="Foto before"
                 file={beforeFile}

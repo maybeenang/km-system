@@ -1,8 +1,9 @@
--- Seed Roles
-INSERT OR IGNORE INTO roles (id, name, description) VALUES
-  (1, 'super-admin', 'Full system access across all branches, settings, and RBAC'),
-  (2, 'owner', 'Business owner with access to reports and branch operations'),
-  (3, 'karyawan', 'Workshop staff / mechanic');
+-- Seed Roles (no fixed ids: dedupe on unique `name`, so UI-created roles
+-- can't consume these ids and make OR IGNORE skip the seed rows)
+INSERT OR IGNORE INTO roles (name, description) VALUES
+  ('super-admin', 'Full system access across all branches, settings, and RBAC'),
+  ('owner', 'Business owner with access to reports and branch operations'),
+  ('karyawan', 'Workshop staff / mechanic');
 
 -- Seed Permissions
 INSERT OR IGNORE INTO permissions (id, slug, description) VALUES
@@ -19,38 +20,21 @@ INSERT OR IGNORE INTO permissions (id, slug, description) VALUES
   (11, 'wo.assign', 'Assign work orders to other employees'),
   (12, 'wo.view_price', 'View work order price');
 
--- Seed Role Permissions for super-admin (id = 1)
-INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES
-  (1, 1),
-  (1, 2),
-  (1, 3),
-  (1, 4),
-  (1, 5),
-  (1, 6),
-  (1, 7),
-  (1, 8),
-  (1, 9),
-  (1, 10),
-  (1, 11),
-  (1, 12);
+-- Seed Role Permissions (roles resolved by name, not fixed id)
+INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM roles r, permissions p
+  WHERE r.name = 'super-admin'
+  AND p.slug IN ('wo.create','wo.edit_price','wo.status_hutang','wo.status_lunas','wo.delete','exp.create','exp.view_all','report.view_profit','branch.view_all','cms.manage_access','wo.assign','wo.view_price');
 
--- Seed Role Permissions for owner (id = 2)
-INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES
-  (2, 1),
-  (2, 2),
-  (2, 3),
-  (2, 4),
-  (2, 5),
-  (2, 6),
-  (2, 7),
-  (2, 8),
-  (2, 9),
-  (2, 11),
-  (2, 12);
+INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM roles r, permissions p
+  WHERE r.name = 'owner'
+  AND p.slug IN ('wo.create','wo.edit_price','wo.status_hutang','wo.status_lunas','wo.delete','exp.create','exp.view_all','report.view_profit','branch.view_all','wo.assign','wo.view_price');
 
--- Seed Role Permissions for karyawan (id = 3): self-report own work only
-INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES
-  (3, 1);
+-- karyawan: self-report own work only
+INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM roles r, permissions p
+  WHERE r.name = 'karyawan' AND p.slug = 'wo.create';
 
 -- Seed Default Branch
 INSERT OR IGNORE INTO branches (id, name) VALUES
@@ -67,14 +51,21 @@ INSERT OR IGNORE INTO users (id, name, username, phone, password_hash, role_id, 
 INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES
   (1, 1);
 
--- Seed System Setting Keys (is_system = 1)
-INSERT OR IGNORE INTO setting_keys (id, key, label, type, "group", default_value, description, is_system, is_locked) VALUES
-  (1, 'base_price', 'Harga dasar pekerjaan', 'number', 'harga', '150000', 'Harga dasar default untuk pekerjaan baru (dapat dioverride per cabang)', 1, 0),
-  (2, 'company_name', 'Nama perusahaan', 'string', 'umum', 'KM-System', 'Nama bengkel yang tampil di aplikasi', 1, 0),
-  (3, 'tracking_interval_minutes', 'Interval kirim lokasi (menit)', 'number', 'pelacakan_lokasi', '5', 'Interval pengiriman titik GPS karyawan saat check-in', 1, 0),
-  (4, 'damage_types', 'Jenis kerusakan', 'json', 'pekerjaan', '["Jarum mati","Panel / LCD mati","Odometer / kalibrasi"]', 'Opsi jenis kerusakan spidometer', 1, 0),
-  (5, 'expense_categories', 'Kategori pengeluaran', 'json', 'keuangan', '["BBM & transport","Sparepart","Operasional"]', 'Opsi kategori pengeluaran kas', 1, 0);
+-- Seed System Setting Keys (is_system = 1).
+-- No fixed ids: dedupe happens on the unique `key` column, so CMS-created
+-- keys can't collide with these ids (fixed ids made OR IGNORE skip rows).
+INSERT OR IGNORE INTO setting_keys (key, label, type, "group", default_value, description, is_system, is_locked) VALUES
+  ('base_price', 'Harga dasar pekerjaan', 'number', 'harga', '150000', 'Harga dasar default untuk pekerjaan baru (dapat dioverride per cabang)', 1, 0),
+  ('company_name', 'Nama perusahaan', 'string', 'umum', 'KM-System', 'Nama bengkel yang tampil di aplikasi', 1, 0),
+  ('tracking_interval_minutes', 'Interval kirim lokasi (menit)', 'number', 'pelacakan_lokasi', '5', 'Interval pengiriman titik GPS karyawan saat check-in', 1, 0),
+  ('damage_types', 'Jenis kerusakan', 'json', 'pekerjaan', '["Jarum mati","Panel / LCD mati","Odometer / kalibrasi"]', 'Opsi jenis kerusakan spidometer', 1, 0),
+  ('expense_categories', 'Kategori pengeluaran', 'json', 'keuangan', '["BBM & transport","Sparepart","Operasional"]', 'Opsi kategori pengeluaran kas', 1, 0);
 
 -- Seed base_price override per branch (each branch has its own base price)
-INSERT OR IGNORE INTO setting_values (setting_key_id, branch_id, value) VALUES
-  (1, 1, '150000');
+INSERT OR IGNORE INTO setting_values (setting_key_id, branch_id, value)
+  SELECT id, 1, '150000' FROM setting_keys WHERE key = 'base_price'
+  AND NOT EXISTS (
+    SELECT 1 FROM setting_values
+    WHERE setting_key_id = (SELECT id FROM setting_keys WHERE key = 'base_price')
+      AND branch_id = 1
+  );

@@ -6,7 +6,10 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   createSettingKey,
+  deleteSettingKey,
+  deleteSettingValue,
   getSettingByKey,
+  listSettingOverrides,
   listSettings,
   upsertSettingValue,
 } from "../services/settings-service";
@@ -42,6 +45,16 @@ settingsRoute.get("/", async (c) => {
 
   const db = drizzle(c.env.DB);
   return c.json({ data: await listSettings(db, { branchId, group, keysList }) });
+});
+
+settingsRoute.get("/overrides", async (c) => {
+  const keysParam = c.req.query("keys")?.trim();
+  const keysList = keysParam
+    ? keysParam.split(",").map((k) => k.trim()).filter(Boolean)
+    : null;
+
+  const db = drizzle(c.env.DB);
+  return c.json({ data: await listSettingOverrides(db, keysList) });
 });
 
 settingsRoute.get("/:key", async (c) => {
@@ -91,6 +104,54 @@ settingsRoute.put(
       return c.json({ error: "Setting key ini dikunci oleh sistem" }, 403);
     }
     return c.json({ data: res.data }, res.status === "created" ? 201 : 200);
+  }
+);
+
+settingsRoute.delete(
+  "/keys/:key",
+  requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS),
+  async (c) => {
+    const key = c.req.param("key");
+    const user = c.get("user");
+    const db = drizzle(c.env.DB);
+
+    const res = await deleteSettingKey(db, Number(user.sub), key);
+    if (res.status === "not_found") {
+      return c.json({ error: "Setting key not found" }, 404);
+    }
+    if (res.status === "forbidden") {
+      return c.json(
+        { error: "Setting key sistem/terkunci tidak dapat dihapus" },
+        403,
+      );
+    }
+    return c.json({ data: { key } }, 200);
+  }
+);
+
+settingsRoute.delete(
+  "/values/:key/:branchId",
+  requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS),
+  async (c) => {
+    const key = c.req.param("key");
+    const branchId = Number(c.req.param("branchId"));
+    if (!Number.isInteger(branchId) || branchId <= 0) {
+      return c.json({ error: "Invalid branch ID" }, 400);
+    }
+    const user = c.get("user");
+    const db = drizzle(c.env.DB);
+
+    const res = await deleteSettingValue(db, Number(user.sub), {
+      key,
+      branchId,
+    });
+    if (res.status === "not_found") {
+      return c.json({ error: "Setting value not found" }, 404);
+    }
+    if (res.status === "locked") {
+      return c.json({ error: "Setting key ini dikunci oleh sistem" }, 403);
+    }
+    return c.json({ data: { key, branchId } }, 200);
   }
 );
 

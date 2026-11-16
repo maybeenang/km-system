@@ -20,7 +20,7 @@ import type { AppEnv, JwtUserPayload } from "../types/env";
 const createWoSchema = z.object({
   branchId: z.coerce.number().int().positive(),
   clientId: z.coerce.number().int().positive(),
-  plateNumber: z.string().min(1),
+  plateNumber: z.string(),
   vehicleInfo: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   totalAmount: z.coerce.number().int().min(0).optional(),

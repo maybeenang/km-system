@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
+import Zoom from "react-medium-image-zoom";
+import "react-medium-image-zoom/dist/styles.css";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -106,17 +108,19 @@ export function PhotoInput({
       <label
         htmlFor={inputId}
         className={cn(
-          "group relative flex aspect-square w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-foreground/85 transition-colors",
+          "group relative flex aspect-[16/9] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-foreground/85 transition-colors",
           error && "ring-2 ring-destructive",
-          disabled && "pointer-events-none opacity-60"
+          disabled && "pointer-events-none opacity-60",
         )}
       >
         {preview ? (
-          <img
-            src={preview}
-            alt={label}
-            className="h-full w-full object-cover"
-          />
+          <Zoom zoomMargin={24}>
+            <img
+              src={preview}
+              alt={label}
+              className="h-full w-full object-cover"
+            />
+          </Zoom>
         ) : (
           <ImagePlus className="h-8 w-8 text-card/60" />
         )}

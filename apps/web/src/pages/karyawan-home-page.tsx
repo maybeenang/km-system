@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
+import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import type { WorkOrderItem } from "@/services/work-order-service";
 
 function getInitials(name: string): string {
@@ -41,9 +42,14 @@ export function KaryawanHomePage() {
   const checkOutMutation = useCheckOutMutation();
   const acceptWoMutation = useAcceptWorkOrderMutation();
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
+  const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
 
   const { data: assignedPages } = useWorkOrdersInfiniteQuery(
     { workStatus: "PENDING", assignedTo: user?.id },
+    10
+  );
+  const { data: doingPages } = useWorkOrdersInfiniteQuery(
+    { workStatus: "DOING", assignedTo: user?.id },
     10
   );
   const { data: donePages } = useWorkOrdersInfiniteQuery(
@@ -52,6 +58,7 @@ export function KaryawanHomePage() {
   );
 
   const assignedWos = assignedPages?.pages.flatMap((p) => p.data) ?? [];
+  const doingWos = doingPages?.pages.flatMap((p) => p.data) ?? [];
   const doneWos = donePages?.pages.flatMap((p) => p.data) ?? [];
 
   if (!user) return null;
@@ -186,24 +193,52 @@ export function KaryawanHomePage() {
           </div>
         </SurfaceCard>
 
-        {/* Tugas Baru */}
+        {/* Tugas: menunggu konfirmasi + sedang dikerjakan */}
         <section className="space-y-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-foreground">Tugas baru</h2>
-            {assignedWos.length > 0 && (
+            <h2 className="text-base font-bold text-foreground">Tugas</h2>
+            {assignedWos.length + doingWos.length > 0 && (
               <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-bold text-card">
-                {assignedWos.length}
+                {assignedWos.length + doingWos.length}
               </span>
             )}
           </div>
 
-          {assignedWos.length === 0 ? (
+          {assignedWos.length + doingWos.length === 0 ? (
             <SurfaceCard className="p-5 text-sm text-muted-foreground">
               Belum ada tugas baru. Check-in dulu, lalu terima tugas atau mulai
               pekerjaan lewat tombol tambah.
             </SurfaceCard>
           ) : (
             <div className="space-y-3">
+              {doingWos.map((wo) => (
+                <SurfaceCard key={wo.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-primary/30 px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                      Sedang dikerjakan
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      #{wo.id}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-foreground">
+                      {wo.plateNumber}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {wo.vehicleInfo || wo.description || "-"}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    className="w-full"
+                    onClick={() => setCompletingWo(wo)}
+                  >
+                    <span>Selesaikan</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </SurfaceCard>
+              ))}
               {assignedWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
@@ -254,6 +289,10 @@ export function KaryawanHomePage() {
       <RejectWorkOrderSheet
         workOrder={rejectingWo}
         onClose={() => setRejectingWo(null)}
+      />
+      <CompleteWorkOrderSheet
+        workOrder={completingWo}
+        onClose={() => setCompletingWo(null)}
       />
     </div>
   );

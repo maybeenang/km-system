@@ -14,7 +14,8 @@ import {
   PaymentStatusBadge,
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
-import { PhotoInput } from "@/components/work-orders/photo-input";
+import { PhotoView } from "@/components/work-orders/photo-view";
+import { woClientTitle } from "@/components/work-orders/wo-title";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
 
 const PAYMENT_LABELS = {
@@ -56,8 +57,8 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={wo.plateNumber}
-      description={`${wo.clientName ?? "Client"}${wo.showroomName ? ` — ${wo.showroomName}` : ""}`}
+      title={wo ? woClientTitle(wo) : ""}
+      description={wo?.plateNumber || undefined}
       headerAction={
         <Button
           type="button"
@@ -91,7 +92,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
 
         <SurfaceCard className="divide-y divide-border/60">
           <InfoRow
-            label="Nomor polisi"
+            label="Plat nomor"
             value={wo.plateNumber}
             className="py-2.5"
           />
@@ -138,19 +139,18 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
 
         {(beforePhotos.length > 0 || afterPhotos.length > 0) && (
           <div className="space-y-2">
-            <p className="px-1 text-sm font-semibold text-foreground">Foto</p>
-            <div className="grid grid-cols-2 gap-3">
-              <PhotoInput
-                label="Foto before"
-                storageKey={beforePhotos[0]?.storageKey}
-                timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
-                disabled
-              />
-              <PhotoInput
+            <div className="space-y-3">
+              {beforePhotos.length > 0 && (
+                <PhotoView
+                  label="Foto before"
+                  storageKey={beforePhotos[0]?.storageKey}
+                  timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
+                />
+              )}
+              <PhotoView
                 label="Foto after"
                 storageKey={afterPhotos[0]?.storageKey}
                 timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
-                disabled
               />
             </div>
           </div>
@@ -158,10 +158,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       </div>
 
       {/* Nested edit sheet: mounts on top of this detail sheet. */}
-      <EditWorkOrderSheet
-        workOrder={editWo}
-        onClose={() => setEditWo(null)}
-      />
+      <EditWorkOrderSheet workOrder={editWo} onClose={() => setEditWo(null)} />
     </BottomSheet>
   );
 }

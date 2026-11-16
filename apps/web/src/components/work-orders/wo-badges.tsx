@@ -19,13 +19,13 @@ export function workStatusBadgeClass(status: string): string {
     case "PENDING":
       return "bg-muted text-muted-foreground";
     case "ASSIGNED":
-      return "bg-primary/30 text-foreground";
+      return "bg-sky-500/15 text-sky-700";
     case "DOING":
-      return "bg-muted text-foreground";
+      return "bg-amber-500/20 text-amber-700";
     case "REJECTED":
       return "bg-destructive/10 text-destructive";
     case "DONE":
-      return "bg-foreground text-card";
+      return "bg-emerald-500/15 text-emerald-700";
     default:
       return "bg-muted text-muted-foreground";
   }
@@ -34,9 +34,9 @@ export function workStatusBadgeClass(status: string): string {
 export function paymentStatusBadgeClass(status: string): string {
   switch (status) {
     case "LUNAS":
-      return "bg-foreground text-card";
+      return "bg-emerald-500/15 text-emerald-700";
     case "HUTANG":
-      return "bg-destructive/10 text-destructive";
+      return "bg-orange-500/15 text-orange-700";
     default:
       return "bg-muted text-muted-foreground";
   }

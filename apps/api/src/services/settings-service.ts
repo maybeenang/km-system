@@ -131,6 +131,96 @@ export async function getSettingByKey(
   };
 }
 
+export async function deleteSettingKey(
+  db: DrizzleD1Database,
+  actorId: number,
+  key: string
+) {
+  const [keyRow] = await db
+    .select()
+    .from(settingKeys)
+    .where(eq(settingKeys.key, key))
+    .limit(1);
+
+  if (!keyRow) return { status: "not_found" as const };
+  // System keys are referenced by business logic (e.g. base_price) and
+  // locked keys are protected from CMS edits — never allow deleting them.
+  if (keyRow.isSystem || keyRow.isLocked) return { status: "forbidden" as const };
+
+  await db.delete(settingValues).where(eq(settingValues.settingKeyId, keyRow.id));
+  await db.delete(settingKeys).where(eq(settingKeys.id, keyRow.id));
+
+  await logAudit(db, {
+    userId: actorId,
+    action: "DELETE",
+    entity: "setting_keys",
+    entityId: keyRow.id,
+    payload: { key: keyRow.key },
+  });
+
+  return { status: "deleted" as const };
+}
+
+export async function listSettingOverrides(
+  db: DrizzleD1Database,
+  keysList: string[] | null
+) {
+  const rows = await db
+    .select({
+      key: settingKeys.key,
+      branchId: settingValues.branchId,
+      value: settingValues.value,
+      updatedAt: settingValues.updatedAt,
+    })
+    .from(settingValues)
+    .innerJoin(settingKeys, eq(settingValues.settingKeyId, settingKeys.id));
+
+  return rows.filter(
+    (r) =>
+      r.branchId !== null && (!keysList || keysList.includes(r.key))
+  );
+}
+
+export async function deleteSettingValue(
+  db: DrizzleD1Database,
+  actorId: number,
+  params: { key: string; branchId: number }
+) {
+  const [keyRow] = await db
+    .select()
+    .from(settingKeys)
+    .where(eq(settingKeys.key, params.key))
+    .limit(1);
+
+  if (!keyRow) return { status: "not_found" as const };
+  if (keyRow.isLocked) return { status: "locked" as const };
+
+  const [existing] = await db
+    .select()
+    .from(settingValues)
+    .where(
+      and(
+        eq(settingValues.settingKeyId, keyRow.id),
+        eq(settingValues.branchId, params.branchId)
+      )
+    )
+    .limit(1);
+
+  if (!existing) return { status: "not_found" as const };
+
+  await db.delete(settingValues).where(eq(settingValues.id, existing.id));
+
+  await logAudit(db, {
+    userId: actorId,
+    action: "DELETE",
+    entity: "setting_values",
+    entityId: existing.id,
+    payload: params,
+  });
+
+  return { status: "deleted" as const };
+}
+
 export async function createSettingKey(
   db: DrizzleD1Database,
   actorId: number,

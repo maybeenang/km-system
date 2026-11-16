@@ -114,6 +114,18 @@ Content-Type: application/json
   "value": "[{\"label\":\"Ganti Oli\",\"value\":\"oli\"},{\"label\":\"Tune Up\",\"value\":\"tune_up\"},{\"label\":\"Body Repair\",\"value\":\"body\"}]"
 }
 
+### List branch overrides for all setting keys
+GET {{baseUrl}}/api/settings/overrides
+Authorization: Bearer {{token}}
+
+### Delete a branch override (falls back to global)
+DELETE {{baseUrl}}/api/settings/values/wo.service_categories/1
+Authorization: Bearer {{token}}
+
+### Delete setting key (non-system, non-locked)
+DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
+Authorization: Bearer {{token}}
+
 ### Work Orders - List (price hidden without wo.view_price; ?assignedTo=1 filters by assignee)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}

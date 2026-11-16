@@ -28,9 +28,10 @@ import {
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
 import { PhotoInput } from "@/components/work-orders/photo-input";
+import { woClientTitle } from "@/components/work-orders/wo-title";
 
 const editWorkOrderSchema = z.object({
-  plateNumber: z.string().min(1, "Nomor polisi wajib diisi"),
+  plateNumber: z.string().min(1, "Plat nomor wajib diisi"),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -86,7 +87,9 @@ export function EditWorkOrderSheet({
         description: workOrder.description ?? "",
         totalAmount: workOrder.totalAmount ?? 0,
         workStatus:
-          workOrder.workStatus === "PENDING" ? "ASSIGNED" : workOrder.workStatus,
+          workOrder.workStatus === "PENDING"
+            ? "ASSIGNED"
+            : workOrder.workStatus,
         paymentStatus: workOrder.paymentStatus,
       });
     }
@@ -100,9 +103,7 @@ export function EditWorkOrderSheet({
 
   const paymentOptions = [
     { value: "NA" as const, label: "N/A" },
-    ...(canStatusHutang
-      ? [{ value: "HUTANG" as const, label: "Hutang" }]
-      : []),
+    ...(canStatusHutang ? [{ value: "HUTANG" as const, label: "Hutang" }] : []),
     ...(canStatusLunas ? [{ value: "LUNAS" as const, label: "Lunas" }] : []),
   ];
   if (!paymentOptions.some((o) => o.value === form.watch("paymentStatus"))) {
@@ -122,8 +123,8 @@ export function EditWorkOrderSheet({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={wo ? `${wo.clientName ?? "Client"} — ${wo.plateNumber}` : ""}
-      description={wo?.showroomName ?? undefined}
+      title={wo ? woClientTitle(wo) : ""}
+      description={wo?.plateNumber || undefined}
     >
       {wo && (
         <div className="space-y-4 pt-2">
@@ -151,59 +152,14 @@ export function EditWorkOrderSheet({
             <Alert variant="destructive">
               <AlertDescription>
                 {getApiErrorMessage(
-                  updateMutation.error ?? deleteMutation.error ?? uploadMutation.error,
-                  "Gagal menyimpan work order."
+                  updateMutation.error ??
+                    deleteMutation.error ??
+                    uploadMutation.error,
+                  "Gagal menyimpan work order.",
                 )}
               </AlertDescription>
             </Alert>
           )}
-
-          {/* Photos */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-foreground">Foto</p>
-              {wo.afterPhotoCount === 0 && (
-                <p className="text-xs text-destructive">
-                  Foto after wajib sebelum selesai
-                </p>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <PhotoInput
-                  label="Foto before"
-                  storageKey={beforePhotos[0]?.storageKey}
-                  timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
-                  disabled={wo.workStatus === "DONE"}
-                  onFileChange={(f) => {
-                    if (!f) return;
-                    uploadMutation.mutate({
-                      id: wo.id,
-                      type: "BEFORE",
-                      file: f,
-                    });
-                  }}
-                />
-              </div>
-              <div className="space-y-2">
-                <PhotoInput
-                  label="Foto after"
-                  required
-                  storageKey={afterPhotos[0]?.storageKey}
-                  timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
-                  disabled={wo.workStatus === "DONE"}
-                  onFileChange={(f) => {
-                    if (!f) return;
-                    uploadMutation.mutate({
-                      id: wo.id,
-                      type: "AFTER",
-                      file: f,
-                    });
-                  }}
-                />
-              </div>
-            </div>
-          </div>
 
           <form
             onSubmit={form.handleSubmit((v) =>
@@ -220,13 +176,14 @@ export function EditWorkOrderSheet({
                   totalAmount:
                     canViewPrice && canEditPrice ? v.totalAmount : undefined,
                   // DONE is final: no status change after completion.
-                  workStatus: wo.workStatus === "DONE" ? undefined : v.workStatus,
+                  workStatus:
+                    wo.workStatus === "DONE" ? undefined : v.workStatus,
                   paymentStatus:
                     canStatusHutang || canStatusLunas
                       ? v.paymentStatus
                       : undefined,
                 },
-              })
+              }),
             )}
             className="space-y-4"
           >
@@ -234,7 +191,7 @@ export function EditWorkOrderSheet({
               <FormField
                 control={form.control}
                 name="plateNumber"
-                label="Nomor polisi"
+                label="Plat nomor"
                 required
                 placeholder="B 1234 ABC"
               />
@@ -319,20 +276,90 @@ export function EditWorkOrderSheet({
                 />
               )}
             </FieldGroup>
-
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              disabled={
-                updateMutation.isPending ||
-                deleteMutation.isPending ||
-                uploadMutation.isPending
-              }
-            >
-              {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
-            </Button>
           </form>
+
+          {/* Photos */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-foreground">Foto</p>
+              {wo.afterPhotoCount === 0 && (
+                <p className="text-xs text-destructive">
+                  Foto after wajib sebelum selesai
+                </p>
+              )}
+            </div>
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <PhotoInput
+                  label="Foto before"
+                  storageKey={beforePhotos[0]?.storageKey}
+                  timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
+                  disabled={wo.workStatus === "DONE"}
+                  onFileChange={(f) => {
+                    if (!f) return;
+                    uploadMutation.mutate({
+                      id: wo.id,
+                      type: "BEFORE",
+                      file: f,
+                    });
+                  }}
+                />
+              </div>
+              <div className="space-y-2">
+                <PhotoInput
+                  label="Foto after"
+                  required
+                  storageKey={afterPhotos[0]?.storageKey}
+                  timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
+                  disabled={wo.workStatus === "DONE"}
+                  onFileChange={(f) => {
+                    if (!f) return;
+                    uploadMutation.mutate({
+                      id: wo.id,
+                      type: "AFTER",
+                      file: f,
+                    });
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            disabled={
+              updateMutation.isPending ||
+              deleteMutation.isPending ||
+              uploadMutation.isPending
+            }
+            onClick={form.handleSubmit((v) => {
+              updateMutation.mutate({
+                id: wo.id,
+                payload: {
+                  plateNumber: v.plateNumber.trim(),
+                  vehicleInfo: v.vehicleInfo?.trim()
+                    ? v.vehicleInfo.trim()
+                    : null,
+                  description: v.description?.trim()
+                    ? v.description.trim()
+                    : null,
+                  totalAmount:
+                    canViewPrice && canEditPrice ? v.totalAmount : undefined,
+                  // DONE is final: no status change after completion.
+                  workStatus:
+                    wo.workStatus === "DONE" ? undefined : v.workStatus,
+                  paymentStatus:
+                    canStatusHutang || canStatusLunas
+                      ? v.paymentStatus
+                      : undefined,
+                },
+              });
+            })}
+          >
+            {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
+          </Button>
 
           {canDelete && (
             <div className="pt-1">

@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronRight, Lock, Plus, Search } from "lucide-react";
 import type { SettingItem } from "@/services/settings-service";
-import { useSettingsQuery } from "@/hooks/use-settings";
+import { useSettingsQuery, useSettingOverridesQuery } from "@/hooks/use-settings";
+import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
@@ -33,6 +34,24 @@ export function CmsPage() {
   const [showCreate, setShowCreate] = useState(false);
 
   const { data: settings = [], isLoading } = useSettingsQuery();
+  const { data: overrides = [] } = useSettingOverridesQuery();
+  const { data: branchPages } = useBranchesInfiniteQuery(100);
+  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
+
+  // Count of branch overrides per key, with branch names for tooltips/list.
+  const overrideMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const o of overrides) {
+      if (o.branchId === null) continue;
+      const names = map.get(o.key) ?? [];
+      const branchName =
+        branches.find((b) => b.id === o.branchId)?.name ??
+        `Cabang #${o.branchId}`;
+      if (!names.includes(branchName)) names.push(branchName);
+      map.set(o.key, names);
+    }
+    return map;
+  }, [overrides, branches]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -69,7 +88,7 @@ export function CmsPage() {
               CMS
             </h1>
             <p className="text-sm text-muted-foreground">
-              Data yang dipakai aplikasi di semua cabang.
+              Data yang dipakai aplikasi — bisa dioverride per cabang.
             </p>
           </div>
           <Button
@@ -142,6 +161,22 @@ export function CmsPage() {
                               ? "List"
                               : `Satuan, ${item.type}`}
                           </span>
+                          {item.isSystem && (
+                            <span className="rounded-md bg-foreground px-2 py-0.5 text-[10px] font-bold text-card">
+                              Sistem
+                            </span>
+                          )}
+                          {item.isLocked && (
+                            <span className="flex items-center gap-1 rounded-md bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
+                              <Lock className="h-3 w-3" />
+                              Terkunci
+                            </span>
+                          )}
+                          {(overrideMap.get(item.key)?.length ?? 0) > 0 && (
+                            <span className="rounded-md bg-primary/20 px-2 py-0.5 text-[10px] font-bold text-foreground">
+                              Override: {overrideMap.get(item.key)!.join(", ")}
+                            </span>
+                          )}
                         </div>
                         {item.type !== "json" && item.rawValue && (
                           <p className="truncate text-xs font-semibold text-foreground">
