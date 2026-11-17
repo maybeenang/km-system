@@ -1,8 +1,10 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNull,
@@ -14,7 +16,11 @@ import {
 } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { drizzle } from "drizzle-orm/d1";
-import { buildPaginatedResponse } from "@bengkel/shared";
+import {
+  buildPaginatedResponse,
+  type ReceivableGroup,
+  type ReceivablesPage,
+} from "@bengkel/shared";
 import {
   clients,
   expenses,
@@ -77,6 +83,101 @@ export async function receivablesSummary(
   return {
     count: summary.count,
     total: params.canViewPrice ? summary.total : null,
+  };
+}
+
+export async function listReceivables(
+  db: DrizzleD1Database,
+  params: {
+    branchId?: number;
+    branchIds: number[];
+    canViewAll: boolean;
+    canViewPrice: boolean;
+    cursor?: string;
+    limit: number;
+  },
+): Promise<ReceivablesPage> {
+  if (!params.canViewAll && params.branchIds.length === 0)
+    return { data: [], nextCursor: null, hasMore: false };
+  const scope = [
+    eq(workOrders.workStatus, "DONE"),
+    inArray(workOrders.paymentStatus, ["HUTANG", "NA"]),
+  ];
+  if (!params.canViewAll)
+    scope.push(inArray(workOrders.branchId, params.branchIds));
+  if (params.branchId) scope.push(eq(workOrders.branchId, params.branchId));
+  const scoped = db
+    .select({
+      id: workOrders.id,
+      clientId: workOrders.clientId,
+      clientName: clients.name,
+      showroomName: clients.showroomName,
+      plateNumber: workOrders.plateNumber,
+      vehicleInfo: workOrders.vehicleInfo,
+      paymentStatus: workOrders.paymentStatus,
+      closingId: workOrders.closingId,
+      totalAmount: workOrders.totalAmount,
+      groupCount:
+        sql<number>`count(*) over (partition by ${workOrders.clientId})`.as(
+          "group_count",
+        ),
+      groupTotal:
+        sql<number>`coalesce(sum(${workOrders.totalAmount}) over (partition by ${workOrders.clientId}), 0)`.as(
+          "group_total",
+        ),
+    })
+    .from(workOrders)
+    .leftJoin(clients, eq(workOrders.clientId, clients.id))
+    .where(and(...scope))
+    .as("scoped_receivables");
+  let cursorCondition;
+  if (params.cursor) {
+    const [clientId, id] = params.cursor.split(":").map(Number);
+    cursorCondition = or(
+      gt(scoped.clientId, clientId),
+      and(eq(scoped.clientId, clientId), lt(scoped.id, id)),
+    );
+  }
+  const rows = await db
+    .select()
+    .from(scoped)
+    .where(cursorCondition)
+    .orderBy(asc(scoped.clientId), desc(scoped.id))
+    .limit(params.limit + 1);
+  const hasMore = rows.length > params.limit;
+  const page = rows.slice(0, params.limit);
+  if (!page.length) return { data: [], nextCursor: null, hasMore: false };
+  const groups = new Map<number, ReceivableGroup>();
+  for (const row of page) {
+    let group = groups.get(row.clientId);
+    if (!group) {
+      group = {
+        clientId: row.clientId,
+        clientName: row.clientName,
+        showroomName: row.showroomName,
+        count: row.groupCount,
+        total: params.canViewPrice ? row.groupTotal : null,
+        workOrders: [],
+      };
+      groups.set(row.clientId, group);
+    }
+    group.workOrders.push({
+      id: row.id,
+      clientId: row.clientId,
+      clientName: row.clientName,
+      showroomName: row.showroomName,
+      plateNumber: row.plateNumber,
+      vehicleInfo: row.vehicleInfo,
+      paymentStatus: row.paymentStatus as "NA" | "HUTANG",
+      closingId: row.closingId,
+      totalAmount: params.canViewPrice ? row.totalAmount : null,
+    });
+  }
+  const last = page[page.length - 1];
+  return {
+    data: [...groups.values()],
+    nextCursor: hasMore ? `${last.clientId}:${last.id}` : null,
+    hasMore,
   };
 }
 

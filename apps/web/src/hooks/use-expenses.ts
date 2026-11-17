@@ -13,7 +13,26 @@ export type ExpenseFilters = {
   endDate?: string;
 };
 
-export function useExpensesInfiniteQuery(filters: ExpenseFilters, limit = 20, enabled = true) {
+export function useFinanceFeedQuery(
+  filters: ExpenseFilters,
+  limit = 20,
+  enabled = true,
+) {
+  return useInfiniteQuery({
+    queryKey: ["expenses", "feed", filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      expenseService.feed({ ...filters, cursor: pageParam, limit }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled,
+  });
+}
+
+export function useExpensesInfiniteQuery(
+  filters: ExpenseFilters,
+  limit = 20,
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: ["expenses", "list", filters],
     initialPageParam: undefined as number | undefined,
@@ -24,7 +43,11 @@ export function useExpensesInfiniteQuery(filters: ExpenseFilters, limit = 20, en
   });
 }
 
-export function useProfitQuery(branchId?: number, enabled = true, range: { startDate?: string; endDate?: string } = {}) {
+export function useProfitQuery(
+  branchId?: number,
+  enabled = true,
+  range: { startDate?: string; endDate?: string } = {},
+) {
   return useQuery({
     queryKey: ["expenses", "profit", branchId, range],
     queryFn: () => expenseService.getProfit(branchId, range),

@@ -257,6 +257,10 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/expenses?branchId=1&startDate=2026-11-01&endDate=2026-11-30&limit=20
 Authorization: Bearer {{token}}
 
+### Finance feed - Transactions and completed unpaid work, ordered by Jakarta date; type filters show cash transactions only
+GET {{baseUrl}}/api/expenses/feed?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
 ### Expenses - Create
 POST {{baseUrl}}/api/expenses
 Authorization: Bearer {{token}}
@@ -290,6 +294,10 @@ Authorization: Bearer {{token}}
 
 ### Receivables - Scoped count and total for HUTANG and NA (total requires wo-view_price)
 GET {{baseUrl}}/api/work-orders/receivables/summary?branchId=1
+Authorization: Bearer {{token}}
+
+### Receivables - Groups by client; limit counts work orders, cursor is clientId:workOrderId; totals cover all scoped receivables
+GET {{baseUrl}}/api/work-orders/receivables?branchId=1&limit=10
 Authorization: Bearer {{token}}
 
 ### Receivables - Settle a completed debt; income is recorded on the payment date
@@ -346,6 +354,10 @@ Authorization: Bearer {{token}}
 
 ### Closings - List
 GET {{baseUrl}}/api/closings?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
+### Closings - Detail with scoped archived expense categories
+GET {{baseUrl}}/api/closings/1
 Authorization: Bearer {{token}}
 
 ### Closings - Preview one completed calendar month (Asia/Jakarta)

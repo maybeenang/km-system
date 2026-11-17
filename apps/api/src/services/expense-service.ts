@@ -1,9 +1,81 @@
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
-import { buildPaginatedResponse } from "@bengkel/shared";
+import {
+  buildPaginatedResponse,
+  type FinanceFeedItem,
+  type FinanceFeedPage,
+} from "@bengkel/shared";
 import { clients, expenses, workOrders } from "../db/schema";
 
 const expenseDate = sql<string>`coalesce(${expenses.transactionDate}, date(${expenses.createdAt}, '+7 hours'))`;
+
+export async function listFinanceFeed(
+  db: DrizzleD1Database,
+  params: {
+    canViewAll: boolean;
+    userBranchIds: number[];
+    canViewPrice: boolean;
+    branchId?: number;
+    type?: "INCOME" | "EXPENSE";
+    startDate?: string;
+    endDate?: string;
+    cursor?: string;
+    limit: number;
+  },
+): Promise<FinanceFeedPage> {
+  if (!params.canViewAll && params.userBranchIds.length === 0)
+    return { data: [], nextCursor: null, hasMore: false };
+  const branchList = sql.join(
+    params.userBranchIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const expenseScope = params.canViewAll
+    ? sql`1=1`
+    : sql`e.branch_id IN (${branchList})`;
+  const woScope = params.canViewAll
+    ? sql`1=1`
+    : sql`w.branch_id IN (${branchList})`;
+  const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS branchId, e.work_order_id AS workOrderId,
+    e.type AS type, NULL AS paymentStatus, e.title AS title, e.amount AS amount, e.notes AS notes, e.category AS category,
+    e.receipt_key AS receiptKey, c.name AS clientName, c.showroom_name AS showroomName, w.plate_number AS plateNumber,
+    w.vehicle_info AS vehicleInfo, e.created_at AS createdAt,
+    coalesce(e.transaction_date, date(e.created_at, '+7 hours')) AS transactionDate,
+    coalesce(datetime(e.created_at), '0001-01-01 00:00:00') AS sortTime
+    FROM expenses e LEFT JOIN work_orders w ON w.id = e.work_order_id LEFT JOIN clients c ON c.id = w.client_id
+    WHERE ${expenseScope} ${params.branchId ? sql`AND e.branch_id = ${params.branchId}` : sql``}
+    ${params.type ? sql`AND e.type = ${params.type}` : sql``}`;
+  const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS branchId, w.id AS workOrderId,
+    'RECEIVABLE' AS type, w.payment_status AS paymentStatus, '' AS title, ${params.canViewPrice ? sql`w.total_amount` : sql`NULL`} AS amount,
+    NULL AS notes, NULL AS category, NULL AS receiptKey, c.name AS clientName, c.showroom_name AS showroomName,
+    w.plate_number AS plateNumber, w.vehicle_info AS vehicleInfo, coalesce(w.completed_at, w.created_at) AS createdAt,
+    date(coalesce(w.completed_at, w.created_at), '+7 hours') AS transactionDate,
+    coalesce(datetime(coalesce(w.completed_at, w.created_at)), '0001-01-01 00:00:00') AS sortTime
+    FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id
+    WHERE ${woScope} AND w.work_status = 'DONE' AND w.payment_status IN ('HUTANG', 'NA')
+    ${params.branchId ? sql`AND w.branch_id = ${params.branchId}` : sql``}`;
+  const sources = params.type
+    ? expensesQuery
+    : sql`${expensesQuery} UNION ALL ${receivablesQuery}`;
+  const [day, time, source, id] = params.cursor?.split("~") ?? [];
+  const rows = await db.all<
+    FinanceFeedItem & { sortTime: string }
+  >(sql`SELECT * FROM (${sources}) AS feed WHERE 1=1
+    ${params.startDate ? sql`AND transactionDate >= ${params.startDate}` : sql``}
+    ${params.endDate ? sql`AND transactionDate <= ${params.endDate}` : sql``}
+    ${params.cursor ? sql`AND (transactionDate, sortTime, source, id) < (${day}, ${time}, ${source}, ${Number(id)})` : sql``}
+    ORDER BY transactionDate DESC, sortTime DESC, source DESC, id DESC LIMIT ${params.limit + 1}`);
+  const hasMore = rows.length > params.limit;
+  const page = rows.slice(0, params.limit);
+  const last = page.at(-1);
+  return {
+    data: page.map(({ sortTime: _sortTime, ...item }) => item),
+    hasMore,
+    nextCursor:
+      hasMore && last
+        ? `${last.transactionDate}~${last.sortTime}~${last.source}~${last.id}`
+        : null,
+  };
+}
 
 export async function listExpenses(
   db: DrizzleD1Database,

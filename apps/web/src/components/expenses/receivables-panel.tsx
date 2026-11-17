@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { PERMISSIONS } from "@bengkel/shared";
+import { Check } from "lucide-react";
+import { PERMISSIONS, type ReceivableItem } from "@bengkel/shared";
 import {
   useBulkSettleMutation,
-  useWorkOrdersInfiniteQuery,
+  useReceivablesInfiniteQuery,
   useSettleWorkOrderMutation,
   useReceivablesSummary,
 } from "@/hooks/use-work-orders";
@@ -11,7 +12,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { formatRupiah } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
-import type { WorkOrderItem } from "@/services/work-order-service";
+import { mergeClientGroups } from "@/lib/receivables";
 import { woClientTitle } from "@/lib/format";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,19 +26,6 @@ type Props = {
   selecting: boolean;
   onSelectingChange: (selecting: boolean) => void;
 };
-
-function groupByClient(items: WorkOrderItem[]) {
-  const groups = new Map<number, WorkOrderItem[]>();
-  for (const item of items) {
-    const group = groups.get(item.clientId) ?? [];
-    group.push(item);
-    groups.set(item.clientId, group);
-  }
-  return [...groups.entries()].map(([clientId, workOrders]) => ({
-    clientId,
-    workOrders,
-  }));
-}
 
 export function ReceivablesPanel({
   branchId,
@@ -55,13 +43,9 @@ export function ReceivablesPanel({
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useWorkOrdersInfiniteQuery({
-    branchId,
-    workStatus: "DONE",
-    receivable: true,
-  });
+  } = useReceivablesInfiniteQuery(branchId);
   const summary = useReceivablesSummary(branchId);
-  const [selected, setSelected] = useState<WorkOrderItem | null>(null);
+  const [selected, setSelected] = useState<ReceivableItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const mutation = useSettleWorkOrderMutation(() => setSelected(null));
@@ -70,8 +54,10 @@ export function ReceivablesPanel({
     setSelectedIds(new Set());
     onSelectingChange(false);
   });
-  const items = data?.pages.flatMap((page) => page.data) ?? [];
-  const clientGroups = groupByClient(items);
+  const clientGroups = mergeClientGroups(
+    data?.pages.map((page) => page.data) ?? [],
+  );
+  const items = clientGroups.flatMap((group) => group.workOrders);
   const selectedItems = items.filter((item) => selectedIds.has(item.id));
   const allDisplayedSelected =
     items.length > 0 &&
@@ -90,7 +76,9 @@ export function ReceivablesPanel({
   useEffect(() => {
     if (!data) return;
     const available = new Set(
-      data.pages.flatMap((page) => page.data.map((item) => item.id)),
+      data.pages.flatMap((page) =>
+        page.data.flatMap((group) => group.workOrders.map((item) => item.id)),
+      ),
     );
     setSelectedIds((previous) => {
       const remaining = new Set(
@@ -118,22 +106,24 @@ export function ReceivablesPanel({
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-base font-bold">Piutang</h2>
       {summary.isError ? (
         <Alert variant="destructive">
           <AlertDescription>Gagal memuat ringkasan piutang.</AlertDescription>
         </Alert>
       ) : (
         summary.data && (
-          <div>
-            <p className="text-sm text-muted-foreground">
-              {summary.data.count} pekerjaan belum lunas
-            </p>
+          <div className="flex flex-col gap-1">
+            <h2 className="text-sm font-semibold text-muted-foreground">
+              Piutang aktif
+            </h2>
             {summary.data.total !== null && (
-              <p className="font-display text-[40px] font-bold text-foreground">
+              <p className="font-display text-[40px] leading-none font-bold tracking-tight text-foreground">
                 {formatRupiah(summary.data.total)}
               </p>
             )}
+            <p className="text-sm text-muted-foreground">
+              {summary.data.count} pekerjaan belum lunas
+            </p>
           </div>
         )
       )}
@@ -200,146 +190,164 @@ export function ReceivablesPanel({
           Tidak ada piutang.
         </SurfaceCard>
       ) : (
-        <div className="flex flex-col gap-4">
-          {clientGroups.map(({ clientId, workOrders }) => (
-            <SurfaceCard key={clientId}>
-              <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">
-                    {workOrders[0].clientName || "Client"}
-                  </p>
-                  {workOrders[0].showroomName && (
-                    <p className="truncate text-xs text-muted-foreground">
-                      {workOrders[0].showroomName}
+        <div className="flex flex-col gap-5">
+          {clientGroups.map(
+            ({
+              clientId,
+              clientName,
+              showroomName,
+              count,
+              total,
+              workOrders,
+            }) => (
+              <SurfaceCard key={clientId} className="px-4">
+                <div className="flex items-start justify-between gap-3 border-b border-border py-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-base leading-tight font-bold">
+                      {clientName || "Client"}
                     </p>
-                  )}
-                </div>
-                <div className="shrink-0 text-right">
-                  {workOrders.every((item) => item.totalAmount !== null) && (
-                    <p className="font-display text-lg font-bold text-warning">
-                      {formatRupiah(
-                        workOrders.reduce(
-                          (sum, item) => sum + (item.totalAmount ?? 0),
-                          0,
-                        ),
-                      )}
+                    {showroomName && (
+                      <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                        {showroomName}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {total !== null && (
+                      <p className="font-display text-xl leading-tight font-bold tabular-nums text-warning">
+                        {formatRupiah(total)}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {count} pekerjaan
                     </p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    {workOrders.length} pekerjaan dimuat
-                  </p>
+                  </div>
                 </div>
-              </div>
-              <div className="divide-y divide-border">
-                {workOrders.map((item) => {
-                  const checked = selectedIds.has(item.id);
-                  const disabled =
-                    bulk.isPending || (!checked && selectedIds.size >= 500);
-                  return (
-                    <div
-                      key={item.id}
-                      role={selecting ? "checkbox" : "button"}
-                      tabIndex={!selecting || !disabled ? 0 : undefined}
-                      aria-checked={selecting ? checked : undefined}
-                      aria-disabled={selecting && disabled ? true : undefined}
-                      aria-label={
-                        selecting
-                          ? `Pilih piutang ${woClientTitle(item)}`
-                          : undefined
-                      }
-                      onClick={
-                        selecting
-                          ? !disabled
-                            ? () => toggle(item.id)
+                <div className="divide-y divide-border">
+                  {workOrders.map((item) => {
+                    const checked = selectedIds.has(item.id);
+                    const disabled =
+                      bulk.isPending || (!checked && selectedIds.size >= 500);
+                    return (
+                      <div
+                        key={item.id}
+                        role={selecting ? "checkbox" : "button"}
+                        tabIndex={!selecting || !disabled ? 0 : undefined}
+                        aria-checked={selecting ? checked : undefined}
+                        aria-disabled={selecting && disabled ? true : undefined}
+                        aria-label={
+                          selecting
+                            ? `Pilih piutang ${woClientTitle(item)}`
                             : undefined
-                          : () =>
-                              navigate(`/work-orders/${item.id}`, {
-                                state: {
-                                  from: location.pathname + location.search,
-                                },
-                              })
-                      }
-                      onKeyDown={
-                        !selecting || !disabled
-                          ? (event) => {
-                              if (
-                                event.target === event.currentTarget &&
-                                (event.key === "Enter" || event.key === " ")
-                              ) {
-                                event.preventDefault();
-                                if (selecting) toggle(item.id);
-                                else
-                                  navigate(`/work-orders/${item.id}`, {
-                                    state: {
-                                      from: location.pathname + location.search,
-                                    },
-                                  });
+                        }
+                        onClick={
+                          selecting
+                            ? !disabled
+                              ? () => toggle(item.id)
+                              : undefined
+                            : () =>
+                                navigate(`/work-orders/${item.id}`, {
+                                  state: {
+                                    from: location.pathname + location.search,
+                                  },
+                                })
+                        }
+                        onKeyDown={
+                          !selecting || !disabled
+                            ? (event) => {
+                                if (
+                                  event.target === event.currentTarget &&
+                                  (event.key === "Enter" || event.key === " ")
+                                ) {
+                                  event.preventDefault();
+                                  if (selecting) toggle(item.id);
+                                  else
+                                    navigate(`/work-orders/${item.id}`, {
+                                      state: {
+                                        from:
+                                          location.pathname + location.search,
+                                      },
+                                    });
+                                }
                               }
-                            }
-                          : undefined
-                      }
-                      className={cn(
-                        "flex items-center gap-3 p-4",
-                        "cursor-pointer transition-colors first:rounded-t-[22px] last:rounded-b-[22px] hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selecting &&
-                          checked &&
-                          "bg-primary/10 hover:bg-primary/10",
-                        selecting &&
-                          disabled &&
-                          "cursor-not-allowed opacity-50",
-                      )}
-                    >
-                      {selecting && (
-                        <Checkbox
-                          aria-hidden="true"
-                          tabIndex={-1}
-                          checked={checked}
-                          disabled={disabled}
-                          className="pointer-events-none"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">
-                          {[item.plateNumber, item.vehicleInfo]
-                            .filter(Boolean)
-                            .join(" · ") || "Kendaraan belum diisi"}
-                        </p>
-                        <div className="mt-2">
-                          <PaymentStatusBadge status={item.paymentStatus} />
+                            : undefined
+                        }
+                        className={cn(
+                          "flex items-center gap-3 py-4",
+                          "cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selecting &&
+                            checked &&
+                            "bg-primary/10 hover:bg-primary/10",
+                          selecting &&
+                            disabled &&
+                            "cursor-not-allowed opacity-50",
+                        )}
+                      >
+                        {selecting && (
+                          <Checkbox
+                            aria-hidden="true"
+                            tabIndex={-1}
+                            checked={checked}
+                            disabled={disabled}
+                            className="pointer-events-none"
+                          />
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.plateNumber && (
+                              <span className="rounded-md bg-foreground px-2 py-0.5 font-display text-xs font-bold tracking-wide text-card">
+                                {item.plateNumber}
+                              </span>
+                            )}
+                            {item.vehicleInfo && (
+                              <span className="min-w-0 text-sm font-semibold text-foreground">
+                                {item.vehicleInfo}
+                              </span>
+                            )}
+                            {!item.plateNumber && !item.vehicleInfo && (
+                              <span className="text-sm text-muted-foreground">
+                                Kendaraan belum diisi
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <PaymentStatusBadge status={item.paymentStatus} />
+                          </div>
+                          {item.closingId !== null && (
+                            <p className="text-xs text-muted-foreground">
+                              Periode pekerjaan sudah ditutup
+                            </p>
+                          )}
                         </div>
-                        {item.closingId !== null && (
-                          <p className="text-xs text-muted-foreground">
-                            Periode pekerjaan sudah ditutup
-                          </p>
-                        )}
+                        <div className="flex shrink-0 flex-col items-end gap-2">
+                          {item.totalAmount !== null && (
+                            <span className="font-display text-base font-semibold tabular-nums text-foreground">
+                              {formatRupiah(item.totalAmount)}
+                            </span>
+                          )}
+                          {canSettle && !selecting && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                mutation.reset();
+                                setSelected(item);
+                              }}
+                            >
+                              <Check data-icon="inline-start" />
+                              Tandai lunas
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-2">
-                        {item.totalAmount !== null && (
-                          <span className="font-display text-lg font-semibold text-warning">
-                            {formatRupiah(item.totalAmount)}
-                          </span>
-                        )}
-                        {canSettle && !selecting && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              mutation.reset();
-                              setSelected(item);
-                            }}
-                          >
-                            Tandai lunas
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </SurfaceCard>
-          ))}
+                    );
+                  })}
+                </div>
+              </SurfaceCard>
+            ),
+          )}
         </div>
       )}
       {hasNextPage && (

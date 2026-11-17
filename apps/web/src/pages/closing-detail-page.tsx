@@ -1,0 +1,155 @@
+import { ArrowLeft, LockKeyhole } from "lucide-react";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import { PERMISSIONS } from "@bengkel/shared";
+import { useAuthStore } from "@/stores/auth-store";
+import { useClosingDetail } from "@/hooks/use-closings";
+import { formatDateTime, formatMonth, formatRupiah } from "@/lib/format";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SurfaceCard } from "@/components/ui/surface-card";
+import { ClosingSummary } from "@/components/expenses/closing-summary";
+
+export function ClosingDetailPage() {
+  const { id } = useParams();
+  const value = Number(id);
+  const closingId =
+    Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const canView = hasPermission(PERMISSIONS.REPORT_VIEW_PROFIT);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const backTo =
+    typeof location.state?.from === "string" &&
+    /^\/expenses(?:\?|$)/.test(location.state.from)
+      ? location.state.from
+      : "/expenses?tab=closings";
+  const query = useClosingDetail(canView ? closingId : undefined);
+  const closing = query.data;
+  if (!canView) return <Navigate to="/" replace />;
+  const highestCategory = Math.max(
+    0,
+    ...(closing?.expenseCategories.map((category) => category.total) ?? []),
+  );
+  return (
+    <main className="min-h-screen bg-background px-5 pt-6 pb-12">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        <header className="relative flex min-h-11 items-center justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="absolute left-0 rounded-full"
+            aria-label="Kembali ke tutup buku"
+            onClick={() => navigate(backTo)}
+          >
+            <ArrowLeft />
+          </Button>
+          <h1 className="text-lg font-bold">Buku ditutup</h1>
+        </header>
+        {query.isLoading && closingId && (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Memuat rekapan...
+          </p>
+        )}
+        {(!closingId || query.isError) && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Rekapan tidak ditemukan atau tidak dapat diakses.
+            </AlertDescription>
+          </Alert>
+        )}
+        {closing && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral">Sudah ditutup</Badge>
+              <span className="text-xs text-muted-foreground">
+                Ditutup {formatDateTime(closing.closedAt)} WIB
+              </span>
+            </div>
+            <div>
+              <h2 className="font-display text-4xl leading-none font-bold tracking-tight">
+                {formatMonth(closing.period)}
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {closing.branchName ?? `Cabang #${closing.branchId}`}
+              </p>
+            </div>
+            <Alert>
+              <LockKeyhole />
+              <AlertDescription>
+                Ringkasan periode ini tersimpan saat buku ditutup.
+              </AlertDescription>
+            </Alert>
+            <div>
+              <p className="text-sm font-semibold">Kas bersih</p>
+              <p className="mt-2 font-display text-[40px] leading-none font-bold tabular-nums">
+                {formatRupiah(closing.netProfit)}
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Pemasukan {formatRupiah(closing.totalIncome)} dikurangi
+                pengeluaran {formatRupiah(closing.totalExpense)}.
+              </p>
+            </div>
+            <ClosingSummary
+              totalJobs={closing.totalJobs}
+              totalIncome={closing.totalIncome}
+              totalExpense={closing.totalExpense}
+              netProfit={closing.netProfit}
+            />
+            <section className="flex flex-col gap-3">
+              <h3 className="font-display text-2xl font-bold">
+                Pengeluaran per kategori
+              </h3>
+              {closing.expenseCategories.length ? (
+                <SurfaceCard className="divide-y divide-border px-4">
+                  {closing.expenseCategories.map((category) => (
+                    <div
+                      key={
+                        category.category === null
+                          ? "null"
+                          : `category:${category.category}`
+                      }
+                      className="flex flex-col gap-2 py-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-sm font-semibold">
+                          {category.category ?? "Tanpa kategori"}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {category.count} catatan
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-foreground"
+                            style={{
+                              width: `${highestCategory > 0 ? (category.total / highestCategory) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="shrink-0 font-display text-base font-semibold tabular-nums">
+                          {formatRupiah(category.total)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </SurfaceCard>
+              ) : (
+                <SurfaceCard className="p-4 text-sm text-muted-foreground">
+                  Tidak ada pengeluaran pada periode ini.
+                </SurfaceCard>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

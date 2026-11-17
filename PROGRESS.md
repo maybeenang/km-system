@@ -2,10 +2,10 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terbaru `refactor: group finance lists and centralize formatting` mengelompokkan piutang per client, memisahkan transaksi per hari, dan memusatkan formatter web.
+Commit terbaru `feat: improve finance and monthly closing details` menambahkan pagination piutang per client, feed keuangan terpadu, dan halaman detail rekapan bulanan.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
-Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
+Verifikasi terakhir: typecheck API, web, dan shared (`tsc --noEmit`) lulus; pengujian integrasi piutang per client lulus. Feed keuangan dan detail rekapan belum diuji langsung melalui API atau browser.
 
 ## 1. Setup & Rules
 
@@ -69,7 +69,12 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - `apps/api/src/routes/attendances.ts`: `GET /api/attendances/me`, `POST /api/attendances/check-in|pause|check-out`
 - `apps/api/src/routes/locations.ts`: `POST /api/locations`, `GET /api/locations`
 - `apps/api/src/routes/closings.ts`: daftar, preview, dan tutup buku bulanan; hanya bulan kalender Jakarta yang sudah selesai, snapshot dengan batch D1 atomik dan validasi ringkasan serta cakupan cabang.
+- **Detail rekapan bulanan**: `GET /api/closings/:id` menerapkan permission laporan dan cakupan cabang, mengembalikan ringkasan arsip, nama cabang, serta rincian kategori pengeluaran tertutup. Halaman `/closings/:id` dapat dibuka dari riwayat atau URL langsung; status pembayaran historis tidak tersedia di snapshot.
+- **Detail pekerjaan dari keuangan**: tombol Ubah harga tersedia sesuai permission dan aturan tutup buku; form khusus hanya mengubah harga dan foto yang tidak tersedia tidak ditampilkan.
 - **Piutang**: pekerjaan selesai dengan status pembayaran `HUTANG` atau `NA` masuk daftar (`GET /api/work-orders?receivable=true`) dan ringkasan (`GET /api/work-orders/receivables/summary`); pelunasan satuan maupun massal mencatat pemasukan pada tanggal pembayaran, termasuk pekerjaan yang sudah ditutup, dengan permission dan cakupan cabang.
+- **API piutang per client**: `GET /api/work-orders/receivables` mengelompokkan pekerjaan selesai berdasarkan client; `limit` menghitung pekerjaan dan cursor `clientId:workOrderId` melanjutkan kelompok yang terpotong. Jumlah dan total per client mencakup seluruh piutang dalam cakupan cabang, dan total disembunyikan tanpa izin harga.
+- **Feed keuangan**: `GET /api/expenses/feed` menggabungkan transaksi kas dengan pekerjaan selesai berstatus Hutang/N/A secara kronologis, dengan filter cabang/tanggal dan cursor gabungan. Hutang/N/A hanya muncul pada filter Semua, tidak dihitung dalam kas, dan nominalnya mengikuti izin harga; tanggal pekerjaan memakai waktu selesai atau waktu pembuatan jika tidak tersedia.
+- **Verifikasi piutang per client**: pengujian integrasi menggunakan SQLite sementara mencakup pagination 7–7–16, penggabungan halaman di web, perubahan status, cakupan cabang, izin harga, dan validasi cursor; typecheck API dan web lulus. Pemeriksaan visual browser belum dilakukan.
 - **Detail pekerjaan dari Keuangan**: transaksi pemasukan terkait pekerjaan dan piutang membuka halaman `/work-orders/:id`; data dimuat melalui `GET /api/work-orders/:id` dengan cakupan cabang dan izin harga yang sama seperti daftar. Detail dari daftar pekerjaan tetap menggunakan bottom sheet.
 - `apps/api/src/services/*`: seluruh business logic backend dipisahkan dari `routes/` ke `services/` (work-order service: self-report DONE + wajib foto after, assign→PENDING, accept/reject, gating harga `wo-view_price`, gating payment status)
 - `apps/api/src/lib/audit.ts`: helper `logAudit` ke `audit_logs`
@@ -105,7 +110,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, ringkasan kas (`report-view_profit`), pencatatan pengeluaran (`exp-create`), dan daftar transaksi dengan filter jenis (`exp-view_all`); user tanpa kedua permission melihat daftar/ringkasan di-redirect ke `/`. Hook di `hooks/use-expenses.ts`.
   - **Keuangan**: filter rentang tanggal tersimpan di URL; pengeluaran mendukung kategori CMS per cabang, tanggal, dan foto struk; tab Piutang mendukung pelunasan; tab Tutup Buku menyediakan preview, konfirmasi, dan riwayat per cabang. Catatan lama tanpa tanggal memakai tanggal pembuatan Jakarta. Migrasi lokal `0007` telah diterapkan.
   - **Bulk pelunasan piutang**: pilih hingga 500 piutang yang dimuat, termasuk dari periode tertutup. `POST /api/work-orders/bulk-settle` memvalidasi permission, cakupan cabang, status, dan pemasukan terdahulu dalam batch atomik; seluruh pilihan ditolak jika satu tidak valid. Pemasukan dan audit dicatat untuk tiap pekerjaan.
-  - **Tampilan piutang dan transaksi**: piutang dikelompokkan berdasarkan client dengan subtotal pekerjaan yang sudah dimuat; badge membedakan N/A dan Hutang, dan item dapat dipilih dengan klik saat mode pilih. Transaksi dikelompokkan dalam kartu per hari dan menampilkan jam pencatatan WIB. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
+  - **Tampilan piutang dan transaksi**: piutang dikelompokkan berdasarkan client dengan total keseluruhan dan halaman berikutnya digabungkan ke client yang sama; badge membedakan N/A dan Hutang, dan item dapat dipilih dengan klik saat mode pilih. Transaksi dikelompokkan dalam kartu per hari dan menampilkan jam pencatatan WIB. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
   - **Harga pekerjaan lunas**: perubahan harga sebelum tutup buku memperbarui nominal transaksi pemasukan yang sama dan mempertahankan status Lunas; tidak ada piutang selisih otomatis. Cache daftar transaksi belum diinvalidasi oleh edit pekerjaan dan dapat sementara menampilkan nilai lama.
   - **Aturan Tutup Buku**: bulan kalender Jakarta yang sudah berakhir; transaksi dan pekerjaan selesai dipilih menurut bulan masing-masing. Penutupan atomik menolak periode ganda, ringkasan yang berubah, dan pekerjaan lama tanpa tanggal selesai. Pelunasan hutang dari periode tertutup dicatat sebagai pemasukan baru pada hari pelunasan.
   - `/profile` (`profile-page.tsx`)

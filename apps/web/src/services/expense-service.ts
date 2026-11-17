@@ -1,4 +1,4 @@
-import type { PaginatedResponse } from "@bengkel/shared";
+import type { FinanceFeedPage, PaginatedResponse } from "@bengkel/shared";
 import { api } from "@/lib/api";
 
 export type ExpenseItem = {
@@ -28,6 +28,17 @@ export type ProfitSummary = {
 };
 
 export const expenseService = {
+  feed: (params: {
+    branchId?: number;
+    type?: "INCOME" | "EXPENSE";
+    cursor?: string;
+    limit?: number;
+    startDate?: string;
+    endDate?: string;
+  }) =>
+    api
+      .get<FinanceFeedPage>("/api/expenses/feed", { params })
+      .then((r) => r.data),
   list: (params: {
     branchId?: number;
     type?: "INCOME" | "EXPENSE";

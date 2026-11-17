@@ -3,6 +3,7 @@ import type {
   BulkPaymentInput,
   BulkSettleInput,
   ReassignWorkOrderInput,
+  ReceivablesPage,
 } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
@@ -60,6 +61,14 @@ export type WorkOrderUpdatePayload = {
 };
 
 export const workOrderService = {
+  receivables: (params: {
+    branchId?: number;
+    cursor?: string;
+    limit?: number;
+  }) =>
+    api
+      .get<ReceivablesPage>("/api/work-orders/receivables", { params })
+      .then((r) => r.data),
   detail: (id: number) =>
     api
       .get<{ data: WorkOrderItem }>(`/api/work-orders/${id}`)

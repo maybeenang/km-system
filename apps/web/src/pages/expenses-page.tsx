@@ -1,23 +1,24 @@
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
-import { PERMISSIONS } from "@bengkel/shared";
-import { cn } from "@/lib/utils";
 import {
-  formatDayLabel,
-  formatJakartaDate,
-  formatRecordedTime,
-  formatRupiah,
-} from "@/lib/format";
-import type { ExpenseItem } from "@/services/expense-service";
+  ArrowDownLeft,
+  ArrowUpRight,
+  CircleHelp,
+  Clock3,
+  Plus,
+} from "lucide-react";
+import { PERMISSIONS, type FinanceFeedItem } from "@bengkel/shared";
+import { cn } from "@/lib/utils";
+import { formatDayLabel, formatRecordedTime, formatRupiah } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
-import { useExpensesInfiniteQuery, useProfitQuery } from "@/hooks/use-expenses";
+import { useFinanceFeedQuery, useProfitQuery } from "@/hooks/use-expenses";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoView } from "@/components/work-orders/photo-view";
+import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
@@ -35,13 +36,10 @@ const TYPE_FILTERS: { value: TypeFilter; label: string }[] = [
   { value: "EXPENSE", label: "Pengeluaran" },
 ];
 
-function groupByDay(items: ExpenseItem[]) {
-  const groups = new Map<string, ExpenseItem[]>();
+function groupByDay(items: FinanceFeedItem[]) {
+  const groups = new Map<string, FinanceFeedItem[]>();
   for (const item of items) {
-    const timestamp = item.createdAt.includes("T")
-      ? item.createdAt
-      : `${item.createdAt.replace(" ", "T")}Z`;
-    const day = item.transactionDate ?? formatJakartaDate(new Date(timestamp));
+    const day = item.transactionDate;
     groups.set(day, [...(groups.get(day) ?? []), item]);
   }
   return [...groups.entries()]
@@ -97,7 +95,7 @@ export function ExpensesPage() {
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useExpensesInfiniteQuery(
+  } = useFinanceFeedQuery(
     {
       branchId: selectedBranchId,
       type: typeFilter === "ALL" ? undefined : typeFilter,
@@ -309,16 +307,24 @@ export function ExpensesPage() {
                         <div className="divide-y divide-border/60">
                           {group.items.map((item) => {
                             const isIncome = item.type === "INCOME";
-                            const Icon = isIncome
-                              ? ArrowDownLeft
-                              : ArrowUpRight;
+                            const isReceivable = item.type === "RECEIVABLE";
+                            const Icon = isReceivable
+                              ? item.paymentStatus === "HUTANG"
+                                ? Clock3
+                                : CircleHelp
+                              : isIncome
+                                ? ArrowDownLeft
+                                : ArrowUpRight;
                             const isWorkOrderIncome =
-                              isIncome && item.workOrderId !== null;
+                              (isIncome || isReceivable) &&
+                              item.workOrderId !== null;
                             const showroomName = item.showroomName?.trim();
                             const title =
                               isWorkOrderIncome && item.clientName
-                                ? `Pelunasan ${item.clientName}${showroomName ? ` (${showroomName})` : ""}`
-                                : item.title;
+                                ? `${isReceivable ? "Pekerjaan" : "Pelunasan"} ${item.clientName}${showroomName ? ` (${showroomName})` : ""}`
+                                : isReceivable
+                                  ? `Pekerjaan #${item.workOrderId}`
+                                  : item.title;
                             const subtitle = isWorkOrderIncome
                               ? [item.plateNumber, item.vehicleInfo]
                                   .filter(Boolean)
@@ -331,7 +337,7 @@ export function ExpensesPage() {
                                   : null);
                             return (
                               <div
-                                key={item.id}
+                                key={`${item.source}-${item.id}`}
                                 role={isWorkOrderIncome ? "button" : undefined}
                                 tabIndex={isWorkOrderIncome ? 0 : undefined}
                                 onClick={
@@ -382,15 +388,24 @@ export function ExpensesPage() {
                                 <Icon
                                   className={cn(
                                     "h-5 w-5 shrink-0",
-                                    isIncome
-                                      ? "text-success"
-                                      : "text-destructive",
+                                    isReceivable
+                                      ? item.paymentStatus === "HUTANG"
+                                        ? "text-warning"
+                                        : "text-muted-foreground"
+                                      : isIncome
+                                        ? "text-success"
+                                        : "text-destructive",
                                   )}
                                 />
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-sm font-bold text-foreground">
                                     {title}
                                   </p>
+                                  {isReceivable && item.paymentStatus && (
+                                    <PaymentStatusBadge
+                                      status={item.paymentStatus}
+                                    />
+                                  )}
                                   {(subtitle ||
                                     (selectedBranchId === undefined &&
                                       branches.length > 1)) && (
@@ -412,17 +427,23 @@ export function ExpensesPage() {
                                     </p>
                                   )}
                                 </div>
-                                <span
-                                  className={cn(
-                                    "shrink-0 font-display text-base font-semibold tabular-nums",
-                                    isIncome
-                                      ? "text-success"
-                                      : "text-destructive",
-                                  )}
-                                >
-                                  {isIncome ? "+" : "-"}{" "}
-                                  {formatRupiah(item.amount)}
-                                </span>
+                                {item.amount !== null && (
+                                  <span
+                                    className={cn(
+                                      "shrink-0 font-display text-base font-semibold tabular-nums",
+                                      isReceivable
+                                        ? item.paymentStatus === "HUTANG"
+                                          ? "text-warning"
+                                          : "text-muted-foreground"
+                                        : isIncome
+                                          ? "text-success"
+                                          : "text-destructive",
+                                    )}
+                                  >
+                                    {!isReceivable && (isIncome ? "+ " : "- ")}
+                                    {formatRupiah(item.amount)}
+                                  </span>
+                                )}
                                 {item.receiptKey && (
                                   <Button
                                     type="button"
@@ -458,8 +479,8 @@ export function ExpensesPage() {
                 )}
 
                 <p className="px-1 text-xs text-muted-foreground">
-                  Hanya uang yang benar-benar masuk atau keluar. Pekerjaan
-                  berstatus Lunas masuk otomatis sebagai pemasukan.
+                  Hutang dan N/A belum termasuk pemasukan atau kas bersih.
+                  Pekerjaan berstatus Lunas masuk otomatis sebagai pemasukan.
                 </p>
               </>
             )}

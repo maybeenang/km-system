@@ -1,13 +1,100 @@
 import { z } from "zod";
+import { paginationQuerySchema } from "./pagination";
+
+export const receivablesQuerySchema = paginationQuerySchema.extend({
+  cursor: z
+    .string()
+    .regex(/^[1-9]\d*:[1-9]\d*$/)
+    .refine(
+      (value) =>
+        value.split(":").every((part) => Number.isSafeInteger(Number(part))),
+      "Cursor tidak valid",
+    )
+    .optional(),
+  branchId: z.coerce.number().int().positive().optional(),
+});
+
+export type ReceivableItem = {
+  id: number;
+  clientId: number;
+  clientName: string | null;
+  showroomName: string | null;
+  plateNumber: string;
+  vehicleInfo: string | null;
+  paymentStatus: "NA" | "HUTANG";
+  closingId: number | null;
+  totalAmount: number | null;
+};
+
+export type ReceivableGroup = {
+  clientId: number;
+  clientName: string | null;
+  showroomName: string | null;
+  count: number;
+  total: number | null;
+  workOrders: ReceivableItem[];
+};
+
+export type ReceivablesPage = {
+  data: ReceivableGroup[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+
+export type FinanceFeedItem = {
+  id: number;
+  source: "expense" | "receivable";
+  branchId: number;
+  workOrderId: number | null;
+  type: "INCOME" | "EXPENSE" | "RECEIVABLE";
+  paymentStatus: "HUTANG" | "NA" | null;
+  title: string;
+  amount: number | null;
+  notes: string | null;
+  category: string | null;
+  receiptKey: string | null;
+  clientName: string | null;
+  showroomName: string | null;
+  plateNumber: string | null;
+  vehicleInfo: string | null;
+  createdAt: string;
+  transactionDate: string;
+};
+
+export type FinanceFeedPage = {
+  data: FinanceFeedItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};
 
 export const financeDateSchema = z.string().date("Tanggal tidak valid");
-export const financeRangeSchema = z.object({
-  startDate: financeDateSchema.optional(),
-  endDate: financeDateSchema.optional(),
-}).refine((value) => !value.startDate || !value.endDate || value.startDate <= value.endDate, {
-  message: "Tanggal awal harus sebelum atau sama dengan tanggal akhir",
-  path: ["endDate"],
-});
+export const financeRangeSchema = z
+  .object({
+    startDate: financeDateSchema.optional(),
+    endDate: financeDateSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      !value.startDate || !value.endDate || value.startDate <= value.endDate,
+    {
+      message: "Tanggal awal harus sebelum atau sama dengan tanggal akhir",
+      path: ["endDate"],
+    },
+  );
+
+export const financeFeedQuerySchema = financeRangeSchema.and(
+  z.object({
+    branchId: z.coerce.number().int().positive().optional(),
+    type: z.enum(["INCOME", "EXPENSE"]).optional(),
+    limit: paginationQuerySchema.shape.limit,
+    cursor: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}~\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}~(?:expense|receivable)~[1-9]\d*$/,
+      )
+      .optional(),
+  }),
+);
 
 export const expenseInputSchema = z.object({
   branchId: z.coerce.number().int().positive(),
@@ -19,3 +106,20 @@ export const expenseInputSchema = z.object({
   transactionDate: financeDateSchema.optional().nullable(),
 });
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
+
+export type ClosingDetail = {
+  id: number;
+  branchId: number;
+  branchName: string | null;
+  period: string;
+  totalJobs: number;
+  totalIncome: number;
+  totalExpense: number;
+  netProfit: number;
+  closedAt: string;
+  expenseCategories: {
+    category: string | null;
+    count: number;
+    total: number;
+  }[];
+};

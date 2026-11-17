@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import {
   PERMISSIONS,
   paginationQuerySchema,
+  receivablesQuerySchema,
   bulkPaymentSchema,
   bulkSettleSchema,
   reassignWorkOrderSchema,
@@ -22,6 +23,7 @@ import {
   deleteWorkOrder,
   listWorkOrderPhotos,
   listWorkOrders,
+  listReceivables,
   rejectWorkOrder,
   reassignWorkOrder,
   settleWorkOrder,
@@ -65,6 +67,26 @@ function getWoUserFlags(user: JwtUserPayload) {
       user.permissions.includes(PERMISSIONS.WO_VIEW_PRICE),
   };
 }
+
+woRoute.get(
+  "/receivables",
+  requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  zValidator("query", receivablesQuerySchema),
+  async (c) => {
+    const user = c.get("user");
+    const query = c.req.valid("query");
+    return c.json(
+      await listReceivables(drizzle(c.env.DB), {
+        ...query,
+        branchIds: user.branchIds,
+        canViewAll:
+          user.roleName === "super-admin" ||
+          user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL),
+        canViewPrice: getWoUserFlags(user).canViewPrice,
+      }),
+    );
+  },
+);
 
 woRoute.get(
   "/receivables/summary",

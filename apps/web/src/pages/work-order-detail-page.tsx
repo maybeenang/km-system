@@ -22,6 +22,7 @@ import {
 } from "@/components/work-orders/wo-badges";
 import { PhotoView } from "@/components/work-orders/photo-view";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
+import { EditPriceSheet } from "@/components/work-orders/edit-price-sheet";
 import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
 
 export function WorkOrderDetailPage() {
@@ -40,6 +41,7 @@ export function WorkOrderDetailPage() {
   const query = useWorkOrderQuery(workOrderId);
   const { data: photos = [] } = useWorkOrderPhotosQuery(workOrderId);
   const [editing, setEditing] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
   const [reassigning, setReassigning] = useState(false);
   const [settling, setSettling] = useState(false);
   const settlement = useSettleWorkOrderMutation(() => setSettling(false));
@@ -104,25 +106,43 @@ export function WorkOrderDetailPage() {
                 </AlertDescription>
               </Alert>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <PhotoView
-                label="Foto before"
-                storageKey={before?.storageKey}
-                timestamp={formatPhotoTimestamp(before?.createdAt)}
-              />
-              <PhotoView
-                label="Foto after"
-                storageKey={after?.storageKey}
-                timestamp={formatPhotoTimestamp(after?.createdAt)}
-              />
-            </div>
+            {(before || after) && (
+              <div className="grid grid-cols-2 gap-3">
+                {before && (
+                  <PhotoView
+                    label="Foto before"
+                    storageKey={before?.storageKey}
+                    timestamp={formatPhotoTimestamp(before?.createdAt)}
+                  />
+                )}
+                {after && (
+                  <PhotoView
+                    label="Foto after"
+                    storageKey={after?.storageKey}
+                    timestamp={formatPhotoTimestamp(after?.createdAt)}
+                  />
+                )}
+              </div>
+            )}
             <SurfaceCard className="flex flex-col gap-4 p-4">
               {wo.totalAmount !== null && (
-                <div>
-                  <p className="text-sm text-muted-foreground">Harga</p>
-                  <p className="font-display text-3xl font-bold">
-                    {formatRupiah(wo.totalAmount)}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Harga</p>
+                    <p className="font-display text-3xl font-bold">
+                      {formatRupiah(wo.totalAmount)}
+                    </p>
+                  </div>
+                  {wo.closingId === null &&
+                    hasPermission(PERMISSIONS.WO_EDIT_PRICE) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setEditingPrice(true)}
+                      >
+                        <Pencil data-icon="inline-start" /> Ubah harga
+                      </Button>
+                    )}
                 </div>
               )}
               <div className="flex items-center justify-between gap-3">
@@ -208,6 +228,10 @@ export function WorkOrderDetailPage() {
             <EditWorkOrderSheet
               workOrder={editing ? wo : null}
               onClose={() => setEditing(false)}
+            />
+            <EditPriceSheet
+              workOrder={editingPrice ? wo : null}
+              onClose={() => setEditingPrice(false)}
             />
             <ReassignWorkOrderSheet
               workOrder={reassigning ? wo : null}

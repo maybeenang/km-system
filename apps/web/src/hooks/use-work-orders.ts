@@ -34,6 +34,16 @@ export function useReceivablesSummary(branchId?: number) {
   });
 }
 
+export function useReceivablesInfiniteQuery(branchId?: number, limit = 20) {
+  return useInfiniteQuery({
+    queryKey: ["work-orders", "receivables", branchId, limit],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      workOrderService.receivables({ branchId, cursor: pageParam, limit }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
 export function useBulkPaymentMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -86,6 +96,7 @@ export function useCreateWorkOrderMutation(onSuccess?: () => void) {
     }) => workOrderService.create(payload, files),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
       onSuccess?.();
     },
   });
@@ -104,6 +115,7 @@ export function useUpdateWorkOrderMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
       onSuccess?.();
     },
   });
@@ -116,6 +128,7 @@ export function useDeleteWorkOrderMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
       onSuccess?.();
     },
   });

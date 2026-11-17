@@ -1,7 +1,47 @@
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import { monthlyClosings } from "../db/schema";
+import { branches, expenses, monthlyClosings } from "../db/schema";
+
+export async function getClosingDetail(
+  db: DrizzleD1Database,
+  id: number,
+  canViewAll: boolean,
+  userBranchIds: number[],
+) {
+  if (!canViewAll && userBranchIds.length === 0) return null;
+  const conditions = [eq(monthlyClosings.id, id)];
+  if (!canViewAll)
+    conditions.push(inArray(monthlyClosings.branchId, userBranchIds));
+  const [result] = await db
+    .select({ closing: monthlyClosings, branchName: branches.name })
+    .from(monthlyClosings)
+    .leftJoin(branches, eq(monthlyClosings.branchId, branches.id))
+    .where(and(...conditions))
+    .limit(1);
+  if (!result) return null;
+  const expenseCategories = await db
+    .select({
+      category: expenses.category,
+      count: count(),
+      total: sql<number>`coalesce(sum(${expenses.amount}), 0)`,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.closingId, id),
+        eq(expenses.branchId, result.closing.branchId),
+        eq(expenses.type, "EXPENSE"),
+      ),
+    )
+    .groupBy(expenses.category)
+    .orderBy(desc(sql`sum(${expenses.amount})`));
+  return {
+    ...result.closing,
+    branchName: result.branchName,
+    expenseCategories,
+  };
+}
 
 export async function listClosings(
   db: DrizzleD1Database,
@@ -11,7 +51,7 @@ export async function listClosings(
     cursor?: number;
     limit: number;
     branchId?: number;
-  }
+  },
 ) {
   if (!params.canViewAll && params.userBranchIds.length === 0) {
     return { data: [], nextCursor: null, hasMore: false };
@@ -36,54 +76,128 @@ export async function listClosings(
   return buildPaginatedResponse(rows, params.limit);
 }
 
-export async function closingPreview(db: D1Database, branchId: number, period: string) {
-  return db.prepare(`SELECT
+export async function closingPreview(
+  db: D1Database,
+  branchId: number,
+  period: string,
+) {
+  return db
+    .prepare(
+      `SELECT
     (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?) AS totalJobs,
     (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND completed_at IS NULL AND date(created_at, '+7 hours') < date(? || '-01', '+1 month')) AS missingCompletionDate,
     EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?) AS isClosed,
     coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) AS totalIncome,
     coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) AS totalExpense
-    FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
-    .bind(branchId, period, branchId, period, branchId, period, branchId, period).first<{ totalJobs: number; missingCompletionDate: number; isClosed: number; totalIncome: number; totalExpense: number }>();
+    FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
+    )
+    .bind(
+      branchId,
+      period,
+      branchId,
+      period,
+      branchId,
+      period,
+      branchId,
+      period,
+    )
+    .first<{
+      totalJobs: number;
+      missingCompletionDate: number;
+      isClosed: number;
+      totalIncome: number;
+      totalExpense: number;
+    }>();
 }
 
-export async function closeMonthlyPeriod(db: D1Database, params: { branchId: number; period: string; userId: number; expected: { totalJobs: number; totalIncome: number; totalExpense: number } }) {
+export async function closeMonthlyPeriod(
+  db: D1Database,
+  params: {
+    branchId: number;
+    period: string;
+    userId: number;
+    expected: { totalJobs: number; totalIncome: number; totalExpense: number };
+  },
+) {
   const { branchId, period, userId, expected } = params;
   // The guard, snapshot, assignment and audit run as one D1 transaction.
   const statements = [
-    db.prepare(`INSERT INTO audit_logs (user_id, action, entity, payload)
+    db
+      .prepare(
+        `INSERT INTO audit_logs (user_id, action, entity, payload)
       SELECT ?, CASE WHEN NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?)
       AND NOT EXISTS (SELECT 1 FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND completed_at IS NULL AND date(created_at, '+7 hours') < date(? || '-01', '+1 month'))
       AND (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?) = ?
       AND (SELECT coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?) = ?
       AND (SELECT coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?) = ?
-      THEN 'CLOSING_GUARD' ELSE NULL END, 'monthly_closings', ?`)
-      .bind(userId, branchId, period, branchId, period, branchId, period, expected.totalJobs, branchId, period, expected.totalIncome, branchId, period, expected.totalExpense, JSON.stringify({ branchId, period })),
-    db.prepare(`INSERT INTO monthly_closings (branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by)
+      THEN 'CLOSING_GUARD' ELSE NULL END, 'monthly_closings', ?`,
+      )
+      .bind(
+        userId,
+        branchId,
+        period,
+        branchId,
+        period,
+        branchId,
+        period,
+        expected.totalJobs,
+        branchId,
+        period,
+        expected.totalIncome,
+        branchId,
+        period,
+        expected.totalExpense,
+        JSON.stringify({ branchId, period }),
+      ),
+    db
+      .prepare(
+        `INSERT INTO monthly_closings (branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by)
       SELECT ?, ?, (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?),
       coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0),
       coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0),
       coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0), ?
-      FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
+      FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
+      )
       .bind(branchId, period, branchId, period, userId, branchId, period),
-    db.prepare(`UPDATE work_orders SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
-      WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?`)
+    db
+      .prepare(
+        `UPDATE work_orders SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
+      WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?`,
+      )
       .bind(branchId, period, branchId, period),
-    db.prepare(`UPDATE expenses SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
-      WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
+    db
+      .prepare(
+        `UPDATE expenses SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
+      WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
+      )
       .bind(branchId, period, branchId, period),
-    db.prepare(`INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
+    db
+      .prepare(
+        `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
       SELECT ?, 'CREATE', 'monthly_closings', id, json_object('branchId', branch_id, 'period', period, 'totalJobs', total_jobs, 'totalIncome', total_income, 'totalExpense', total_expense)
-      FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1`).bind(userId, branchId, period),
+      FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1`,
+      )
+      .bind(userId, branchId, period),
   ];
-  try { await db.batch(statements); } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action")) return null;
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+      return null;
     throw error;
   }
   return drizzleClosing(db, branchId, period);
 }
 
-async function drizzleClosing(db: D1Database, branchId: number, period: string) {
-  return db.prepare("SELECT id, branch_id AS branchId, period, total_jobs AS totalJobs, total_income AS totalIncome, total_expense AS totalExpense, net_profit AS netProfit, closed_by AS closedBy, closed_at AS closedAt FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1")
-    .bind(branchId, period).first();
+async function drizzleClosing(
+  db: D1Database,
+  branchId: number,
+  period: string,
+) {
+  return db
+    .prepare(
+      "SELECT id, branch_id AS branchId, period, total_jobs AS totalJobs, total_income AS totalIncome, total_expense AS totalExpense, net_profit AS netProfit, closed_by AS closedBy, closed_at AS closedAt FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(branchId, period)
+    .first();
 }
