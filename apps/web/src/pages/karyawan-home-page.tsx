@@ -16,6 +16,7 @@ import {
 } from "@/hooks/use-work-orders";
 import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
@@ -93,13 +94,13 @@ export function KaryawanHomePage() {
         </header>
 
         {/* Attendance Card */}
-        <SurfaceCard className="p-5 space-y-4">
+        <SurfaceCard className={cn("space-y-4 p-5", status === "CHECKED_IN" && "border-primary bg-primary shadow-[0_10px_24px_rgba(180,130,0,0.15)]")}>
           <div className="flex items-center justify-between">
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold",
                 status === "CHECKED_IN"
-                  ? "bg-primary/30 text-foreground"
+                  ? "bg-foreground text-card"
                   : status === "PAUSED"
                     ? "bg-muted text-foreground"
                     : "bg-muted text-muted-foreground",
@@ -109,7 +110,7 @@ export function KaryawanHomePage() {
                 className={cn(
                   "h-2 w-2 rounded-full",
                   status === "CHECKED_IN"
-                    ? "bg-foreground"
+                    ? "bg-green-400"
                     : "bg-muted-foreground",
                 )}
               />
@@ -122,7 +123,7 @@ export function KaryawanHomePage() {
           </div>
 
           <div className="flex items-baseline gap-3">
-            <span className="text-4xl font-extrabold text-muted-foreground">
+            <span className={cn("font-display text-[52px] leading-none font-bold tabular-nums text-subtle", status === "CHECKED_IN" && "text-foreground")}>
               {doneWos.length}
             </span>
             <div>
@@ -172,7 +173,7 @@ export function KaryawanHomePage() {
               </Button>
               <Button
                 type="button"
-                variant="destructive"
+                variant="inverse"
                 size="lg"
                 className="flex-1"
                 disabled={checkOutMutation.isPending}
@@ -184,7 +185,7 @@ export function KaryawanHomePage() {
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className={cn("flex items-center gap-2 text-xs text-muted-foreground", status === "CHECKED_IN" && "text-foreground/75")}>
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span>
               {status === "CHECKED_IN"
@@ -201,18 +202,18 @@ export function KaryawanHomePage() {
           <section className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-foreground">Tugas</h2>
-              <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-bold text-card">
+              <Badge variant="count">
                 {taskCount}
-              </span>
+              </Badge>
             </div>
 
             <div className="space-y-3">
               {doingWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-primary/30 px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                    <Badge variant="progress">
                       Sedang dikerjakan
-                    </span>
+                    </Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>
@@ -238,9 +239,9 @@ export function KaryawanHomePage() {
               {assignedWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                    <Badge variant="info">
                       Menunggu konfirmasi
-                    </span>
+                    </Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>
@@ -256,7 +257,7 @@ export function KaryawanHomePage() {
                   <div className="flex gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       className="flex-1"
                       disabled={acceptWoMutation.isPending}
                       onClick={() => setRejectingWo(wo)}
@@ -301,14 +302,14 @@ export function KaryawanHomePage() {
                   key={wo.id}
                   type="button"
                   onClick={() => setDetailWoId(wo.id)}
-                  className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                  className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <p className="truncate text-sm font-bold text-foreground">
                       {woClientTitle(wo)}
                     </p>
                     {wo.totalAmount !== null && (
-                      <span className="shrink-0 text-sm font-extrabold text-foreground">
+                      <span className="shrink-0 font-display text-base font-semibold tabular-nums text-foreground">
                         {formatRupiah(wo.totalAmount)}
                       </span>
                     )}
@@ -320,7 +321,7 @@ export function KaryawanHomePage() {
                   )}
                   <div className="flex flex-wrap items-center gap-2">
                     {wo.plateNumber && (
-                      <span className="rounded-md bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-background">
+                      <span className="rounded-md bg-foreground px-2 py-0.5 font-display text-xs font-bold tracking-wide text-card">
                         {wo.plateNumber}
                       </span>
                     )}

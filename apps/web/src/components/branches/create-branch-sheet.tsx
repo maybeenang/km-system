@@ -3,9 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useCreateBranchMutation } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const branchSchema = z.object({
@@ -39,21 +38,17 @@ export function CreateBranchSheet({
       onOpenChange={onOpenChange}
       title="Tambah cabang"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-branch-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan cabang"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-branch-form"
         onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -68,7 +63,7 @@ export function CreateBranchSheet({
           label="Nama cabang"
           placeholder="Cabang C — Bekasi"
         />
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

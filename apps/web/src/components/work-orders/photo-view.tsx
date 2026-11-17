@@ -72,7 +72,7 @@ export function PhotoView({
           </Zoom>
         </div>
       ) : (
-        <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl border border-dashed border-border">
+        <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl border border-dashed border-border bg-muted/40">
           <span className="text-xs text-muted-foreground">
             Tidak ada foto
           </span>

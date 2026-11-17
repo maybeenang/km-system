@@ -6,10 +6,9 @@ import { accessIdentifierSchema } from "@bengkel/shared";
 import type { PermissionItem } from "@/services/user-service";
 import { useCreateRoleMutation } from "@/hooks/use-users";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { Switch } from "@/components/ui/switch";
@@ -57,18 +56,15 @@ export function CreateRoleSheet({
       onOpenChange={onOpenChange}
       title="Tambah role"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-role-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan role"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-role-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate({
@@ -77,7 +73,6 @@ export function CreateRoleSheet({
             permissionIds: selectedIds,
           }),
         )}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -113,7 +108,7 @@ export function CreateRoleSheet({
                 <div
                   key={p.id}
                   onClick={() => toggle(p.id)}
-                  className="flex w-full items-center justify-between gap-3 p-3.5 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                  className="flex w-full items-center justify-between gap-3 p-3.5 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-foreground">
@@ -133,7 +128,7 @@ export function CreateRoleSheet({
             })}
           </SurfaceCard>
         </div>
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

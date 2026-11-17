@@ -5,6 +5,7 @@ import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useProfitQuery } from "@/hooks/use-expenses";
 import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
@@ -86,24 +87,24 @@ export function AdminHomePage() {
           </Tabs>
         )}
         {/* Dark Kas Bersih Card */}
-        <div className="rounded-2xl bg-foreground p-5 text-card space-y-4">
+        <div className="space-y-4 rounded-[26px] bg-foreground p-5 text-card shadow-[0_12px_24px_rgba(22,21,15,0.14)]">
           <div className="flex items-center justify-between text-xs text-card/70">
             <span>Kas bersih</span>
             <span>Periode berjalan</span>
           </div>
-          <p className="text-3xl font-extrabold tracking-tight">
+          <p className="font-display text-[40px] leading-none font-bold tracking-tight tabular-nums">
             {formatRupiah(profit?.netProfit ?? 0)}
           </p>
           <div className="divide-y divide-card/15 border-t border-card/15 pt-2">
             <div className="flex items-center justify-between py-2.5 text-sm">
               <span className="text-card/80">Total cash in</span>
-              <span className="font-bold">
+              <span className="font-display text-lg font-semibold tabular-nums">
                 {formatRupiah(profit?.totalIncome ?? 0)}
               </span>
             </div>
             <div className="flex items-center justify-between py-2.5 text-sm">
               <span className="text-card/80">Pengeluaran</span>
-              <span className="font-bold">
+              <span className="font-display text-lg font-semibold tabular-nums">
                 - {formatRupiah(profit?.totalExpense ?? 0)}
               </span>
             </div>
@@ -117,17 +118,17 @@ export function AdminHomePage() {
               <h2 className="text-base font-bold text-foreground">
                 Perlu tindakan
               </h2>
-              <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-bold text-card">
+              <Badge variant="count">
                 {rejectedWos.length}
-              </span>
+              </Badge>
             </div>
             <SurfaceCard className="divide-y divide-border/60">
               {rejectedWos.map((wo) => (
                 <div key={wo.id} className="p-4 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive">
+                    <Badge variant="destructive">
                       Ditolak
-                    </span>
+                    </Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>

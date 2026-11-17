@@ -96,7 +96,7 @@ export function EditValueSheet({ item, onClose }: EditValueSheetProps) {
       title={item.label}
       description={item.key}
     >
-      <div className="space-y-4 pt-2">
+      <div className="space-y-4">
         {mutation.isError && (
           <Alert variant="destructive">
             <AlertDescription>

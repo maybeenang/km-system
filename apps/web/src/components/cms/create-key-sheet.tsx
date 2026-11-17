@@ -3,10 +3,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useCreateSettingKeyMutation } from "@/hooks/use-settings";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -54,21 +53,17 @@ export function CreateKeySheet({ open, onOpenChange }: CreateKeySheetProps) {
       onOpenChange={onOpenChange}
       title="Tambah Key CMS"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-key-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan Key"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-key-form"
         onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -149,7 +144,7 @@ export function CreateKeySheet({ open, onOpenChange }: CreateKeySheetProps) {
             )}
           />
         </FieldGroup>
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

@@ -11,7 +11,7 @@ import {
 import { getApiErrorMessage } from "@/lib/error";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const branchSchema = z.object({
@@ -77,12 +77,11 @@ export function EditBranchSheet({ branch, onClose }: EditBranchSheetProps) {
       }
     >
       {branch && (
-        <form
+        <BottomSheetForm
           id="edit-branch-form"
           onSubmit={form.handleSubmit((v) =>
             updateMutation.mutate({ id: branch.id, name: v.name }),
           )}
-          className="space-y-4 pt-2"
         >
           {(updateMutation.isError || deleteMutation.isError) && (
             <Alert variant="destructive">
@@ -100,7 +99,7 @@ export function EditBranchSheet({ branch, onClose }: EditBranchSheetProps) {
             label="Nama cabang"
             placeholder="Nama cabang"
           />
-        </form>
+        </BottomSheetForm>
       )}
     </BottomSheet>
   );

@@ -71,12 +71,12 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
         </Button>
       }
     >
-      <div className="space-y-4 pt-2">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <WorkStatusBadge status={wo.workStatus} />
           <PaymentStatusBadge status={wo.paymentStatus} />
           {canViewPrice && wo.totalAmount !== null && (
-            <span className="ml-auto text-sm font-extrabold text-foreground">
+            <span className="ml-auto font-display text-lg font-bold tabular-nums text-foreground">
               {formatRupiah(wo.totalAmount)}
             </span>
           )}
@@ -90,7 +90,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
           </Alert>
         )}
 
-        <SurfaceCard className="divide-y divide-border/60">
+        <SurfaceCard className="divide-y divide-border px-4">
           <InfoRow
             label="Plat nomor"
             value={wo.plateNumber}
@@ -139,7 +139,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
 
         {(beforePhotos.length > 0 || afterPhotos.length > 0) && (
           <div className="space-y-2">
-            <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
               {beforePhotos.length > 0 && (
                 <PhotoView
                   label="Foto before"

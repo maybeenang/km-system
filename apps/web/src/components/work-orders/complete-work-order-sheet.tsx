@@ -14,10 +14,9 @@ import {
 import { useAuthStore } from "@/stores/auth-store";
 import { getApiErrorMessage } from "@/lib/error";
 import { formatRupiah } from "@/lib/format";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoInput } from "@/components/work-orders/photo-input";
 import { woClientTitle } from "@/components/work-orders/wo-title";
@@ -139,11 +138,8 @@ export function CompleteWorkOrderSheet({
       description={wo ? woClientTitle(wo) : undefined}
       footer={
         wo ? (
-          <Button
-            type="submit"
+          <BottomSheetSubmit
             form="complete-wo-form"
-            size="lg"
-            className="w-full"
             disabled={updateMutation.isPending || uploadMutation.isPending}
           >
             <CheckCircle2 className="h-5 w-5" />
@@ -152,15 +148,14 @@ export function CompleteWorkOrderSheet({
                 ? "Menyelesaikan..."
                 : "Tandai selesai"}
             </span>
-          </Button>
+          </BottomSheetSubmit>
         ) : undefined
       }
     >
       {wo && (
-        <form
+        <BottomSheetForm
           id="complete-wo-form"
           onSubmit={onSubmit}
-          className="space-y-4 pt-2"
         >
           {(updateMutation.isError || uploadMutation.isError) && (
             <Alert variant="destructive">
@@ -238,7 +233,7 @@ export function CompleteWorkOrderSheet({
               />
             </div>
           </div>
-        </form>
+        </BottomSheetForm>
       )}
     </BottomSheet>
   );

@@ -79,7 +79,7 @@ export function CmsPage() {
 
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+            <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
               CMS
             </h1>
             <p className="text-sm text-muted-foreground">
@@ -128,7 +128,7 @@ export function CmsPage() {
             {grouped.map(([groupName, items]) => (
               <section key={groupName} className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold capitalize text-foreground">
+                  <h2 className="text-base font-bold tracking-tight capitalize text-foreground">
                     {groupName.replace(/_/g, " ")}
                   </h2>
                   <span className="text-xs text-muted-foreground">
@@ -141,14 +141,14 @@ export function CmsPage() {
                       key={item.key}
                       type="button"
                       onClick={() => setEditingItem(item)}
-                      className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                      className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
                     >
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="text-sm font-semibold text-foreground">
                           {item.label}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                             {item.key}
                           </span>
                           <span className="text-xs text-muted-foreground">
@@ -174,7 +174,7 @@ export function CmsPage() {
                           )}
                         </div>
                         {item.type !== "json" && item.rawValue && (
-                          <p className="truncate text-xs font-semibold text-foreground">
+                          <p className="truncate font-display text-base font-semibold text-foreground">
                             {item.rawValue}
                           </p>
                         )}

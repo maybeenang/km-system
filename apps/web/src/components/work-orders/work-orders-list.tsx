@@ -24,13 +24,12 @@ export function WorkOrdersSearch({ model }: { model: WorkOrdersPageModel }) {
         onClick={() => model.setState({ filterOpen: true })}
         aria-label="Filter pekerjaan"
         className={cn(
-          "relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-foreground text-card transition-colors cursor-pointer",
-          model.activeFilterCount > 0 && "bg-primary text-primary-foreground",
+          "relative flex size-12 shrink-0 items-center justify-center rounded-2xl bg-foreground text-card transition-colors hover:bg-foreground/85 cursor-pointer",
         )}
       >
         <SlidersHorizontal className="h-5 w-5" />
         {model.activeFilterCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+          <span className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-lg border border-foreground bg-primary text-[10px] font-bold text-primary-foreground">
             {model.activeFilterCount}
           </span>
         )}

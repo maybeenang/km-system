@@ -57,11 +57,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col pt-14 pb-10 sm:justify-center px-6">
-      <div className="mx-auto w-full max-w-sm space-y-8">
+    <div className="flex min-h-screen flex-col bg-background px-5 pt-16 pb-10 sm:justify-center">
+      <div className="mx-auto w-full max-w-sm space-y-10">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-foreground bg-primary text-base font-extrabold tracking-tight text-primary-foreground">
+          <div className="flex h-10 w-13 items-center justify-center rounded-lg border-2 border-foreground bg-primary font-display text-xl font-bold text-primary-foreground">
             KM
           </div>
           <span className="text-lg font-bold tracking-tight text-foreground">
@@ -71,10 +71,10 @@ export function LoginPage() {
 
         {/* Heading */}
         <div className="space-y-2">
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground">
+          <h1 className="font-display text-[40px] leading-[1.05] font-bold tracking-tight text-foreground">
             Masuk untuk mulai bertugas
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             Pakai akun yang dibuat admin cabangmu.
           </p>
         </div>

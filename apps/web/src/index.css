@@ -1,28 +1,72 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  src: url("./assets/fonts/BarlowSemiCondensed-Medium.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  src: url("./assets/fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  src: url("./assets/fonts/BarlowSemiCondensed-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
-  --color-background: #faf8f2;
-  --color-foreground: #18181b;
+  --font-display: "Barlow Semi Condensed", "Plus Jakarta Sans Variable", sans-serif;
+  --color-background: #f1f0ec;
+  --color-foreground: #16150f;
   --color-card: #ffffff;
-  --color-card-foreground: #18181b;
+  --color-card-foreground: #16150f;
   --color-popover: #ffffff;
-  --color-popover-foreground: #18181b;
-  --color-accent: #f4f1ea;
-  --color-accent-foreground: #18181b;
-  --color-primary: #facc15;
-  --color-primary-hover: #eab308;
-  --color-primary-foreground: #18181b;
-  --color-muted: #f4f1ea;
-  --color-muted-foreground: #71717a;
-  --color-border: #e4e0d5;
+  --color-popover-foreground: #16150f;
+  --color-accent: #efede7;
+  --color-accent-foreground: #16150f;
+  --color-primary: #ffc629;
+  --color-primary-hover: #edb51c;
+  --color-primary-foreground: #16150f;
+  --color-secondary: #efede7;
+  --color-secondary-foreground: #16150f;
+  --color-muted: #efede7;
+  --color-muted-foreground: #6b6961;
+  --color-subtle: #8e8c85;
+  --color-border: #e6e4dd;
   --color-input: #ffffff;
-  --color-ring: #18181b;
-  --color-destructive: #dc2626;
+  --color-ring: #16150f;
+  --color-destructive: #b42a23;
   --color-destructive-foreground: #ffffff;
+  --color-success: #17733f;
+  --color-success-soft: #ddf3e5;
+  --color-info: #2450b8;
+  --color-info-soft: #e4ecfc;
+  --color-progress: #6b3fc4;
+  --color-progress-soft: #f1e8fd;
+  --color-warning: #b4510f;
+  --color-warning-soft: #fdeadb;
 }
 
 @layer base {
+  * {
+    scrollbar-width: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

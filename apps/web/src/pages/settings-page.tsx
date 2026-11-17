@@ -85,7 +85,7 @@ export function SettingsPage() {
         <PageHeader title="" backTo="/profile" />
 
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             Kontrol sistem
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -95,7 +95,7 @@ export function SettingsPage() {
 
         {SETTINGS_SECTIONS.map((section) => (
           <section key={section.title} className="space-y-2.5">
-            <h2 className="text-sm font-bold text-foreground">
+            <h2 className="text-base font-bold tracking-tight text-foreground">
               {section.title}
             </h2>
             <SurfaceCard className="divide-y divide-border/60">

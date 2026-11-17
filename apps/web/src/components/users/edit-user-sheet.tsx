@@ -11,10 +11,9 @@ import {
 } from "@/hooks/use-users";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -92,20 +91,17 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
       description={user ? `@${user.username}` : undefined}
       footer={
         user ? (
-          <Button
-            type="submit"
+          <BottomSheetSubmit
             form="edit-user-form"
-            size="lg"
-            className="w-full"
             disabled={mutation.isPending}
           >
             {mutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
-          </Button>
+          </BottomSheetSubmit>
         ) : undefined
       }
     >
       {user && (
-        <form
+        <BottomSheetForm
           id="edit-user-form"
           onSubmit={form.handleSubmit((v) =>
             mutation.mutate({
@@ -121,7 +117,6 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
               },
             }),
           )}
-          className="space-y-4 pt-2"
         >
           {mutation.isError && (
             <Alert variant="destructive">
@@ -248,7 +243,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
               })}
             </div>
           </div>
-        </form>
+        </BottomSheetForm>
       )}
     </BottomSheet>
   );

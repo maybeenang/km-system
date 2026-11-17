@@ -15,11 +15,10 @@ import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/error";
 import type { ClientItem } from "@/services/client-service";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -191,11 +190,8 @@ export function CreateWorkOrderSheet({
           : "Laporan pekerjaan langsung (langsung selesai)"
       }
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-wo-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending
@@ -203,10 +199,10 @@ export function CreateWorkOrderSheet({
             : isAssignFlow
               ? "Tugaskan pekerjaan"
               : "Laporkan pekerjaan"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form id="create-wo-form" onSubmit={onSubmit} className="space-y-4 pt-2">
+      <BottomSheetForm id="create-wo-form" onSubmit={onSubmit}>
         {mutation.isError && !afterError && (
           <Alert variant="destructive">
             <AlertDescription>
@@ -404,7 +400,7 @@ export function CreateWorkOrderSheet({
             </div>
           </div>
         )}
-      </form>
+      </BottomSheetForm>
 
       <CreateClientSheet
         open={showCreateClient}

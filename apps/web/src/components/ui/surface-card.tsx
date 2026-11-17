@@ -8,7 +8,7 @@ export function SurfaceCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-border/60 bg-card text-card-foreground",
+        "rounded-[22px] border border-border bg-card text-card-foreground",
         className
       )}
       {...props}

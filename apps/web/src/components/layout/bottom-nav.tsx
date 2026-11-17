@@ -41,10 +41,10 @@ export function BottomNav() {
   ].filter((item) => item.show);
 
   return (
-    <div className="fixed inset-x-0 bottom-5 z-40 mx-auto flex w-full max-w-md items-center justify-between gap-3 px-5 pointer-events-none">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-full max-w-md items-center justify-between gap-3 px-5">
       <nav
         aria-label="Navigasi utama"
-        className="pointer-events-auto flex flex-1 items-center justify-between rounded-full bg-foreground p-1.5 shadow-lg"
+        className="pointer-events-auto flex min-w-0 flex-1 items-center justify-around gap-1 rounded-full bg-foreground p-2 shadow-[0_12px_28px_rgba(22,21,15,0.22)]"
       >
         {items.map((item) => {
           const Icon = item.icon;
@@ -55,8 +55,9 @@ export function BottomNav() {
               type="button"
               onClick={() => navigate(item.path)}
               aria-label={item.label}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full transition-colors cursor-pointer",
+                "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 active
                   ? "bg-primary text-primary-foreground"
                   : "text-card/70 hover:text-card"

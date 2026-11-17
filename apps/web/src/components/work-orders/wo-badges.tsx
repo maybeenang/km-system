@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
 export const WORK_STATUS_LABELS: Record<string, string> = {
   PENDING: "Menunggu",
@@ -19,13 +20,13 @@ export function workStatusBadgeClass(status: string): string {
     case "PENDING":
       return "bg-muted text-muted-foreground";
     case "ASSIGNED":
-      return "bg-sky-500/15 text-sky-700";
+      return "bg-info-soft text-info";
     case "DOING":
-      return "bg-amber-500/20 text-amber-700";
+      return "bg-progress-soft text-progress";
     case "REJECTED":
       return "bg-destructive/10 text-destructive";
     case "DONE":
-      return "bg-emerald-500/15 text-emerald-700";
+      return "bg-success-soft text-success";
     default:
       return "bg-muted text-muted-foreground";
   }
@@ -34,9 +35,9 @@ export function workStatusBadgeClass(status: string): string {
 export function paymentStatusBadgeClass(status: string): string {
   switch (status) {
     case "LUNAS":
-      return "bg-emerald-500/15 text-emerald-700";
+      return "bg-success-soft text-success";
     case "HUTANG":
-      return "bg-orange-500/15 text-orange-700";
+      return "bg-warning-soft text-warning";
     default:
       return "bg-muted text-muted-foreground";
   }
@@ -50,15 +51,14 @@ export function WorkStatusBadge({
   className?: string;
 }) {
   return (
-    <span
+    <Badge
       className={cn(
-        "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
         workStatusBadgeClass(status),
         className
       )}
     >
       {WORK_STATUS_LABELS[status] ?? status}
-    </span>
+    </Badge>
   );
 }
 
@@ -70,14 +70,13 @@ export function PaymentStatusBadge({
   className?: string;
 }) {
   return (
-    <span
+    <Badge
       className={cn(
-        "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
         paymentStatusBadgeClass(status),
         className
       )}
     >
       {PAYMENT_STATUS_LABELS[status] ?? status}
-    </span>
+    </Badge>
   );
 }

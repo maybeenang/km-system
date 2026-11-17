@@ -7,7 +7,7 @@ import { useRejectWorkOrderMutation } from "@/hooks/use-work-orders";
 import { getApiErrorMessage } from "@/lib/error";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const rejectSchema = z.object({
@@ -64,13 +64,12 @@ export function RejectWorkOrderSheet({
         </Button>
       }
     >
-      <form
+      <BottomSheetForm
         id="reject-wo-form"
         onSubmit={form.handleSubmit((v) => {
           if (!wo) return;
           mutation.mutate({ id: wo.id, reason: v.reason.trim() });
         })}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -87,7 +86,7 @@ export function RejectWorkOrderSheet({
           required
           placeholder="Sedang menangani pekerjaan lain"
         />
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

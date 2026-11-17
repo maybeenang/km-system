@@ -5,10 +5,9 @@ import { z } from "zod";
 import type { ClientItem } from "@/services/client-service";
 import { useCreateClientMutation } from "@/hooks/use-clients";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const createClientSchema = z.object({
@@ -50,18 +49,15 @@ export function CreateClientSheet({
       title="Tambah client"
       description="Client baru langsung bisa dipilih"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-client-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan client"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-client-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate(
@@ -81,7 +77,6 @@ export function CreateClientSheet({
             },
           ),
         )}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -118,7 +113,7 @@ export function CreateClientSheet({
             placeholder="Jl. Asia Afrika 88"
           />
         </FieldGroup>
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

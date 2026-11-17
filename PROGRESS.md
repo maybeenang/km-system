@@ -2,7 +2,10 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terkini mencakup bulk status pembayaran WO, infinite scroll dan pemulihan jumlah halaman di URL, perapian halaman WO, serta penyempurnaan tombol.
+Commit terkini mencakup penyempurnaan tampilan web mengikuti FigCraft v3, komponen UI bersama, dan katalog design system.
+
+Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
+Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
 
 ## 1. Setup & Rules
 

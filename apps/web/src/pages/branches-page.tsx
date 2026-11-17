@@ -28,7 +28,7 @@ export function BranchesPage() {
         <PageHeader title="" backTo="/settings" />
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             Cabang
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -51,7 +51,7 @@ export function BranchesPage() {
                 key={branch.id}
                 type="button"
                 onClick={() => setEditingBranch(branch)}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
               >
                 <div className="min-w-0 space-y-1">
                   <p className="truncate text-sm font-bold text-foreground">

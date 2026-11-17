@@ -9,6 +9,7 @@ import {
   DrawerTitle,
 } from "./drawer";
 import { cn } from "@/lib/utils";
+import { Button } from "./button";
 
 type BottomSheetProps = {
   open: boolean;
@@ -38,20 +39,20 @@ export function BottomSheet({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
         className={cn(
-          "mx-auto flex max-h-[92dvh] w-full max-w-md flex-col border-border/60 bg-card",
+          "mx-auto flex max-h-[92dvh] w-full max-w-md flex-col border-border bg-card",
           className,
         )}
       >
         <div
           aria-hidden="true"
-          className="mx-auto mt-3 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-border"
+          className="mx-auto mt-3 mb-1 h-1 w-10 shrink-0 rounded-full bg-border"
         />
         <DrawerHeader className="shrink-0 px-5 pt-2 pb-2 text-left">
           <div className="flex items-center gap-2">
             {icon ? (
               <div className="shrink-0 text-foreground">{icon}</div>
             ) : null}
-            <DrawerTitle className="text-lg font-bold text-foreground">
+            <DrawerTitle className="font-display text-2xl leading-tight font-bold tracking-tight text-foreground">
               {title}
             </DrawerTitle>
             {headerAction ? (
@@ -69,16 +70,28 @@ export function BottomSheet({
           )}
         </DrawerHeader>
 
-        <div className="flex-1 overflow-y-auto px-5 pb-6">{children}</div>
+        <div data-slot="bottom-sheet-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-6">
+          {children}
+        </div>
 
         {footer ? (
-          <DrawerFooter className="mt-auto shrink-0 border-t border-border/60 bg-card px-5 pt-3 pb-5">
+          <DrawerFooter className="mt-auto shrink-0 border-t border-border bg-card px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             {footer}
           </DrawerFooter>
         ) : null}
       </DrawerContent>
     </Drawer>
   );
+}
+
+/** A native form with the spacing shared by sheet forms. */
+export function BottomSheetForm({ className, ...props }: React.ComponentProps<"form">) {
+  return <form className={cn("space-y-4", className)} {...props} />;
+}
+
+/** A submit action associated with a form in the scrollable sheet body. */
+export function BottomSheetSubmit({ className, ...props }: React.ComponentProps<typeof Button>) {
+  return <Button {...props} type="submit" size="lg" className={cn("w-full", className)} />;
 }
 
 export { DrawerClose };

@@ -60,7 +60,7 @@ export function EditRolePermissionsSheet({
       }
     >
       {role && (
-        <div className="space-y-4 pt-2">
+        <div className="space-y-4">
           {mutation.isError && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -86,7 +86,7 @@ export function EditRolePermissionsSheet({
                 <div
                   key={p.id}
                   onClick={() => toggle(p.id)}
-                  className="flex w-full items-center justify-between gap-3 p-3.5 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                  className="flex w-full items-center justify-between gap-3 p-3.5 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-foreground">

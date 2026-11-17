@@ -35,7 +35,7 @@ export function AuditLogsPage() {
         <PageHeader title="" backTo="/settings" />
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             Audit log
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -83,7 +83,7 @@ export function AuditLogsPage() {
                 key={log.id}
                 type="button"
                 onClick={() => setSelectedLog(log)}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center gap-2">

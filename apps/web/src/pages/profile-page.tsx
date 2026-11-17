@@ -67,12 +67,12 @@ export function ProfilePage() {
 
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">Cabang</p>
-            <span className="inline-block rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground">
+            <span className="inline-block rounded-lg bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
               {branchLabel}
             </span>
           </div>
 
-          <div className="rounded-xl bg-muted/70 p-4 space-y-2.5">
+          <div className="space-y-3 rounded-xl bg-muted/70 p-4">
             <InfoRow label="Username" value={user.username} />
             <InfoRow label="Nomor HP" value={user.phone ?? "-"} />
           </div>
@@ -164,7 +164,7 @@ export function ProfilePage() {
           variant="outline"
           size="lg"
           onClick={handleLogout}
-          className="w-full rounded-2xl bg-card"
+          className="w-full"
         >
           <LogOut className="h-5 w-5" />
           <span>Keluar</span>

@@ -49,7 +49,7 @@ export function PermissionsPage() {
         <PageHeader title="" backTo="/settings" />
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             Permission
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -91,7 +91,7 @@ export function PermissionsPage() {
             {grouped.map(([prefix, items]) => (
               <section key={prefix} className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-foreground">
+                  <h2 className="text-base font-bold tracking-tight text-foreground">
                     {GROUP_LABELS[prefix] ?? prefix}
                   </h2>
                   <span className="text-xs text-muted-foreground">

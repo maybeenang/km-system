@@ -17,7 +17,7 @@ import { formatRupiah } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -127,11 +127,8 @@ export function EditWorkOrderSheet({
       description={wo?.plateNumber || undefined}
       footer={
         wo ? (
-          <Button
-            type="submit"
+          <BottomSheetSubmit
             form="edit-wo-form"
-            size="lg"
-            className="w-full"
             disabled={
               updateMutation.isPending ||
               deleteMutation.isPending ||
@@ -139,17 +136,17 @@ export function EditWorkOrderSheet({
             }
           >
             {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
-          </Button>
+          </BottomSheetSubmit>
         ) : undefined
       }
     >
       {wo && (
-        <div className="space-y-4 pt-2">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <WorkStatusBadge status={wo.workStatus} />
             <PaymentStatusBadge status={wo.paymentStatus} />
             {canViewPrice && (
-              <span className="ml-auto text-sm font-extrabold text-foreground">
+              <span className="ml-auto font-display text-lg font-bold tabular-nums text-foreground">
                 {formatRupiah(wo.totalAmount ?? 0)}
               </span>
             )}
@@ -178,7 +175,7 @@ export function EditWorkOrderSheet({
             </Alert>
           )}
 
-          <form
+          <BottomSheetForm
             id="edit-wo-form"
             onSubmit={form.handleSubmit((v) =>
               updateMutation.mutate({
@@ -203,7 +200,6 @@ export function EditWorkOrderSheet({
                 },
               }),
             )}
-            className="space-y-4"
           >
             <FieldGroup className="gap-4">
               <FormField
@@ -294,7 +290,7 @@ export function EditWorkOrderSheet({
                 />
               )}
             </FieldGroup>
-          </form>
+          </BottomSheetForm>
 
           {/* Photos */}
           <div className="space-y-3">

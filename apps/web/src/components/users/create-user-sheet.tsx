@@ -9,10 +9,9 @@ import {
 } from "@/hooks/use-users";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -72,18 +71,15 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
       onOpenChange={onOpenChange}
       title="Tambah user"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-user-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan user"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-user-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate({
@@ -91,7 +87,6 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
             phone: v.phone?.trim() ? v.phone.trim() : null,
           }),
         )}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -206,7 +201,7 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
             })}
           </div>
         </div>
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }

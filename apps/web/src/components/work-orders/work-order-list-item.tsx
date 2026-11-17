@@ -60,7 +60,7 @@ export function WorkOrderListItem({
         }
       }}
       className={cn(
-        "flex w-full items-start gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex w-full items-start gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isSelecting && !selectable && "cursor-not-allowed opacity-50",
         selected && "bg-primary/10 hover:bg-primary/10",
       )}
@@ -76,11 +76,11 @@ export function WorkOrderListItem({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
             {woClientTitle(workOrder)}
           </p>
           {workOrder.totalAmount !== null && (
-            <span className="shrink-0 text-sm font-extrabold text-foreground">
+            <span className="shrink-0 font-display text-base font-semibold tabular-nums text-foreground">
               {formatRupiah(workOrder.totalAmount)}
             </span>
           )}
@@ -92,7 +92,7 @@ export function WorkOrderListItem({
         )}
         <div className="flex flex-wrap items-center gap-2">
           {workOrder.plateNumber && (
-            <span className="rounded-md bg-foreground px-2.5 py-0.5 font-mono text-[10px] font-bold text-background">
+            <span className="rounded-md bg-foreground px-2 py-0.5 font-display text-xs font-bold tracking-wide text-card">
               {workOrder.plateNumber}
             </span>
           )}

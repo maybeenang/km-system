@@ -30,7 +30,7 @@ export function AuditDetailSheet({ log, onClose }: AuditDetailSheetProps) {
       description={log ? `Log #${log.id}` : undefined}
     >
       {log && (
-        <div className="space-y-4 pt-2">
+        <div className="space-y-4">
           <SurfaceCard className="bg-muted/60 p-4 space-y-2.5">
             <InfoRow label="Aksi" value={log.action} />
             <InfoRow label="Entitas" value={log.entity} />

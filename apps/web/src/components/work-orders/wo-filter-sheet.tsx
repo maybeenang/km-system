@@ -95,7 +95,7 @@ export function WoFilterSheet({
       title="Filter pekerjaan"
       description="Saring daftar pekerjaan"
     >
-      <div className="space-y-4 pt-2">
+      <div className="space-y-4">
         {/* Waktu */}
         <div className="space-y-2">
           <p className="text-sm font-semibold text-foreground">Waktu</p>

@@ -70,7 +70,7 @@ export function ExpensesPage() {
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
       <div className="mx-auto w-full max-w-md space-y-5">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+        <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
           Keuangan
         </h1>
 
@@ -81,7 +81,7 @@ export function ExpensesPage() {
               type="button"
               onClick={() => setFilters({ branchId: undefined })}
               className={cn(
-                "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
                 selectedBranchId === undefined
                   ? "bg-foreground text-card"
                   : "border border-border bg-card text-foreground",
@@ -95,7 +95,7 @@ export function ExpensesPage() {
                 type="button"
                 onClick={() => setFilters({ branchId: b.id })}
                 className={cn(
-                  "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                  "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
                   selectedBranchId === b.id
                     ? "bg-foreground text-card"
                     : "border border-border bg-card text-foreground",
@@ -109,28 +109,28 @@ export function ExpensesPage() {
 
         {/* Summary */}
         {canViewProfit && (
-          <div className="space-y-4 rounded-2xl bg-foreground p-5 text-card">
-            <div className="flex items-center justify-between text-xs text-card/70">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-sm font-semibold text-foreground">
               <span>Kas bersih</span>
-              <span>Seluruh catatan</span>
+              <span className="text-xs font-medium text-muted-foreground">Seluruh catatan</span>
             </div>
-            <p className="text-3xl font-extrabold tracking-tight">
+            <p className="font-display text-[40px] leading-none font-bold tracking-tight tabular-nums text-foreground">
               {formatRupiah(profit?.netProfit ?? 0)}
             </p>
-            <div className="divide-y divide-card/15 border-t border-card/15 pt-2">
-              <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-card/80">Pemasukan</span>
-                <span className="font-bold">
+            <SurfaceCard className="divide-y divide-border px-4">
+              <div className="flex items-center justify-between py-4 text-sm">
+                <span className="font-semibold text-foreground">Pemasukan</span>
+                <span className="font-display text-lg font-semibold tabular-nums text-success">
                   + {formatRupiah(profit?.totalIncome ?? 0)}
                 </span>
               </div>
-              <div className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-card/80">Pengeluaran</span>
-                <span className="font-bold">
+              <div className="flex items-center justify-between py-4 text-sm">
+                <span className="font-semibold text-foreground">Pengeluaran</span>
+                <span className="font-display text-lg font-semibold tabular-nums text-destructive">
                   - {formatRupiah(profit?.totalExpense ?? 0)}
                 </span>
               </div>
-            </div>
+            </SurfaceCard>
           </div>
         )}
 
@@ -156,7 +156,7 @@ export function ExpensesPage() {
                   type="button"
                   onClick={() => setFilters({ type: f.value === "ALL" ? undefined : f.value })}
                   className={cn(
-                    "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                    "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
                     typeFilter === f.value
                       ? "bg-foreground text-card"
                       : "border border-border bg-card text-foreground",
@@ -201,7 +201,7 @@ export function ExpensesPage() {
                               className={cn(
                                 "h-5 w-5 shrink-0",
                                 isIncome
-                                  ? "text-emerald-600"
+                                  ? "text-success"
                                   : "text-destructive",
                               )}
                             />
@@ -227,9 +227,9 @@ export function ExpensesPage() {
                             </div>
                             <span
                               className={cn(
-                                "shrink-0 text-sm font-extrabold",
+                                "shrink-0 font-display text-base font-semibold tabular-nums",
                                 isIncome
-                                  ? "text-emerald-600"
+                                  ? "text-success"
                                   : "text-destructive",
                               )}
                             >

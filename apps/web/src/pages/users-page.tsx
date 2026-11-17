@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
-import { cn } from "@/lib/utils";
 import type { UserItem } from "@/services/user-service";
 import { useUsersInfiniteQuery } from "@/hooks/use-users";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { Badge } from "@/components/ui/badge";
 import { CreateUserSheet } from "@/components/users/create-user-sheet";
 import { EditUserSheet } from "@/components/users/edit-user-sheet";
 
@@ -29,7 +29,7 @@ export function UsersPage() {
         <PageHeader title="" backTo="/settings" />
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             User
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -52,23 +52,19 @@ export function UsersPage() {
                 key={u.id}
                 type="button"
                 onClick={() => setEditingUser(u)}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
+                className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
               >
+                <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
+                  {u.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+                </span>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-sm font-bold text-foreground">
                       {u.name}
                     </p>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                        u.isActive
-                          ? "bg-primary/30 text-foreground"
-                          : "bg-muted text-muted-foreground"
-                      )}
-                    >
+                    <Badge variant={u.isActive ? "success" : "neutral"}>
                       {u.isActive ? "Aktif" : "Nonaktif"}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     @{u.username} · {u.roleName}

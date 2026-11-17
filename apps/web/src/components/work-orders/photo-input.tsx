@@ -108,7 +108,10 @@ export function PhotoInput({
       <label
         htmlFor={inputId}
         className={cn(
-          "group relative flex aspect-[16/9] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-foreground/85 transition-colors",
+          "group relative flex aspect-[16/9] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl transition-colors",
+          preview
+            ? "bg-foreground/85"
+            : "border border-dashed border-border bg-muted/40 hover:bg-muted",
           error && "ring-2 ring-destructive",
           disabled && "pointer-events-none opacity-60",
         )}
@@ -122,7 +125,12 @@ export function PhotoInput({
             />
           </Zoom>
         ) : (
-          <ImagePlus className="h-8 w-8 text-card/60" />
+          <span className="flex flex-col items-center gap-2 text-center text-xs font-semibold text-muted-foreground">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-primary/20 text-foreground">
+              <ImagePlus className="size-5" />
+            </span>
+            Pilih foto
+          </span>
         )}
         <input
           id={inputId}

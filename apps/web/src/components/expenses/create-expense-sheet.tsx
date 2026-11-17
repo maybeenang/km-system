@@ -6,10 +6,9 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
 import { getApiErrorMessage } from "@/lib/error";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -77,18 +76,15 @@ export function CreateExpenseSheet({
       title="Catat pengeluaran"
       description="Tambah catatan kas keluar cabang"
       footer={
-        <Button
-          type="submit"
+        <BottomSheetSubmit
           form="create-expense-form"
-          size="lg"
-          className="w-full"
           disabled={mutation.isPending}
         >
           {mutation.isPending ? "Menyimpan..." : "Simpan pengeluaran"}
-        </Button>
+        </BottomSheetSubmit>
       }
     >
-      <form
+      <BottomSheetForm
         id="create-expense-form"
         onSubmit={form.handleSubmit((v) =>
           mutation.mutate({
@@ -99,7 +95,6 @@ export function CreateExpenseSheet({
             notes: v.notes?.trim() ? v.notes.trim() : null,
           }),
         )}
-        className="space-y-4 pt-2"
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -159,7 +154,7 @@ export function CreateExpenseSheet({
             placeholder="Opsional"
           />
         </FieldGroup>
-      </form>
+      </BottomSheetForm>
     </BottomSheet>
   );
 }
