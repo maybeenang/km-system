@@ -17,6 +17,7 @@ import {
 import { PhotoView } from "@/components/work-orders/photo-view";
 import { woClientTitle } from "@/components/work-orders/wo-title";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
+import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
 
 const PAYMENT_LABELS = {
   NA: "N/A",
@@ -44,6 +45,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
   // Nested edit sheet (vaul pattern): rendered inside this sheet's children so
   // it stacks on top, same mechanism as the nested client creation sheet.
   const [editWo, setEditWo] = useState<WorkOrderItem | null>(null);
+  const [reassignWo, setReassignWo] = useState<WorkOrderItem | null>(null);
 
   const { data: photos = [] } = useWorkOrderPhotosQuery(wo?.id);
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
@@ -88,6 +90,12 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
               Alasan penolakan: {wo.rejectReason}
             </AlertDescription>
           </Alert>
+        )}
+
+        {wo.workStatus === "REJECTED" && wo.closingId === null && hasPermission(PERMISSIONS.WO_ASSIGN) && (
+          <Button type="button" className="w-full" onClick={() => setReassignWo(wo)}>
+            Tugaskan ulang
+          </Button>
         )}
 
         <SurfaceCard className="divide-y divide-border px-4">
@@ -159,6 +167,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
 
       {/* Nested edit sheet: mounts on top of this detail sheet. */}
       <EditWorkOrderSheet workOrder={editWo} onClose={() => setEditWo(null)} />
+      <ReassignWorkOrderSheet workOrder={reassignWo} onClose={() => setReassignWo(null)} onSuccess={onClose} />
     </BottomSheet>
   );
 }

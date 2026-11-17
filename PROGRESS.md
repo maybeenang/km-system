@@ -2,7 +2,7 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terkini mencakup penyempurnaan tampilan web mengikuti FigCraft v3, komponen UI bersama, dan katalog design system.
+Commit terkini mencakup penugasan ulang pekerjaan yang ditolak kepada karyawan lain dalam cabang yang sama; typecheck API dan web lulus.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
 Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
@@ -61,6 +61,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - `apps/api/src/routes/users.ts`: `GET/POST/PATCH /api/users` (assign `roleId`, `branchIds`, `permissionIds` direct)
 - `apps/api/src/routes/settings.ts`: `GET /api/settings`, `GET /api/settings/:key`, `POST /api/settings/keys`, `PUT /api/settings/values` (global + override `branchId`, auto-parse `json`/`boolean`/`number`), `GET /api/settings/overrides` (daftar override per cabang untuk badge CMS), `DELETE /api/settings/keys/:key` (hapus key non-sistem), `DELETE /api/settings/values/:key/:branchId` (hapus override cabang)
 - `apps/api/src/routes/work-orders.ts`: `GET/POST/PATCH/DELETE /api/work-orders` (auto-sync `INCOME` ke `expenses` saat `LUNAS`, audit log) + multipart POST (foto), `POST /:id/accept`, `POST /:id/reject` (alasan wajib), `GET /:id/photos`; filter list `branchId`, `workStatus`, `paymentStatus`, `assignedTo`, `startDate`/`endDate`, `q`; `plateNumber` opsional (assign flow boleh kosong)
+- `POST /api/work-orders/:id/reassign`: permission `wo-assign`, hanya WO ditolak dan belum tutup buku dalam cakupan cabang; penerima harus karyawan aktif lain di cabang yang sama. Status kembali `PENDING`, alasan lama disimpan di audit log, dan data pekerjaan lainnya dipertahankan.
 - `apps/api/src/routes/files.ts`: `GET /api/files/*` — menyajikan foto dari `StorageProvider` (auth-protected, Bearer wajib)
 - `apps/api/src/routes/branches.ts`: `GET /branches/:id/members` (gated `wo-assign`) untuk dropdown assign/filter karyawan
 - `apps/api/src/lib/storage.ts`: interface `StorageProvider` — R2 (`PHOTOS_BUCKET`) di produksi, D1 blob (`storage_blobs`) di dev
@@ -98,6 +99,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - **Daftar WO dan pagination**: mode pilih menyembunyikan pekerjaan yang tidak memenuhi syarat. Infinite scroll memuat halaman berikutnya secara otomatis dan menyimpan jumlah halaman pada parameter URL `pages`; pencarian dan filter baru meresetnya. Logika halaman dipisahkan ke `use-work-orders-page.ts`, dengan komponen daftar dan bulk payment terpisah.
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
+  - **Penugasan ulang**: pekerjaan `REJECTED` dapat ditugaskan ke karyawan aktif lain dari cabang pekerjaan melalui beranda admin atau detail pekerjaan; form hanya meminta karyawan dan cache WO dimuat ulang setelah berhasil.
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, kartu kas bersih (`report-view_profit`), tombol "Catat pengeluaran" (`exp-create`) → `CreateExpenseSheet` (cabang, judul, nominal, catatan; type selalu `EXPENSE`), filter Semua/Pemasukan/Pengeluaran, list transaksi dikelompokkan per hari + infinite scroll (`exp-view_all`); user tanpa kedua permission di-redirect ke `/`. Hook di `hooks/use-expenses.ts` (`useProfitQuery` dipindah dari `use-home.ts`). Belum ada: kategori, tanggal manual, foto struk, filter periode (tidak ada di API/schema).
   - `/profile` (`profile-page.tsx`)
   - `/settings` (`settings-page.tsx`)

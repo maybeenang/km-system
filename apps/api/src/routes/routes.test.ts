@@ -449,6 +449,40 @@ describe("Settings Routes", () => {
 });
 
 describe("Work Orders Routes", () => {
+  it("reassigns only rejected work to an active member of its branch", async () => {
+    const token = await makeToken([PERMISSIONS.WO_ASSIGN], [1], "owner");
+    const rejected = { id: 1, branchId: 1, assignedTo: 2, closingId: null, workStatus: "REJECTED", rejectReason: "Tidak bisa" };
+    const request = (assignedTo: number) => req("/api/work-orders/1/reassign", {
+      method: "POST", body: JSON.stringify({ assignedTo }),
+    }, token);
+
+    mockQueue.push([rejected], [{ id: 3 }], [{ id: 1 }], []);
+    expect(await (await request(3)).json()).toEqual({ ok: true });
+
+    mockQueue.push([rejected]);
+    expect((await request(2)).status).toBe(400);
+    mockQueue.push([rejected], []);
+    expect((await request(3)).status).toBe(400);
+    mockQueue.push([{ ...rejected, workStatus: "PENDING" }]);
+    expect((await request(3)).status).toBe(409);
+    mockQueue.push([{ ...rejected, closingId: 5 }]);
+    expect((await request(3)).status).toBe(409);
+    mockQueue.push([rejected], [{ id: 3 }], []);
+    expect((await request(3)).status).toBe(409);
+  });
+
+  it("enforces assignment permission, branch scope and the request schema", async () => {
+    const rejected = { id: 1, branchId: 2, assignedTo: 2, closingId: null, workStatus: "REJECTED" };
+    const body = JSON.stringify({ assignedTo: 3 });
+    const noPermission = await makeToken([], [1], "owner");
+    expect((await req("/api/work-orders/1/reassign", { method: "POST", body }, noPermission)).status).toBe(403);
+
+    const scoped = await makeToken([PERMISSIONS.WO_ASSIGN], [1], "owner");
+    mockQueue.push([rejected]);
+    expect((await req("/api/work-orders/1/reassign", { method: "POST", body }, scoped)).status).toBe(403);
+    expect((await req("/api/work-orders/1/reassign", { method: "POST", body: JSON.stringify({ assignedTo: 3, branchId: 1 }) }, scoped)).status).toBe(400);
+  });
+
   it("GET/POST/PATCH/DELETE /api/work-orders", async () => {
     const token = await makeToken();
 

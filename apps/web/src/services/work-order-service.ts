@@ -1,5 +1,5 @@
 import type { PaginatedResponse } from "@bengkel/shared";
-import type { BulkPaymentInput } from "@bengkel/shared";
+import type { BulkPaymentInput, ReassignWorkOrderInput } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
 
@@ -123,6 +123,9 @@ export const workOrderService = {
         reason,
       })
       .then((r) => r.data.data),
+
+  reassign: (id: number, payload: ReassignWorkOrderInput) =>
+    api.post<{ ok: true }>(`/api/work-orders/${id}/reassign`, payload).then((r) => r.data),
 
   uploadPhoto: async (id: number, type: "BEFORE" | "AFTER", file: File) => {
     const form = new FormData();

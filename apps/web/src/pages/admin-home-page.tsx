@@ -1,11 +1,16 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
+import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useProfitQuery } from "@/hooks/use-expenses";
 import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
+import type { WorkOrderItem } from "@/services/work-order-service";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
@@ -24,6 +29,8 @@ function formatRupiah(amount: number): string {
 export function AdminHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const [reassigningWo, setReassigningWo] = useState<WorkOrderItem | null>(null);
   const { data: branchPages } = useBranchesInfiniteQuery(50);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -144,6 +151,11 @@ export function AdminHomePage() {
                       Alasan: {wo.rejectReason}
                     </p>
                   )}
+                  {hasPermission(PERMISSIONS.WO_ASSIGN) && wo.closingId === null && (
+                    <Button type="button" className="mt-3 w-full" onClick={() => setReassigningWo(wo)}>
+                      Tugaskan ulang
+                    </Button>
+                  )}
                 </div>
               ))}
             </SurfaceCard>
@@ -183,6 +195,7 @@ export function AdminHomePage() {
       </div>
 
       <BottomNav />
+      <ReassignWorkOrderSheet workOrder={reassigningWo} onClose={() => setReassigningWo(null)} />
     </div>
   );
 }

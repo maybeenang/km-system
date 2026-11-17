@@ -112,6 +112,18 @@ export function useRejectWorkOrderMutation(onSuccess?: () => void) {
   });
 }
 
+export function useReassignWorkOrderMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, assignedTo }: { id: number; assignedTo: number }) =>
+      workOrderService.reassign(id, { assignedTo }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      onSuccess?.();
+    },
+  });
+}
+
 export function useUploadWorkOrderPhotoMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({

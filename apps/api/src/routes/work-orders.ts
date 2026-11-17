@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { PERMISSIONS, paginationQuerySchema, bulkPaymentSchema } from "@bengkel/shared";
+import { PERMISSIONS, paginationQuerySchema, bulkPaymentSchema, reassignWorkOrderSchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { getStorageProvider } from "../lib/storage";
 import {
@@ -14,6 +14,7 @@ import {
   listWorkOrderPhotos,
   listWorkOrders,
   rejectWorkOrder,
+  reassignWorkOrder,
   updateWorkOrder,
 } from "../services/work-order-service";
 import type { AppEnv, JwtUserPayload } from "../types/env";
@@ -216,6 +217,29 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
   }
   return c.json({ data: res.data });
 });
+
+woRoute.post(
+  "/:id/reassign",
+  requirePermission(PERMISSIONS.WO_ASSIGN),
+  zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
+  zValidator("json", reassignWorkOrderSchema),
+  async (c) => {
+    const user = c.get("user");
+    const { id } = c.req.valid("param");
+    const { assignedTo } = c.req.valid("json");
+    const res = await reassignWorkOrder(drizzle(c.env.DB), id, assignedTo, {
+      userId: Number(user.sub),
+      branchIds: user.branchIds,
+      canViewAll: user.roleName === "super-admin" || user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL),
+    });
+    if (res.status === "not_found") return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
+    if (res.status === "forbidden") return c.json({ error: "Pekerjaan di luar cabang Anda" }, 403);
+    if (res.status === "invalid_state") return c.json({ error: "Pekerjaan tidak lagi dapat ditugaskan ulang" }, 409);
+    if (res.status === "same_assignee") return c.json({ error: "Pilih karyawan lain" }, 400);
+    if (res.status === "invalid_assignee") return c.json({ error: "Karyawan harus aktif dan terdaftar di cabang pekerjaan" }, 400);
+    return c.json({ ok: true });
+  },
+);
 
 woRoute.post("/:id/accept", async (c) => {
   const id = Number(c.req.param("id"));

@@ -1,10 +1,11 @@
-import { and, count, desc, eq, gte, inArray, like, lt, lte, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, like, lt, lte, or } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import {
   clients,
   expenses,
   users,
+  userBranches,
   workOrderPhotos,
   workOrders,
 } from "../db/schema";
@@ -300,6 +301,47 @@ export async function updateWorkOrder(
     missingAfterPhoto: false as const,
     data: { ...updated, totalAmount: canViewPrice ? updated.totalAmount : null },
   };
+}
+
+export async function reassignWorkOrder(
+  db: DrizzleD1Database,
+  id: number,
+  assignedTo: number,
+  ctx: { userId: number; branchIds: number[]; canViewAll: boolean },
+) {
+  const [wo] = await db.select().from(workOrders).where(eq(workOrders.id, id)).limit(1);
+  if (!wo) return { status: "not_found" as const };
+  if (!ctx.canViewAll && !ctx.branchIds.includes(wo.branchId)) return { status: "forbidden" as const };
+  if (wo.workStatus !== "REJECTED" || wo.closingId !== null) return { status: "invalid_state" as const };
+  if (wo.assignedTo === assignedTo) return { status: "same_assignee" as const };
+
+  const [member] = await db.select({ id: users.id }).from(userBranches)
+    .innerJoin(users, eq(userBranches.userId, users.id))
+    .where(and(eq(userBranches.branchId, wo.branchId), eq(users.id, assignedTo), eq(users.isActive, true)))
+    .limit(1);
+  if (!member) return { status: "invalid_assignee" as const };
+
+  const [updated] = await db.update(workOrders).set({
+    assignedTo,
+    workStatus: "PENDING",
+    rejectReason: null,
+    updatedAt: new Date().toISOString(),
+  }).where(and(
+    eq(workOrders.id, id),
+    eq(workOrders.workStatus, "REJECTED"),
+    isNull(workOrders.closingId),
+    wo.assignedTo === null ? isNull(workOrders.assignedTo) : eq(workOrders.assignedTo, wo.assignedTo),
+  )).returning({ id: workOrders.id });
+  if (!updated) return { status: "invalid_state" as const };
+
+  await logAudit(db, {
+    userId: ctx.userId,
+    action: "REASSIGN",
+    entity: "work_orders",
+    entityId: id,
+    payload: { previousAssignedTo: wo.assignedTo, assignedTo, rejectReason: wo.rejectReason, workStatus: "PENDING" },
+  });
+  return { status: "ok" as const };
 }
 
 export async function acceptWorkOrder(

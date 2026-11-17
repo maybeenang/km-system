@@ -217,6 +217,15 @@ Content-Type: application/json
   "reason": "Sedang menangani WO lain"
 }
 
+### Work Orders - Reassign rejected work (wo-assign; active member of the same branch; REJECTED -> PENDING)
+POST {{baseUrl}}/api/work-orders/1/reassign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assignedTo": 3
+}
+
 ### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME; DONE requires AFTER photo and sets completedAt once)
 PATCH {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
