@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
+import { PERMISSIONS, paginationQuerySchema, bulkPaymentSchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { getStorageProvider } from "../lib/storage";
 import {
+  bulkUpdatePayment,
   acceptWorkOrder,
   addWorkOrderPhoto,
   createWorkOrder,
@@ -152,6 +153,21 @@ woRoute.post("/", async (c) => {
     );
   }
   return c.json({ data: res.data }, 201);
+});
+
+woRoute.patch("/bulk-payment", zValidator("json", bulkPaymentSchema), async (c) => {
+  const user = c.get("user");
+  const { ids, paymentStatus } = c.req.valid("json");
+  const permission = paymentStatus === "LUNAS" ? PERMISSIONS.WO_STATUS_LUNAS : PERMISSIONS.WO_STATUS_HUTANG;
+  if (user.roleName !== "super-admin" && !user.permissions.includes(permission)) {
+    return c.json({ error: "Tidak memiliki izin mengubah status pembayaran" }, 403);
+  }
+  const allBranches = user.roleName === "super-admin" || user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+  const idJson = JSON.stringify(ids);
+  const branches = JSON.stringify(user.branchIds);
+  const updated = await bulkUpdatePayment(c.env.DB, ids, paymentStatus, Number(user.sub), allBranches, branches, idJson);
+  if (!updated) return c.json({ error: "Pilihan tidak lagi valid, di luar cabang Anda, atau sudah ditutup. Muat ulang daftar." }, 409);
+  return c.json({ updated: ids.length });
 });
 
 woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {

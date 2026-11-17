@@ -1,4 +1,5 @@
 import type { PaginatedResponse } from "@bengkel/shared";
+import type { BulkPaymentInput } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
 
@@ -55,6 +56,10 @@ export type WorkOrderUpdatePayload = {
 };
 
 export const workOrderService = {
+  bulkPayment: (payload: BulkPaymentInput) =>
+    api
+      .patch<{ updated: number }>("/api/work-orders/bulk-payment", payload)
+      .then((r) => r.data),
   list: (params: {
     branchId?: number;
     workStatus?: WorkOrderItem["workStatus"];
@@ -71,7 +76,10 @@ export const workOrderService = {
       .then((r) => r.data),
 
   /** JSON = assign flow (PENDING). With files = self report (DONE, after required). */
-  create: async (payload: WorkOrderCreatePayload, files?: { before?: File; after?: File }) => {
+  create: async (
+    payload: WorkOrderCreatePayload,
+    files?: { before?: File; after?: File },
+  ) => {
     if (files?.before || files?.after) {
       const form = new FormData();
       form.append("branchId", String(payload.branchId));
@@ -81,8 +89,10 @@ export const workOrderService = {
       if (payload.description) form.append("description", payload.description);
       if (payload.totalAmount !== undefined)
         form.append("totalAmount", String(payload.totalAmount));
-      if (payload.assignedTo) form.append("assignedTo", String(payload.assignedTo));
-      if (files.before) form.append("before", await compressImage(files.before));
+      if (payload.assignedTo)
+        form.append("assignedTo", String(payload.assignedTo));
+      if (files.before)
+        form.append("before", await compressImage(files.before));
       if (files.after) form.append("after", await compressImage(files.after));
       // Override the instance default `application/json`: axios would otherwise
       // serialize the FormData into JSON and drop the File blobs.
@@ -109,7 +119,9 @@ export const workOrderService = {
 
   reject: (id: number, reason: string) =>
     api
-      .post<{ data: WorkOrderItem }>(`/api/work-orders/${id}/reject`, { reason })
+      .post<{ data: WorkOrderItem }>(`/api/work-orders/${id}/reject`, {
+        reason,
+      })
       .then((r) => r.data.data),
 
   uploadPhoto: async (id: number, type: "BEFORE" | "AFTER", file: File) => {

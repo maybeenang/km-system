@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useProfitQuery } from "@/hooks/use-expenses";
@@ -10,7 +9,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
-import { PERMISSIONS } from "@bengkel/shared";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -25,9 +23,6 @@ function formatRupiah(amount: number): string {
 export function AdminHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const canManageAccess = useAuthStore((s) =>
-    s.hasPermission(PERMISSIONS.CMS_MANAGE_ACCESS),
-  );
   const { data: branchPages } = useBranchesInfiniteQuery(50);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -65,11 +60,13 @@ export function AdminHomePage() {
         </header>
 
         {/* Branch Selector */}
-        {branches.length > 0 && !canManageAccess && (
+        {branches.length > 0 && (
           <Tabs
             value={selectedBranchId?.toString() ?? "all"}
             onValueChange={(value) =>
-              setFilters({ branchId: value === "all" ? undefined : Number(value) })
+              setFilters({
+                branchId: value === "all" ? undefined : Number(value),
+              })
             }
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
@@ -88,38 +85,6 @@ export function AdminHomePage() {
             </TabsList>
           </Tabs>
         )}
-        {branches.length > 0 && canManageAccess && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setFilters({ branchId: undefined })}
-              className={cn(
-                "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
-                selectedBranchId === undefined
-                  ? "bg-foreground text-card"
-                  : "border border-border bg-card text-foreground",
-              )}
-            >
-              Semua cabang
-            </button>
-            {branches.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => setFilters({ branchId: b.id })}
-                className={cn(
-                  "shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer",
-                  selectedBranchId === b.id
-                    ? "bg-foreground text-card"
-                    : "border border-border bg-card text-foreground",
-                )}
-              >
-                {b.name}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Dark Kas Bersih Card */}
         <div className="rounded-2xl bg-foreground p-5 text-card space-y-4">
           <div className="flex items-center justify-between text-xs text-card/70">

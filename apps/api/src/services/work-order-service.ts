@@ -483,3 +483,46 @@ async function savePhoto(
 
   return photo;
 }
+
+export async function bulkUpdatePayment(
+  db: D1Database, ids: number[], paymentStatus: "HUTANG" | "LUNAS",
+  userId: number, allBranches: boolean, branches: string, idJson: string
+) {
+
+  // The first statement enforces eligibility within the same D1 batch transaction.
+  // A NOT NULL violation rolls back the entire batch if any item is ineligible.
+  const guard = db.prepare(`INSERT INTO audit_logs (user_id, action, entity, payload)
+    SELECT ?, CASE WHEN (SELECT count(*) FROM work_orders w
+      WHERE w.id IN (SELECT value FROM json_each(?)) AND w.work_status = 'DONE'
+      AND w.closing_id IS NULL AND (? = 1 OR w.branch_id IN (SELECT value FROM json_each(?)))
+      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME' AND e.closing_id IS NOT NULL)) = ?
+      THEN 'BULK_PAYMENT' ELSE NULL END, 'work_orders', ?`)
+    .bind(userId, idJson, allBranches ? 1 : 0, branches, ids.length, JSON.stringify({ ids, paymentStatus }));
+  const statements = [guard,
+    db.prepare("UPDATE work_orders SET payment_status = ?, updated_at = ? WHERE id IN (SELECT value FROM json_each(?))")
+      .bind(paymentStatus, new Date().toISOString(), idJson),
+  ];
+  if (paymentStatus === "HUTANG") {
+    statements.push(db.prepare("DELETE FROM expenses WHERE type = 'INCOME' AND work_order_id IN (SELECT value FROM json_each(?))").bind(idJson));
+  } else {
+    statements.push(db.prepare(`UPDATE expenses SET amount = (SELECT total_amount FROM work_orders WHERE id = expenses.work_order_id),
+      title = (SELECT 'Pembayaran WO #' || id || ' (' || plate_number || ')' FROM work_orders WHERE id = expenses.work_order_id)
+      WHERE type = 'INCOME' AND work_order_id IN (SELECT value FROM json_each(?))`).bind(idJson));
+    statements.push(db.prepare(`INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount)
+      SELECT w.branch_id, ?, w.id, 'INCOME', 'Pembayaran WO #' || w.id || ' (' || w.plate_number || ')', w.total_amount
+      FROM work_orders w WHERE w.id IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')`).bind(userId, idJson));
+  }
+  statements.push(db.prepare(`INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
+    SELECT ?, 'UPDATE', 'work_orders', id, ? FROM work_orders WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify({ paymentStatus }), idJson));
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (String(error).includes("NOT NULL constraint failed: audit_logs.action")) {
+      return false;
+    }
+    throw error;
+  }
+  return true;
+}

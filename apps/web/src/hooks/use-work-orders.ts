@@ -17,6 +17,18 @@ export type WorkOrderFilters = {
   q?: string;
 };
 
+export function useBulkPaymentMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: workOrderService.bulkPayment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      onSuccess?.();
+    },
+  });
+}
+
 export function useWorkOrdersInfiniteQuery(
   filters: WorkOrderFilters,
   limit = 20

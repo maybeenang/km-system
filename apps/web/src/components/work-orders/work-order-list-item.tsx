@@ -6,10 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PaymentStatusBadge, WorkStatusBadge } from "./wo-badges";
 import { woClientTitle } from "./wo-title";
-
-export function isWorkOrderBulkSelectable(workOrder: WorkOrderItem): boolean {
-  return workOrder.workStatus === "DONE" && workOrder.closingId === null;
-}
+import { isWorkOrderBulkSelectable } from "@/lib/work-orders";
 
 type WorkOrderListItemProps = {
   workOrder: WorkOrderItem;

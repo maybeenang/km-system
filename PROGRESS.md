@@ -2,7 +2,7 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terakhir mencakup normalisasi identifier RBAC, seed D1, dan gating frontend berbasis permission.
+Commit terkini mencakup bulk status pembayaran WO, infinite scroll dan pemulihan jumlah halaman di URL, perapian halaman WO, serta penyempurnaan tombol.
 
 ## 1. Setup & Rules
 
@@ -75,6 +75,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 
 - **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
 - **UI System**: shadcn/ui (`button`, `input`, `label`, `field`, `drawer`, `native-select`, `alert`, `tabs`, `switch`, `checkbox`, `combobox` — semua primitive `@base-ui/react`) + komponen reusable (`FormField` dengan red-asterisk `required`, `BottomSheet` dengan `headerAction`, `PageHeader`, `SurfaceCard`, `InfoRow`, `SettingsMenuItem`), font `@fontsource-variable/plus-jakarta-sans`, token warna di `index.css` (`--color-popover`, `--color-accent`, dll).
+- **Tombol**: varian `ghost` memiliki latar dan batas halus; `outline` memiliki batas lebih tegas agar terlihat pada latar aplikasi.
 - **Arsitektur**:
   - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts` (+ `getOverrides`, `deleteKey`, `deleteValue`), `branch-service.ts`, `user-service.ts`, `client-service.ts`, `work-order-service.ts` (multipart upload + `workOrderPhotoUrl`)
   - `apps/web/src/hooks/`: `use-settings.ts`, `use-branches.ts`, `use-users.ts`, `use-clients.ts`, `use-work-orders.ts` (list/create/update/delete/accept/reject/uploadPhoto/photos, tipe `WorkOrderFilters`)
@@ -89,8 +90,9 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - **Sticky submit di BottomSheet**: semua sheet berbentuk form menaruh tombol submit di prop `footer` `BottomSheet` (fixed di bawah, tidak ikut scroll) dengan atribut `form="<id>"`; `edit-value-sheet` (CMS) dikecualikan karena punya banyak tombol simpan per cabang.
   - **List `/work-orders`**: item `PENDING` milik user menampilkan CTA "Terima tugas" + "Tolak" (sama seperti home karyawan). Item `DONE` menampilkan tanggal dan jam selesai dari `completedAt` dalam waktu Jakarta jika tersedia.
   - **Pencarian & filter URL**: pencarian daftar WO, client pada form WO, CMS, dan Permission memakai `debounce-fn` (300 ms); teks input tetap responsif. Query string menyimpan pencarian dan filter WO, tab/pencarian CMS, pencarian Permission, rentang Audit Log, filter cabang/jenis Keuangan, dan filter cabang Beranda Admin; refresh mengembalikan state.
-  - **Pilihan cabang Beranda Admin**: memakai shadcn `Tabs` dengan scroll horizontal tanpa `cms-manage_access`; pengguna dengan permission tersebut tetap memakai chip cabang. Pilihan tersimpan sebagai `branchId` di URL.
-  - **Bulk status pembayaran (UI awal)**: tombol "Pilih" mengaktifkan checkbox pada daftar WO; hanya WO `DONE` yang belum tutup buku dapat dipilih. Tap item memilih, "Pilih yang tampil" memilih item yang sudah dimuat, dan bar aksi menggantikan navigasi bawah. Item daftar dipisah ke `components/work-orders/work-order-list-item.tsx`. Sheet menampilkan pilihan Hutang/Lunas sesuai permission; tombol simpan masih nonaktif. Belum ada perubahan API atau penyimpanan massal.
+  - **Pilihan cabang Beranda Admin**: semua admin memakai shadcn `Tabs` dengan scroll horizontal, tanpa perbedaan berdasarkan permission. Pilihan tersimpan sebagai `branchId` di URL.
+  - **Bulk status pembayaran**: pilih WO `DONE` yang belum tutup buku, lalu ubah ke Hutang/Lunas sesuai permission. `PATCH /api/work-orders/bulk-payment` memvalidasi cabang dan status dalam batch D1 atomik, menyinkronkan pemasukan, dan mencatat audit. Cache WO dan keuangan diperbarui setelah berhasil.
+  - **Daftar WO dan pagination**: mode pilih menyembunyikan pekerjaan yang tidak memenuhi syarat. Infinite scroll memuat halaman berikutnya secara otomatis dan menyimpan jumlah halaman pada parameter URL `pages`; pencarian dan filter baru meresetnya. Logika halaman dipisahkan ke `use-work-orders-page.ts`, dengan komponen daftar dan bulk payment terpisah.
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, kartu kas bersih (`report-view_profit`), tombol "Catat pengeluaran" (`exp-create`) → `CreateExpenseSheet` (cabang, judul, nominal, catatan; type selalu `EXPENSE`), filter Semua/Pemasukan/Pengeluaran, list transaksi dikelompokkan per hari + infinite scroll (`exp-view_all`); user tanpa kedua permission di-redirect ke `/`. Hook di `hooks/use-expenses.ts` (`useProfitQuery` dipindah dari `use-home.ts`). Belum ada: kategori, tanggal manual, foto struk, filter periode (tidak ada di API/schema).
@@ -106,4 +108,3 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 ## 5. Next Step
 
 - **Frontend Operasional (`apps/web`)**: Clients (`/clients`), Tutup Buku (`/closings`), Pantau Lokasi (`/locations`), Chart di Dashboard.
-- **Keputusan pending**: `ui/checkbox.tsx` saat ini tidak terpakai (edit sheet pakai `Switch`) — hapus atau simpan.

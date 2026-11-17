@@ -308,3 +308,12 @@ Content-Type: application/json
   "branchId": 1,
   "period": "2026-11"
 }
+### Ubah status pembayaran beberapa pekerjaan selesai yang belum ditutup
+PATCH {{baseUrl}}/api/work-orders/bulk-payment
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ids": [1, 2],
+  "paymentStatus": "LUNAS"
+}
