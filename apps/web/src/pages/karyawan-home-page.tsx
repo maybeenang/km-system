@@ -94,7 +94,13 @@ export function KaryawanHomePage() {
         </header>
 
         {/* Attendance Card */}
-        <SurfaceCard className={cn("space-y-4 p-5", status === "CHECKED_IN" && "border-primary bg-primary shadow-[0_10px_24px_rgba(180,130,0,0.15)]")}>
+        <SurfaceCard
+          className={cn(
+            "space-y-4 p-5",
+            status === "CHECKED_IN" &&
+              "border-primary bg-primary shadow-[0_10px_24px_rgba(180,130,0,0.15)]",
+          )}
+        >
           <div className="flex items-center justify-between">
             <span
               className={cn(
@@ -122,8 +128,13 @@ export function KaryawanHomePage() {
             </span>
           </div>
 
-          <div className="flex items-baseline gap-3">
-            <span className={cn("font-display text-[52px] leading-none font-bold tabular-nums text-subtle", status === "CHECKED_IN" && "text-foreground")}>
+          <div className="flex items-end gap-3">
+            <span
+              className={cn(
+                "font-display text-[52px] leading-none font-bold tabular-nums text-subtle",
+                status === "CHECKED_IN" && "text-foreground",
+              )}
+            >
               {doneWos.length}
             </span>
             <div>
@@ -185,7 +196,12 @@ export function KaryawanHomePage() {
             </div>
           )}
 
-          <div className={cn("flex items-center gap-2 text-xs text-muted-foreground", status === "CHECKED_IN" && "text-foreground/75")}>
+          <div
+            className={cn(
+              "flex items-center gap-2 text-xs text-muted-foreground",
+              status === "CHECKED_IN" && "text-foreground/75",
+            )}
+          >
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span>
               {status === "CHECKED_IN"
@@ -202,18 +218,14 @@ export function KaryawanHomePage() {
           <section className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-foreground">Tugas</h2>
-              <Badge variant="count">
-                {taskCount}
-              </Badge>
+              <Badge variant="count">{taskCount}</Badge>
             </div>
 
             <div className="space-y-3">
               {doingWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <Badge variant="progress">
-                      Sedang dikerjakan
-                    </Badge>
+                    <Badge variant="progress">Sedang dikerjakan</Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>
@@ -239,9 +251,7 @@ export function KaryawanHomePage() {
               {assignedWos.map((wo) => (
                 <SurfaceCard key={wo.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <Badge variant="info">
-                      Menunggu konfirmasi
-                    </Badge>
+                    <Badge variant="info">Menunggu konfirmasi</Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>

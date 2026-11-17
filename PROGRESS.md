@@ -2,7 +2,7 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terkini mencakup penugasan ulang pekerjaan yang ditolak kepada karyawan lain dalam cabang yang sama; typecheck API dan web lulus.
+Commit terkini merapikan tampilan kartu kehadiran beranda karyawan dan mengabaikan konfigurasi lokal `.codex/`; typecheck web lulus.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
 Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
