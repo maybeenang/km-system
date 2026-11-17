@@ -141,6 +141,14 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
+### Work Orders - Detail (scoped by branch; price hidden without wo-view_price)
+GET {{baseUrl}}/api/work-orders/1
+Authorization: Bearer {{token}}
+
+### Work Orders - Receivables (completed work with HUTANG or NA payment status)
+GET {{baseUrl}}/api/work-orders?branchId=1&receivable=true&limit=20
+Authorization: Bearer {{token}}
+
 ### Work Orders - Assign to another employee (requires wo-assign) -> PENDING
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
@@ -244,8 +252,9 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/branches/1/members
 Authorization: Bearer {{token}}
 
-### Expenses - List
-GET {{baseUrl}}/api/expenses?branchId=1&limit=20
+### Expenses - List (optional Jakarta date range; exp-view_all; scoped by branch)
+# Related work orders include clientName, showroomName, plateNumber, and vehicleInfo (nullable).
+GET {{baseUrl}}/api/expenses?branchId=1&startDate=2026-11-01&endDate=2026-11-30&limit=20
 Authorization: Bearer {{token}}
 
 ### Expenses - Create
@@ -258,12 +267,43 @@ Content-Type: application/json
   "type": "EXPENSE",
   "title": "Beli Oli Mesin 10L",
   "amount": 500000,
-  "notes": "Stok cabang pusat"
+  "notes": "Stok cabang pusat",
+  "category": "Operasional",
+  "transactionDate": "2026-11-10"
 }
 
-### Expenses - Profit Report
-GET {{baseUrl}}/api/expenses/profit?branchId=1
+### Expenses - Optional receipt (multipart image, up to 5 MB)
+POST {{baseUrl}}/api/expenses/1/receipt
 Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="photo"; filename="receipt.jpg"
+Content-Type: image/jpeg
+
+< ./../../Downloads/receipt.jpg
+--WebAppBoundary--
+
+### Expenses - Profit Report (optional Jakarta date range)
+GET {{baseUrl}}/api/expenses/profit?branchId=1&startDate=2026-11-01&endDate=2026-11-30
+Authorization: Bearer {{token}}
+
+### Receivables - Scoped count and total for HUTANG and NA (total requires wo-view_price)
+GET {{baseUrl}}/api/work-orders/receivables/summary?branchId=1
+Authorization: Bearer {{token}}
+
+### Receivables - Settle a completed debt; income is recorded on the payment date
+POST {{baseUrl}}/api/work-orders/1/settle
+Authorization: Bearer {{token}}
+
+### Receivables - Settle up to 500 debts atomically (including previously closed work)
+POST {{baseUrl}}/api/work-orders/bulk-settle
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ids": [1, 2]
+}
 
 ### Audit Logs - List
 GET {{baseUrl}}/api/audit-logs?startDate=2026-01-01&endDate=2026-12-31&limit=20
@@ -308,14 +348,19 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/closings?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Closings - Close Period
+### Closings - Preview one completed calendar month (Asia/Jakarta)
+GET {{baseUrl}}/api/closings/preview?branchId=1&period=2026-10
+Authorization: Bearer {{token}}
+
+### Closings - Close completed calendar month (copy expected totals from preview; changes are rejected)
 POST {{baseUrl}}/api/closings
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
   "branchId": 1,
-  "period": "2026-11"
+  "period": "2026-10",
+  "expected": { "totalJobs": 0, "totalIncome": 0, "totalExpense": 0 }
 }
 ### Ubah status pembayaran beberapa pekerjaan selesai yang belum ditutup
 PATCH {{baseUrl}}/api/work-orders/bulk-payment

@@ -11,11 +11,28 @@ export type WorkOrderFilters = {
   branchId?: number;
   workStatus?: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
   paymentStatus?: "NA" | "HUTANG" | "LUNAS";
+  receivable?: boolean;
   assignedTo?: number;
   startDate?: string;
   endDate?: string;
   q?: string;
 };
+
+export function useWorkOrderQuery(id: number | undefined) {
+  return useQuery({
+    queryKey: ["work-orders", "detail", id],
+    queryFn: () => workOrderService.detail(id as number),
+    enabled: id !== undefined,
+    retry: false,
+  });
+}
+
+export function useReceivablesSummary(branchId?: number) {
+  return useQuery({
+    queryKey: ["work-orders", "receivables-summary", branchId],
+    queryFn: () => workOrderService.receivablesSummary(branchId),
+  });
+}
 
 export function useBulkPaymentMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
@@ -29,9 +46,24 @@ export function useBulkPaymentMutation(onSuccess?: () => void) {
   });
 }
 
+export function useBulkSettleMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: workOrderService.bulkSettle,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      onSuccess?.();
+    },
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+    },
+  });
+}
+
 export function useWorkOrdersInfiniteQuery(
   filters: WorkOrderFilters,
-  limit = 20
+  limit = 20,
 ) {
   return useInfiniteQuery({
     queryKey: ["work-orders", filters],
@@ -119,6 +151,18 @@ export function useReassignWorkOrderMutation(onSuccess?: () => void) {
       workOrderService.reassign(id, { assignedTo }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useSettleWorkOrderMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: workOrderService.settle,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
       onSuccess?.();
     },
   });

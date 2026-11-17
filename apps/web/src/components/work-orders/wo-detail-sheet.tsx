@@ -61,7 +61,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       }}
       title={wo ? woClientTitle(wo) : ""}
       description={wo?.plateNumber || undefined}
-      headerAction={
+      headerAction={wo.closingId === null ? (
         <Button
           type="button"
           size="icon"
@@ -71,7 +71,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
         >
           <Pencil className="h-4 w-4" />
         </Button>
-      }
+      ) : undefined}
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">

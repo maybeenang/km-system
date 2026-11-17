@@ -2,10 +2,10 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terkini merapikan tampilan kartu kehadiran beranda karyawan dan mengabaikan konfigurasi lokal `.codex/`; typecheck web lulus.
+Commit terbaru `feat: complete finance and receivables workflows` menyelesaikan alur keuangan, piutang, tutup buku, halaman detail pekerjaan dari keuangan, dan penyelarasan tombol dengan design system FigCraft.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
-Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
+Verifikasi terakhir: typecheck API, web, dan shared (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
 
 ## 1. Setup & Rules
 
@@ -14,7 +14,7 @@ Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di
 
 ## 2. Database (`apps/api/src/db/`)
 
-Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (terakhir `0006_odd_inertia.sql`):
+Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal (terakhir `0007_parallel_silverclaw.sql`):
 
 - `branches`: `id`, `name`, `createdAt`
 - `clients`: `id`, `name`, `showroomName` (nullable), `phone`, `address`, `createdAt`
@@ -27,7 +27,7 @@ Schema di `apps/api/src/db/schema.ts` sudah di-refine dan di-migrate ke D1 lokal
 - `work_orders`: `assignedTo`, `closingId`, `paymentStatus` (`NA | HUTANG | LUNAS`), `workStatus` (`PENDING | ASSIGNED | DOING | REJECTED | DONE`, default `PENDING`), `rejectReason`, `totalAmount` snapshot angka, `completedAt` waktu pertama ditandai selesai (migrasi mengisi data lama dari audit log jika tersedia)
 - `work_order_photos`: foto before/after WO (`type`, `storageKey`, `mimeType`) — migrasi `0003`
 - `storage_blobs`: fallback blob storage D1 untuk dev — migrasi `0003`
-- `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId`, `closingId`
+- `expenses`: `type` (`INCOME | EXPENSE`), `workOrderId`, `closingId`, kategori, tanggal transaksi opsional, dan kunci foto struk opsional
 - `setting_keys` & `setting_values`: CMS settings (`isSystem`, `isLocked`, global + override per `branchId`, termasuk `base_price` per cabang)
 - `monthly_closings`: arsip tutup buku bulanan per cabang
 - `attendances` & `location_logs`: absensi (`CHECKED_IN | PAUSED | CHECKED_OUT`) & tracking GPS real-time
@@ -65,10 +65,12 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - `apps/api/src/routes/files.ts`: `GET /api/files/*` — menyajikan foto dari `StorageProvider` (auth-protected, Bearer wajib)
 - `apps/api/src/routes/branches.ts`: `GET /branches/:id/members` (gated `wo-assign`) untuk dropdown assign/filter karyawan
 - `apps/api/src/lib/storage.ts`: interface `StorageProvider` — R2 (`PHOTOS_BUCKET`) di produksi, D1 blob (`storage_blobs`) di dev
-- `apps/api/src/routes/expenses.ts`: `GET/POST /api/expenses`, `GET /api/expenses/profit` (audit log)
+- `apps/api/src/routes/expenses.ts`: `GET/POST /api/expenses`, `GET /api/expenses/profit` dengan filter tanggal Jakarta dan cakupan cabang, serta `POST /:id/receipt` untuk struk (audit log). Daftar transaksi menyertakan nama client, showroom, plat, dan kendaraan dari pekerjaan terkait.
 - `apps/api/src/routes/attendances.ts`: `GET /api/attendances/me`, `POST /api/attendances/check-in|pause|check-out`
 - `apps/api/src/routes/locations.ts`: `POST /api/locations`, `GET /api/locations`
-- `apps/api/src/routes/closings.ts`: `GET/POST /api/closings` (tutup buku bulanan)
+- `apps/api/src/routes/closings.ts`: daftar, preview, dan tutup buku bulanan; hanya bulan kalender Jakarta yang sudah selesai, snapshot dengan batch D1 atomik dan validasi ringkasan serta cakupan cabang.
+- **Piutang**: pekerjaan selesai dengan status pembayaran `HUTANG` atau `NA` masuk daftar (`GET /api/work-orders?receivable=true`) dan ringkasan (`GET /api/work-orders/receivables/summary`); pelunasan satuan maupun massal mencatat pemasukan pada tanggal pembayaran, termasuk pekerjaan yang sudah ditutup, dengan permission dan cakupan cabang.
+- **Detail pekerjaan dari Keuangan**: transaksi pemasukan terkait pekerjaan dan piutang membuka halaman `/work-orders/:id`; data dimuat melalui `GET /api/work-orders/:id` dengan cakupan cabang dan izin harga yang sama seperti daftar. Detail dari daftar pekerjaan tetap menggunakan bottom sheet.
 - `apps/api/src/services/*`: seluruh business logic backend dipisahkan dari `routes/` ke `services/` (work-order service: self-report DONE + wajib foto after, assign→PENDING, accept/reject, gating harga `wo-view_price`, gating payment status)
 - `apps/api/src/lib/audit.ts`: helper `logAudit` ke `audit_logs`
 - `apps/api/src/index.ts`: mount semua route di atas
@@ -79,7 +81,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 
 - **Auth & API**: `axios` (`apps/web/src/lib/api.ts`) dengan `withCredentials: true`, `accessToken` di RAM via Zustand (`apps/web/src/stores/auth-store.ts`), `refreshToken` di `HttpOnly` cookie, auto-refresh on `401`.
 - **UI System**: shadcn/ui (`button`, `input`, `label`, `field`, `drawer`, `native-select`, `alert`, `tabs`, `switch`, `checkbox`, `combobox` — semua primitive `@base-ui/react`) + komponen reusable (`FormField` dengan red-asterisk `required`, `BottomSheet` dengan `headerAction`, `PageHeader`, `SurfaceCard`, `InfoRow`, `SettingsMenuItem`), font `@fontsource-variable/plus-jakarta-sans`, token warna di `index.css` (`--color-popover`, `--color-accent`, dll).
-- **Tombol**: varian `ghost` memiliki latar dan batas halus; `outline` memiliki batas lebih tegas agar terlihat pada latar aplikasi.
+- **Tombol**: mengikuti FigCraft dengan teks tebal, radius 16 px, tombol utama tinggi 54 px, aksi reguler 44 px, tombol ikon bulat 44 px, garis `outline` menggunakan token border, dan opacity 40% saat nonaktif.
 - **Arsitektur**:
   - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts` (+ `getOverrides`, `deleteKey`, `deleteValue`), `branch-service.ts`, `user-service.ts`, `client-service.ts`, `work-order-service.ts` (multipart upload + `workOrderPhotoUrl`)
   - `apps/web/src/hooks/`: `use-settings.ts`, `use-branches.ts`, `use-users.ts`, `use-clients.ts`, `use-work-orders.ts` (list/create/update/delete/accept/reject/uploadPhoto/photos, tipe `WorkOrderFilters`)
@@ -100,7 +102,12 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - **Home karyawan**: section "Tugas" disembunyikan jika kosong (tanpa empty state); section baru "Pekerjaan terakhir" (5 WO `DONE` terbaru milik user, klik → `WoDetailSheet`) dengan tautan "Lihat semua" ke `/work-orders`; helper `formatDate` di `lib/format.ts` (tanggal memakai `updatedAt`).
   - **Flow tugas karyawan**: `PENDING` → Terima/Tolak di home; `DOING` → tetap tampil di home dengan CTA "Selesaikan" → `CompleteWorkOrderSheet` (inputan sama dengan edit sheet minus status: foto before/after wajib after, plat, kendaraan, deskripsi, harga gated) → submit = upload foto + `workStatus: DONE` otomatis
   - **Penugasan ulang**: pekerjaan `REJECTED` dapat ditugaskan ke karyawan aktif lain dari cabang pekerjaan melalui beranda admin atau detail pekerjaan; form hanya meminta karyawan dan cache WO dimuat ulang setelah berhasil.
-  - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, kartu kas bersih (`report-view_profit`), tombol "Catat pengeluaran" (`exp-create`) → `CreateExpenseSheet` (cabang, judul, nominal, catatan; type selalu `EXPENSE`), filter Semua/Pemasukan/Pengeluaran, list transaksi dikelompokkan per hari + infinite scroll (`exp-view_all`); user tanpa kedua permission di-redirect ke `/`. Hook di `hooks/use-expenses.ts` (`useProfitQuery` dipindah dari `use-home.ts`). Belum ada: kategori, tanggal manual, foto struk, filter periode (tidak ada di API/schema).
+  - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, ringkasan kas (`report-view_profit`), pencatatan pengeluaran (`exp-create`), dan daftar transaksi dengan filter jenis (`exp-view_all`); user tanpa kedua permission melihat daftar/ringkasan di-redirect ke `/`. Hook di `hooks/use-expenses.ts`.
+  - **Keuangan**: filter rentang tanggal tersimpan di URL; pengeluaran mendukung kategori CMS per cabang, tanggal, dan foto struk; tab Piutang mendukung pelunasan; tab Tutup Buku menyediakan preview, konfirmasi, dan riwayat per cabang. Catatan lama tanpa tanggal memakai tanggal pembuatan Jakarta. Migrasi lokal `0007` telah diterapkan.
+  - **Bulk pelunasan piutang**: pilih hingga 500 piutang yang dimuat, termasuk dari periode tertutup. `POST /api/work-orders/bulk-settle` memvalidasi permission, cakupan cabang, status, dan pemasukan terdahulu dalam batch atomik; seluruh pilihan ditolak jika satu tidak valid. Pemasukan dan audit dicatat untuk tiap pekerjaan.
+  - **Tampilan piutang dan transaksi**: badge membedakan status N/A dan Hutang; kartu piutang dapat dipilih dengan klik saat mode pilih. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
+  - **Harga pekerjaan lunas**: perubahan harga sebelum tutup buku memperbarui nominal transaksi pemasukan yang sama dan mempertahankan status Lunas; tidak ada piutang selisih otomatis. Cache daftar transaksi belum diinvalidasi oleh edit pekerjaan dan dapat sementara menampilkan nilai lama.
+  - **Aturan Tutup Buku**: bulan kalender Jakarta yang sudah berakhir; transaksi dan pekerjaan selesai dipilih menurut bulan masing-masing. Penutupan atomik menolak periode ganda, ringkasan yang berubah, dan pekerjaan lama tanpa tanggal selesai. Pelunasan hutang dari periode tertutup dicatat sebagai pemasukan baru pada hari pelunasan.
   - `/profile` (`profile-page.tsx`)
   - `/settings` (`settings-page.tsx`)
   - `/settings/cms` (`cms-page.tsx` — `?tab=all|single|list`, dynamic input sesuai tipe)

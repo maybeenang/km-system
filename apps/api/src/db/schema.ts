@@ -164,6 +164,9 @@ export const expenses = sqliteTable("expenses", {
   title: text("title").notNull(),
   amount: integer("amount").notNull(),
   notes: text("notes"),
+  category: text("category"),
+  transactionDate: text("transaction_date"),
+  receiptKey: text("receipt_key"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

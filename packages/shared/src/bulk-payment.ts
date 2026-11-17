@@ -6,3 +6,6 @@ export const bulkPaymentSchema = z.object({
   paymentStatus: z.enum(["HUTANG", "LUNAS"]),
 });
 export type BulkPaymentInput = z.infer<typeof bulkPaymentSchema>;
+
+export const bulkSettleSchema = z.object({ ids: bulkPaymentSchema.shape.ids }).strict();
+export type BulkSettleInput = z.infer<typeof bulkSettleSchema>;

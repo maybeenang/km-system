@@ -1,8 +1,7 @@
-import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import { expenses, monthlyClosings, workOrders } from "../db/schema";
-import { logAudit } from "../lib/audit";
+import { monthlyClosings } from "../db/schema";
 
 export async function listClosings(
   db: DrizzleD1Database,
@@ -37,85 +36,54 @@ export async function listClosings(
   return buildPaginatedResponse(rows, params.limit);
 }
 
-export async function closeMonthlyPeriod(
-  db: DrizzleD1Database,
-  params: { branchId: number; period: string; userId: number }
-) {
-  const [openWos, openExpenses] = await Promise.all([
-    db
-      .select({ id: workOrders.id })
-      .from(workOrders)
-      .where(
-        and(
-          eq(workOrders.branchId, params.branchId),
-          isNull(workOrders.closingId)
-        )
-      ),
-    db
-      .select({ id: expenses.id, type: expenses.type, amount: expenses.amount })
-      .from(expenses)
-      .where(
-        and(
-          eq(expenses.branchId, params.branchId),
-          isNull(expenses.closingId)
-        )
-      ),
-  ]);
+export async function closingPreview(db: D1Database, branchId: number, period: string) {
+  return db.prepare(`SELECT
+    (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?) AS totalJobs,
+    (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND completed_at IS NULL AND date(created_at, '+7 hours') < date(? || '-01', '+1 month')) AS missingCompletionDate,
+    EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?) AS isClosed,
+    coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) AS totalIncome,
+    coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) AS totalExpense
+    FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
+    .bind(branchId, period, branchId, period, branchId, period, branchId, period).first<{ totalJobs: number; missingCompletionDate: number; isClosed: number; totalIncome: number; totalExpense: number }>();
+}
 
-  let totalIncome = 0;
-  let totalExpense = 0;
-  for (const e of openExpenses) {
-    if (e.type === "INCOME") totalIncome += e.amount;
-    else totalExpense += e.amount;
+export async function closeMonthlyPeriod(db: D1Database, params: { branchId: number; period: string; userId: number; expected: { totalJobs: number; totalIncome: number; totalExpense: number } }) {
+  const { branchId, period, userId, expected } = params;
+  // The guard, snapshot, assignment and audit run as one D1 transaction.
+  const statements = [
+    db.prepare(`INSERT INTO audit_logs (user_id, action, entity, payload)
+      SELECT ?, CASE WHEN NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?)
+      AND NOT EXISTS (SELECT 1 FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND completed_at IS NULL AND date(created_at, '+7 hours') < date(? || '-01', '+1 month'))
+      AND (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?) = ?
+      AND (SELECT coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?) = ?
+      AND (SELECT coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?) = ?
+      THEN 'CLOSING_GUARD' ELSE NULL END, 'monthly_closings', ?`)
+      .bind(userId, branchId, period, branchId, period, branchId, period, expected.totalJobs, branchId, period, expected.totalIncome, branchId, period, expected.totalExpense, JSON.stringify({ branchId, period })),
+    db.prepare(`INSERT INTO monthly_closings (branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by)
+      SELECT ?, ?, (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?),
+      coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0),
+      coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0),
+      coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0), ?
+      FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
+      .bind(branchId, period, branchId, period, userId, branchId, period),
+    db.prepare(`UPDATE work_orders SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
+      WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?`)
+      .bind(branchId, period, branchId, period),
+    db.prepare(`UPDATE expenses SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
+      WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`)
+      .bind(branchId, period, branchId, period),
+    db.prepare(`INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
+      SELECT ?, 'CREATE', 'monthly_closings', id, json_object('branchId', branch_id, 'period', period, 'totalJobs', total_jobs, 'totalIncome', total_income, 'totalExpense', total_expense)
+      FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1`).bind(userId, branchId, period),
+  ];
+  try { await db.batch(statements); } catch (error) {
+    if (String(error).includes("NOT NULL constraint failed: audit_logs.action")) return null;
+    throw error;
   }
+  return drizzleClosing(db, branchId, period);
+}
 
-  const [created] = await db
-    .insert(monthlyClosings)
-    .values({
-      branchId: params.branchId,
-      period: params.period,
-      totalJobs: openWos.length,
-      totalIncome,
-      totalExpense,
-      netProfit: totalIncome - totalExpense,
-      closedBy: params.userId,
-    })
-    .returning();
-
-  await Promise.all([
-    db
-      .update(workOrders)
-      .set({ closingId: created.id })
-      .where(
-        and(
-          eq(workOrders.branchId, params.branchId),
-          isNull(workOrders.closingId)
-        )
-      ),
-    db
-      .update(expenses)
-      .set({ closingId: created.id })
-      .where(
-        and(
-          eq(expenses.branchId, params.branchId),
-          isNull(expenses.closingId)
-        )
-      ),
-  ]);
-
-  await logAudit(db, {
-    userId: params.userId,
-    action: "CREATE",
-    entity: "monthly_closings",
-    entityId: created.id,
-    payload: {
-      branchId: params.branchId,
-      period: params.period,
-      totalJobs: openWos.length,
-      totalIncome,
-      totalExpense,
-    },
-  });
-
-  return created;
+async function drizzleClosing(db: D1Database, branchId: number, period: string) {
+  return db.prepare("SELECT id, branch_id AS branchId, period, total_jobs AS totalJobs, total_income AS totalIncome, total_expense AS totalExpense, net_profit AS netProfit, closed_by AS closedBy, closed_at AS closedAt FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1")
+    .bind(branchId, period).first();
 }

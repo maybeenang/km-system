@@ -2,17 +2,21 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { branches } from "../db/schema";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
-import { closeMonthlyPeriod, listClosings } from "../services/closing-service";
+import { closeMonthlyPeriod, closingPreview, listClosings } from "../services/closing-service";
 import type { AppEnv } from "../types/env";
 
 const closingsRoute = new Hono<AppEnv>();
+const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format periode YYYY-MM");
 
 closingsRoute.use("*", authMiddleware);
 
 closingsRoute.get(
   "/",
+  requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
   zValidator(
     "query",
     paginationQuerySchema.extend({
@@ -38,6 +42,20 @@ closingsRoute.get(
   }
 );
 
+closingsRoute.get(
+  "/preview",
+  requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  zValidator("query", z.object({ branchId: z.coerce.number().int().positive(), period: periodSchema })),
+  async (c) => {
+    const { branchId, period } = c.req.valid("query");
+    const user = c.get("user");
+    if (user.roleName !== "super-admin" && !user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL) && !user.branchIds.includes(branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    const [branch] = await drizzle(c.env.DB).select({ id: branches.id }).from(branches).where(eq(branches.id, branchId)).limit(1);
+    if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
+    return c.json({ data: await closingPreview(c.env.DB, branchId, period) });
+  },
+);
+
 closingsRoute.post(
   "/",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
@@ -45,19 +63,27 @@ closingsRoute.post(
     "json",
     z.object({
       branchId: z.number().int().positive(),
-      period: z.string().regex(/^\d{4}-\d{2}$/, "Format periode YYYY-MM"),
+      period: periodSchema,
+      expected: z.object({ totalJobs: z.number().int().nonnegative(), totalIncome: z.number().int().nonnegative(), totalExpense: z.number().int().nonnegative() }),
     })
   ),
   async (c) => {
-    const { branchId, period } = c.req.valid("json");
+    const { branchId, period, expected } = c.req.valid("json");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    if (user.roleName !== "super-admin" && !user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL) && !user.branchIds.includes(branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    const [branch] = await drizzle(c.env.DB).select({ id: branches.id }).from(branches).where(eq(branches.id, branchId)).limit(1);
+    if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
+    const currentPeriod = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }).slice(0, 7);
+    if (period >= currentPeriod) return c.json({ error: "Bulan belum berakhir" }, 400);
 
-    const created = await closeMonthlyPeriod(db, {
+    const created = await closeMonthlyPeriod(c.env.DB, {
       branchId,
       period,
       userId: Number(user.sub),
+      expected,
     });
+
+    if (!created) return c.json({ error: "Periode sudah ditutup, ada pekerjaan tanpa tanggal selesai, atau ringkasan berubah. Muat ulang." }, 409);
 
     return c.json({ data: created }, 201);
   }

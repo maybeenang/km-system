@@ -20,8 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
-import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
+import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { woClientTitle } from "@/components/work-orders/wo-title";
 import type { WorkOrderItem } from "@/services/work-order-service";
 

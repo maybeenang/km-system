@@ -7,6 +7,7 @@ import { LoginPage } from "./pages/login-page";
 import { AdminHomePage } from "./pages/admin-home-page";
 import { KaryawanHomePage } from "./pages/karyawan-home-page";
 import { WorkOrdersPage } from "./pages/work-orders-page";
+import { WorkOrderDetailPage } from "./pages/work-order-detail-page";
 import { ExpensesPage } from "./pages/expenses-page";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
@@ -78,6 +79,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <WorkOrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/work-orders/:id"
+          element={
+            <ProtectedRoute>
+              <WorkOrderDetailPage />
             </ProtectedRoute>
           }
         />

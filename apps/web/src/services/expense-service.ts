@@ -6,11 +6,18 @@ export type ExpenseItem = {
   branchId: number;
   createdBy: number;
   workOrderId: number | null;
+  clientName: string | null;
+  showroomName: string | null;
+  plateNumber: string | null;
+  vehicleInfo: string | null;
   closingId: number | null;
   type: "INCOME" | "EXPENSE";
   title: string;
   amount: number;
   notes: string | null;
+  category: string | null;
+  transactionDate: string | null;
+  receiptKey: string | null;
   createdAt: string;
 };
 
@@ -26,6 +33,8 @@ export const expenseService = {
     type?: "INCOME" | "EXPENSE";
     cursor?: number;
     limit?: number;
+    startDate?: string;
+    endDate?: string;
   }) =>
     api
       .get<PaginatedResponse<ExpenseItem>>("/api/expenses", { params })
@@ -36,14 +45,26 @@ export const expenseService = {
     title: string;
     amount: number;
     notes?: string | null;
+    category?: string | null;
+    transactionDate?: string | null;
   }) =>
     api
-      .post<{ data: ExpenseItem }>("/api/expenses", payload)
+      .post<{ data: { id: number } }>("/api/expenses", payload)
       .then((r) => r.data.data),
-  getProfit: (branchId?: number) =>
+  uploadReceipt: (id: number, photo: File) => {
+    const form = new FormData();
+    form.append("photo", photo);
+    return api.post(`/api/expenses/${id}/receipt`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  getProfit: (
+    branchId?: number,
+    range: { startDate?: string; endDate?: string } = {},
+  ) =>
     api
       .get<{ data: ProfitSummary }>("/api/expenses/profit", {
-        params: branchId ? { branchId } : undefined,
+        params: { branchId, ...range },
       })
       .then((r) => r.data.data),
 };

@@ -15,10 +15,10 @@ export function useSettingOverridesQuery() {
   });
 }
 
-export function useSettingByKeyQuery(key: string) {
+export function useSettingByKeyQuery(key: string, branchId?: number) {
   return useQuery({
-    queryKey: ["settings", key],
-    queryFn: () => settingsService.getByKey(key),
+    queryKey: ["settings", key, branchId],
+    queryFn: () => settingsService.getByKey(key, branchId),
   });
 }
 

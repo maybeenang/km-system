@@ -182,7 +182,7 @@ export function AdminHomePage() {
               icon={Lock}
               title="Tutup buku"
               description="Rekap & kunci periode bulanan"
-              onClick={() => navigate("/closings")}
+              onClick={() => navigate("/expenses?tab=closings")}
             />
             <SettingsMenuItem
               icon={MapPin}

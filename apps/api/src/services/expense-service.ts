@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import { expenses } from "../db/schema";
-import { logAudit } from "../lib/audit";
+import { clients, expenses, workOrders } from "../db/schema";
+
+const expenseDate = sql<string>`coalesce(${expenses.transactionDate}, date(${expenses.createdAt}, '+7 hours'))`;
 
 export async function listExpenses(
   db: DrizzleD1Database,
@@ -13,7 +14,9 @@ export async function listExpenses(
     limit: number;
     branchId?: number;
     type?: "INCOME" | "EXPENSE";
-  }
+    startDate?: string;
+    endDate?: string;
+  },
 ) {
   if (!params.canViewAll && params.userBranchIds.length === 0) {
     return { data: [], nextCursor: null, hasMore: false };
@@ -25,20 +28,33 @@ export async function listExpenses(
   }
   if (params.branchId) conditions.push(eq(expenses.branchId, params.branchId));
   if (params.type) conditions.push(eq(expenses.type, params.type));
+  if (params.startDate) conditions.push(gte(expenseDate, params.startDate));
+  if (params.endDate) conditions.push(lte(expenseDate, params.endDate));
   if (params.cursor) conditions.push(lt(expenses.id, params.cursor));
 
   const rows = await db
-    .select()
+    .select({
+      expense: expenses,
+      clientName: clients.name,
+      showroomName: clients.showroomName,
+      plateNumber: workOrders.plateNumber,
+      vehicleInfo: workOrders.vehicleInfo,
+    })
     .from(expenses)
+    .leftJoin(workOrders, eq(expenses.workOrderId, workOrders.id))
+    .leftJoin(clients, eq(workOrders.clientId, clients.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(expenses.id))
     .limit(params.limit + 1);
 
-  return buildPaginatedResponse(rows, params.limit);
+  return buildPaginatedResponse(
+    rows.map(({ expense, ...details }) => ({ ...expense, ...details })),
+    params.limit,
+  );
 }
 
 export async function createExpense(
-  db: DrizzleD1Database,
+  db: D1Database,
   userId: number,
   body: {
     branchId: number;
@@ -46,22 +62,49 @@ export async function createExpense(
     title: string;
     amount: number;
     notes?: string | null;
-  }
+    category?: string | null;
+    transactionDate?: string | null;
+    receiptKey?: string | null;
+  },
 ) {
-  const [created] = await db
-    .insert(expenses)
-    .values({ ...body, workOrderId: null, createdBy: userId })
-    .returning();
-
-  await logAudit(db, {
-    userId,
-    action: "CREATE",
-    entity: "expenses",
-    entityId: created.id,
-    payload: body,
-  });
-
-  return created;
+  const date =
+    body.transactionDate ??
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  try {
+    const results = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO audit_logs (user_id, action, entity, payload)
+        SELECT ?, CASE WHEN NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?) THEN 'EXPENSE_GUARD' ELSE NULL END, 'expenses', ?`,
+        )
+        .bind(userId, body.branchId, date.slice(0, 7), JSON.stringify(body)),
+      db
+        .prepare(
+          `INSERT INTO expenses (branch_id, created_by, type, title, amount, notes, category, transaction_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        )
+        .bind(
+          body.branchId,
+          userId,
+          body.type,
+          body.title,
+          body.amount,
+          body.notes ?? null,
+          body.category ?? null,
+          body.transactionDate ?? null,
+        ),
+      db
+        .prepare(
+          `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload) VALUES (?, 'CREATE', 'expenses', last_insert_rowid(), ?)`,
+        )
+        .bind(userId, JSON.stringify(body)),
+    ]);
+    return (results[1].results[0] as { id: number } | undefined) ?? null;
+  } catch (error) {
+    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+      return null;
+    throw error;
+  }
 }
 
 export async function getProfitSummary(
@@ -70,7 +113,9 @@ export async function getProfitSummary(
     canViewAll: boolean;
     userBranchIds: number[];
     branchId: number | null;
-  }
+    startDate?: string;
+    endDate?: string;
+  },
 ) {
   if (!params.canViewAll && params.userBranchIds.length === 0) {
     return { totalIncome: 0, totalExpense: 0, netProfit: 0 };
@@ -83,19 +128,18 @@ export async function getProfitSummary(
   if (params.branchId !== null && !Number.isNaN(params.branchId)) {
     conditions.push(eq(expenses.branchId, params.branchId));
   }
+  if (params.startDate) conditions.push(gte(expenseDate, params.startDate));
+  if (params.endDate) conditions.push(lte(expenseDate, params.endDate));
 
-  const rows = await db
-    .select({ type: expenses.type, amount: expenses.amount })
+  const [summary] = await db
+    .select({
+      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)`,
+      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)`,
+    })
     .from(expenses)
     .where(conditions.length > 0 ? and(...conditions) : undefined);
-
-  let totalIncome = 0;
-  let totalExpense = 0;
-  for (const r of rows) {
-    if (r.type === "INCOME") totalIncome += r.amount;
-    else totalExpense += r.amount;
-  }
-
+  const totalIncome = summary?.totalIncome ?? 0;
+  const totalExpense = summary?.totalExpense ?? 0;
   return {
     totalIncome,
     totalExpense,

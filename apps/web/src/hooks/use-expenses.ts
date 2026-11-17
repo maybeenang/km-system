@@ -9,22 +9,25 @@ import { expenseService } from "@/services/expense-service";
 export type ExpenseFilters = {
   branchId?: number;
   type?: "INCOME" | "EXPENSE";
+  startDate?: string;
+  endDate?: string;
 };
 
-export function useExpensesInfiniteQuery(filters: ExpenseFilters, limit = 20) {
+export function useExpensesInfiniteQuery(filters: ExpenseFilters, limit = 20, enabled = true) {
   return useInfiniteQuery({
     queryKey: ["expenses", "list", filters],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       expenseService.list({ ...filters, cursor: pageParam, limit }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled,
   });
 }
 
-export function useProfitQuery(branchId?: number, enabled = true) {
+export function useProfitQuery(branchId?: number, enabled = true, range: { startDate?: string; endDate?: string } = {}) {
   return useQuery({
-    queryKey: ["expenses", "profit", branchId],
-    queryFn: () => expenseService.getProfit(branchId),
+    queryKey: ["expenses", "profit", branchId, range],
+    queryFn: () => expenseService.getProfit(branchId, range),
     enabled,
   });
 }

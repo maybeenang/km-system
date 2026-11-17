@@ -1,15 +1,20 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
+import { useSettingByKeyQuery } from "@/hooks/use-settings";
+import { expenseService } from "@/services/expense-service";
+import { compressImage } from "@/lib/image";
 import { getApiErrorMessage } from "@/lib/error";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
 import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { PhotoInput } from "@/components/work-orders/photo-input";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -23,6 +28,8 @@ const createExpenseSchema = z.object({
     .int("Nominal harus bilangan bulat")
     .positive("Nominal harus lebih dari 0"),
   notes: z.string().optional(),
+  category: z.string().min(1, "Kategori wajib dipilih"),
+  transactionDate: z.string().date("Tanggal wajib diisi"),
 });
 
 type CreateExpenseForm = z.infer<typeof createExpenseSchema>;
@@ -40,7 +47,12 @@ export function CreateExpenseSheet({
   defaultBranchId,
 }: CreateExpenseSheetProps) {
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
   const { data: branchPages } = useBranchesInfiniteQuery(100);
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [savedId, setSavedId] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
   const singleBranchId =
@@ -52,22 +64,30 @@ export function CreateExpenseSheet({
 
   const form = useForm<CreateExpenseForm>({
     resolver: zodResolver(createExpenseSchema),
-    defaultValues: { title: "", notes: "" },
+    defaultValues: { title: "", notes: "", category: "", transactionDate: "" },
   });
+  const selectedBranch = form.watch("branchId");
+  const { data: categoriesSetting } = useSettingByKeyQuery("expense_categories", selectedBranch || undefined);
+  const categories = Array.isArray(categoriesSetting?.value) ? categoriesSetting.value.filter((item): item is string => typeof item === "string") : [];
 
   useEffect(() => {
     if (open) {
       form.reset({
         title: "",
         notes: "",
+        category: "",
+        transactionDate: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }),
         ...(singleBranchId ?? defaultBranchId
           ? { branchId: singleBranchId ?? defaultBranchId }
           : {}),
       });
+      setReceipt(null);
+      setSavedId(null);
+      setUploadError(null);
     }
   }, [open, form, singleBranchId, defaultBranchId]);
 
-  const mutation = useCreateExpenseMutation(() => onOpenChange(false));
+  const mutation = useCreateExpenseMutation();
 
   return (
     <BottomSheet
@@ -78,23 +98,32 @@ export function CreateExpenseSheet({
       footer={
         <BottomSheetSubmit
           form="create-expense-form"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || uploading}
         >
-          {mutation.isPending ? "Menyimpan..." : "Simpan pengeluaran"}
+          {mutation.isPending || uploading ? "Menyimpan..." : savedId ? "Coba unggah struk lagi" : "Simpan pengeluaran"}
         </BottomSheetSubmit>
       }
     >
       <BottomSheetForm
         id="create-expense-form"
-        onSubmit={form.handleSubmit((v) =>
-          mutation.mutate({
-            branchId: v.branchId,
-            type: "EXPENSE",
-            title: v.title,
-            amount: v.amount,
-            notes: v.notes?.trim() ? v.notes.trim() : null,
-          }),
-        )}
+        onSubmit={form.handleSubmit(async (v) => {
+          let id = savedId;
+          if (!id) {
+            try {
+              const created = await mutation.mutateAsync({ branchId: v.branchId, type: "EXPENSE", title: v.title, amount: v.amount, notes: v.notes?.trim() ? v.notes.trim() : null, category: v.category, transactionDate: v.transactionDate });
+              id = created.id;
+              setSavedId(id);
+            } catch { return; }
+          }
+          if (receipt) {
+            setUploading(true);
+            try { await expenseService.uploadReceipt(id, await compressImage(receipt)); }
+            catch { setUploadError("Pengeluaran sudah tersimpan, tetapi struk gagal diunggah. Coba lagi."); setUploading(false); return; }
+            setUploading(false);
+            await queryClient.invalidateQueries({ queryKey: ["expenses"] });
+          }
+          onOpenChange(false);
+        })}
       >
         {mutation.isError && (
           <Alert variant="destructive">
@@ -103,7 +132,9 @@ export function CreateExpenseSheet({
             </AlertDescription>
           </Alert>
         )}
+        {uploadError && <Alert variant="destructive"><AlertDescription>{uploadError}</AlertDescription></Alert>}
 
+        <fieldset disabled={Boolean(savedId)}>
         <FieldGroup className="gap-4">
           {!singleBranchId && (
             <FormField
@@ -147,6 +178,16 @@ export function CreateExpenseSheet({
             inputMode="numeric"
             placeholder="85000"
           />
+          <FormField control={form.control} name="category" label="Kategori" required
+            renderInput={({ field, isInvalid, id }) => (
+              <NativeSelect id={id} value={field.value} onChange={field.onChange} onBlur={field.onBlur} aria-invalid={isInvalid} disabled={Boolean(savedId)}>
+                <NativeSelectOption value="" disabled>Pilih kategori</NativeSelectOption>
+                {categories.map((category) => <NativeSelectOption key={category} value={category}>{category}</NativeSelectOption>)}
+                {!categories.includes("Lainnya") && <NativeSelectOption value="Lainnya">Lainnya</NativeSelectOption>}
+              </NativeSelect>
+            )}
+          />
+          <FormField control={form.control} name="transactionDate" label="Tanggal" type="date" required disabled={Boolean(savedId)} />
           <FormField
             control={form.control}
             name="notes"
@@ -154,6 +195,8 @@ export function CreateExpenseSheet({
             placeholder="Opsional"
           />
         </FieldGroup>
+        </fieldset>
+        <PhotoInput label="Foto struk (opsional)" file={receipt} onFileChange={setReceipt} />
       </BottomSheetForm>
     </BottomSheet>
   );

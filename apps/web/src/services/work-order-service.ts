@@ -1,5 +1,9 @@
 import type { PaginatedResponse } from "@bengkel/shared";
-import type { BulkPaymentInput, ReassignWorkOrderInput } from "@bengkel/shared";
+import type {
+  BulkPaymentInput,
+  BulkSettleInput,
+  ReassignWorkOrderInput,
+} from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
 
@@ -56,14 +60,30 @@ export type WorkOrderUpdatePayload = {
 };
 
 export const workOrderService = {
+  detail: (id: number) =>
+    api
+      .get<{ data: WorkOrderItem }>(`/api/work-orders/${id}`)
+      .then((r) => r.data.data),
+  receivablesSummary: (branchId?: number) =>
+    api
+      .get<{ data: { count: number; total: number | null } }>(
+        "/api/work-orders/receivables/summary",
+        { params: { branchId } },
+      )
+      .then((r) => r.data.data),
   bulkPayment: (payload: BulkPaymentInput) =>
     api
       .patch<{ updated: number }>("/api/work-orders/bulk-payment", payload)
+      .then((r) => r.data),
+  bulkSettle: (payload: BulkSettleInput) =>
+    api
+      .post<{ updated: number }>("/api/work-orders/bulk-settle", payload)
       .then((r) => r.data),
   list: (params: {
     branchId?: number;
     workStatus?: WorkOrderItem["workStatus"];
     paymentStatus?: WorkOrderItem["paymentStatus"];
+    receivable?: boolean;
     assignedTo?: number;
     startDate?: string;
     endDate?: string;
@@ -125,7 +145,12 @@ export const workOrderService = {
       .then((r) => r.data.data),
 
   reassign: (id: number, payload: ReassignWorkOrderInput) =>
-    api.post<{ ok: true }>(`/api/work-orders/${id}/reassign`, payload).then((r) => r.data),
+    api
+      .post<{ ok: true }>(`/api/work-orders/${id}/reassign`, payload)
+      .then((r) => r.data),
+
+  settle: (id: number) =>
+    api.post<{ ok: true }>(`/api/work-orders/${id}/settle`).then((r) => r.data),
 
   uploadPhoto: async (id: number, type: "BEFORE" | "AFTER", file: File) => {
     const form = new FormData();
