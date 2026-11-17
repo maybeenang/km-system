@@ -1,3 +1,5 @@
+import { formatPhotoTimestamp } from "@/lib/format";
+import { formatLocalDateTime } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
@@ -15,7 +17,7 @@ import {
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
 import { PhotoView } from "@/components/work-orders/photo-view";
-import { woClientTitle } from "@/components/work-orders/wo-title";
+import { woClientTitle } from "@/lib/format";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
 import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
 
@@ -61,17 +63,19 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       }}
       title={wo ? woClientTitle(wo) : ""}
       description={wo?.plateNumber || undefined}
-      headerAction={wo.closingId === null ? (
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          aria-label="Edit work order"
-          onClick={() => setEditWo(wo)}
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-      ) : undefined}
+      headerAction={
+        wo.closingId === null ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label="Edit work order"
+            onClick={() => setEditWo(wo)}
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
+        ) : undefined
+      }
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -92,11 +96,17 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
           </Alert>
         )}
 
-        {wo.workStatus === "REJECTED" && wo.closingId === null && hasPermission(PERMISSIONS.WO_ASSIGN) && (
-          <Button type="button" className="w-full" onClick={() => setReassignWo(wo)}>
-            Tugaskan ulang
-          </Button>
-        )}
+        {wo.workStatus === "REJECTED" &&
+          wo.closingId === null &&
+          hasPermission(PERMISSIONS.WO_ASSIGN) && (
+            <Button
+              type="button"
+              className="w-full"
+              onClick={() => setReassignWo(wo)}
+            >
+              Tugaskan ulang
+            </Button>
+          )}
 
         <SurfaceCard className="divide-y divide-border px-4">
           <InfoRow
@@ -125,13 +135,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
           />
           <InfoRow
             label="Dibuat"
-            value={new Date(wo.createdAt).toLocaleString("id-ID", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
+            value={formatLocalDateTime(wo.createdAt)}
             className="py-2.5"
           />
         </SurfaceCard>
@@ -152,13 +156,13 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
                 <PhotoView
                   label="Foto before"
                   storageKey={beforePhotos[0]?.storageKey}
-                  timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
+                  timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
                 />
               )}
               <PhotoView
                 label="Foto after"
                 storageKey={afterPhotos[0]?.storageKey}
-                timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
+                timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
               />
             </div>
           </div>
@@ -167,7 +171,11 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
 
       {/* Nested edit sheet: mounts on top of this detail sheet. */}
       <EditWorkOrderSheet workOrder={editWo} onClose={() => setEditWo(null)} />
-      <ReassignWorkOrderSheet workOrder={reassignWo} onClose={() => setReassignWo(null)} onSuccess={onClose} />
+      <ReassignWorkOrderSheet
+        workOrder={reassignWo}
+        onClose={() => setReassignWo(null)}
+        onSuccess={onClose}
+      />
     </BottomSheet>
   );
 }

@@ -1,3 +1,4 @@
+import { getInitials } from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play } from "lucide-react";
@@ -22,14 +23,8 @@ import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
-import { woClientTitle } from "@/components/work-orders/wo-title";
+import { woClientTitle } from "@/lib/format";
 import type { WorkOrderItem } from "@/services/work-order-service";
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
 
 export function KaryawanHomePage() {
   const navigate = useNavigate();

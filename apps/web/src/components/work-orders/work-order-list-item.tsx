@@ -5,7 +5,7 @@ import type { WorkOrderItem } from "@/services/work-order-service";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PaymentStatusBadge, WorkStatusBadge } from "./wo-badges";
-import { woClientTitle } from "./wo-title";
+import { woClientTitle } from "@/lib/format";
 import { isWorkOrderBulkSelectable } from "@/lib/work-orders";
 
 type WorkOrderListItemProps = {

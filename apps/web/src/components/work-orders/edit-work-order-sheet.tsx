@@ -1,3 +1,4 @@
+import { formatPhotoTimestamp } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,7 +18,11 @@ import { formatRupiah } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -28,7 +33,7 @@ import {
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
 import { PhotoInput } from "@/components/work-orders/photo-input";
-import { woClientTitle } from "@/components/work-orders/wo-title";
+import { woClientTitle } from "@/lib/format";
 
 const editWorkOrderSchema = z.object({
   plateNumber: z.string().min(1, "Plat nomor wajib diisi"),
@@ -307,7 +312,7 @@ export function EditWorkOrderSheet({
                 <PhotoInput
                   label="Foto before"
                   storageKey={beforePhotos[0]?.storageKey}
-                  timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
+                  timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
                   disabled={wo.workStatus === "DONE"}
                   onFileChange={(f) => {
                     if (!f) return;
@@ -324,7 +329,7 @@ export function EditWorkOrderSheet({
                   label="Foto after"
                   required
                   storageKey={afterPhotos[0]?.storageKey}
-                  timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
+                  timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
                   disabled={wo.workStatus === "DONE"}
                   onFileChange={(f) => {
                     if (!f) return;

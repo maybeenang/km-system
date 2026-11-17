@@ -2,10 +2,10 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terbaru `feat: complete finance and receivables workflows` menyelesaikan alur keuangan, piutang, tutup buku, halaman detail pekerjaan dari keuangan, dan penyelarasan tombol dengan design system FigCraft.
+Commit terbaru `refactor: group finance lists and centralize formatting` mengelompokkan piutang per client, memisahkan transaksi per hari, dan memusatkan formatter web.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
-Verifikasi terakhir: typecheck API, web, dan shared (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
+Verifikasi terakhir: typecheck web (`tsc --noEmit`) lulus; pemeriksaan visual di browser belum dilakukan.
 
 ## 1. Setup & Rules
 
@@ -85,8 +85,8 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - **Arsitektur**:
   - `apps/web/src/services/`: `auth-service.ts`, `settings-service.ts` (+ `getOverrides`, `deleteKey`, `deleteValue`), `branch-service.ts`, `user-service.ts`, `client-service.ts`, `work-order-service.ts` (multipart upload + `workOrderPhotoUrl`)
   - `apps/web/src/hooks/`: `use-settings.ts`, `use-branches.ts`, `use-users.ts`, `use-clients.ts`, `use-work-orders.ts` (list/create/update/delete/accept/reject/uploadPhoto/photos, tipe `WorkOrderFilters`)
-  - `apps/web/src/lib/`: `image.ts` (kompresi canvas JPEG max 1280px q0.8), `format.ts` (`formatRupiah`)
-  - `apps/web/src/components/<feature>/`: form sheet terpisah (`CreateKeySheet`, `EditValueSheet` dengan target Global/Cabang + hapus override, `CreateBranchSheet`, `EditBranchSheet`, `CreateUserSheet`, `EditUserSheet`, `CreateWorkOrderSheet`, `EditWorkOrderSheet`, `CompleteWorkOrderSheet`, `WoDetailSheet`, `WoFilterSheet`, `RejectWorkOrderSheet`, `CreateClientSheet`, `PhotoInput`, `PhotoView` read-only + zoom, `WoBadges`, `wo-title.ts` helper `woClientTitle`)
+  - `apps/web/src/lib/`: `image.ts` (kompresi canvas JPEG max 1280px q0.8), `format.ts` (formatter rupiah, tanggal/waktu, client, inisial, dan payload)
+  - `apps/web/src/components/<feature>/`: form sheet terpisah (`CreateKeySheet`, `EditValueSheet` dengan target Global/Cabang + hapus override, `CreateBranchSheet`, `EditBranchSheet`, `CreateUserSheet`, `EditUserSheet`, `CreateWorkOrderSheet`, `EditWorkOrderSheet`, `CompleteWorkOrderSheet`, `WoDetailSheet`, `WoFilterSheet`, `RejectWorkOrderSheet`, `CreateClientSheet`, `PhotoInput`, `PhotoView` read-only + zoom, `WoBadges`)
 - **Halaman Selesai**:
   - `/login` (`login-page.tsx`)
   - `/` (`HomeDispatcher`: `admin-home-page.tsx` jika punya `report-view_profit`, selain itu `karyawan-home-page.tsx`; `BottomNav` juga digate oleh permission, tanpa kondisi nama role)
@@ -105,7 +105,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, ringkasan kas (`report-view_profit`), pencatatan pengeluaran (`exp-create`), dan daftar transaksi dengan filter jenis (`exp-view_all`); user tanpa kedua permission melihat daftar/ringkasan di-redirect ke `/`. Hook di `hooks/use-expenses.ts`.
   - **Keuangan**: filter rentang tanggal tersimpan di URL; pengeluaran mendukung kategori CMS per cabang, tanggal, dan foto struk; tab Piutang mendukung pelunasan; tab Tutup Buku menyediakan preview, konfirmasi, dan riwayat per cabang. Catatan lama tanpa tanggal memakai tanggal pembuatan Jakarta. Migrasi lokal `0007` telah diterapkan.
   - **Bulk pelunasan piutang**: pilih hingga 500 piutang yang dimuat, termasuk dari periode tertutup. `POST /api/work-orders/bulk-settle` memvalidasi permission, cakupan cabang, status, dan pemasukan terdahulu dalam batch atomik; seluruh pilihan ditolak jika satu tidak valid. Pemasukan dan audit dicatat untuk tiap pekerjaan.
-  - **Tampilan piutang dan transaksi**: badge membedakan status N/A dan Hutang; kartu piutang dapat dipilih dengan klik saat mode pilih. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
+  - **Tampilan piutang dan transaksi**: piutang dikelompokkan berdasarkan client dengan subtotal pekerjaan yang sudah dimuat; badge membedakan N/A dan Hutang, dan item dapat dipilih dengan klik saat mode pilih. Transaksi dikelompokkan dalam kartu per hari dan menampilkan jam pencatatan WIB. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
   - **Harga pekerjaan lunas**: perubahan harga sebelum tutup buku memperbarui nominal transaksi pemasukan yang sama dan mempertahankan status Lunas; tidak ada piutang selisih otomatis. Cache daftar transaksi belum diinvalidasi oleh edit pekerjaan dan dapat sementara menampilkan nilai lama.
   - **Aturan Tutup Buku**: bulan kalender Jakarta yang sudah berakhir; transaksi dan pekerjaan selesai dipilih menurut bulan masing-masing. Penutupan atomik menolak periode ganda, ringkasan yang berubah, dan pekerjaan lama tanpa tanggal selesai. Pelunasan hutang dari periode tertutup dicatat sebagai pemasukan baru pada hari pelunasan.
   - `/profile` (`profile-page.tsx`)

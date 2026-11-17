@@ -1,3 +1,4 @@
+import { clientLabel } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +19,11 @@ import type { ClientItem } from "@/services/client-service";
 import { Switch } from "@/components/ui/switch";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -54,10 +59,6 @@ type CreateWorkOrderSheetProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-function clientLabel(cl: ClientItem) {
-  return cl.showroomName ? `${cl.name} (${cl.showroomName})` : cl.name;
-}
-
 export function CreateWorkOrderSheet({
   open,
   onOpenChange,
@@ -84,7 +85,9 @@ export function CreateWorkOrderSheet({
   const filteredClients = useMemo(() => {
     const query = debouncedClientSearch.trim().toLowerCase();
     return query
-      ? clients.filter((client) => clientLabel(client).toLowerCase().includes(query))
+      ? clients.filter((client) =>
+          clientLabel(client).toLowerCase().includes(query),
+        )
       : clients;
   }, [clients, debouncedClientSearch]);
 
@@ -190,10 +193,7 @@ export function CreateWorkOrderSheet({
           : "Laporan pekerjaan langsung (langsung selesai)"
       }
       footer={
-        <BottomSheetSubmit
-          form="create-wo-form"
-          disabled={mutation.isPending}
-        >
+        <BottomSheetSubmit form="create-wo-form" disabled={mutation.isPending}>
           {mutation.isPending
             ? "Menyimpan..."
             : isAssignFlow
@@ -251,8 +251,8 @@ export function CreateWorkOrderSheet({
               <Combobox
                 items={clients}
                 filteredItems={filteredClients}
-                itemToStringLabel={clientLabel}
-                itemToStringValue={clientLabel}
+                itemToStringLabel={(client: ClientItem) => clientLabel(client)}
+                itemToStringValue={(client: ClientItem) => clientLabel(client)}
                 onInputValueChange={setClientSearch}
                 value={clients.find((cl) => cl.id === field.value) ?? null}
                 onValueChange={(cl) => field.onChange(cl ? cl.id : null)}

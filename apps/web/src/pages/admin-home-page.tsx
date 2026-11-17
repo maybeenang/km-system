@@ -1,3 +1,4 @@
+import { getInitials, formatRupiah } from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
@@ -16,21 +17,13 @@ import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
-function formatRupiah(amount: number): string {
-  return `Rp ${amount.toLocaleString("id-ID")}`;
-}
-
 export function AdminHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [reassigningWo, setReassigningWo] = useState<WorkOrderItem | null>(null);
+  const [reassigningWo, setReassigningWo] = useState<WorkOrderItem | null>(
+    null,
+  );
   const { data: branchPages } = useBranchesInfiniteQuery(50);
   const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -125,17 +118,13 @@ export function AdminHomePage() {
               <h2 className="text-base font-bold text-foreground">
                 Perlu tindakan
               </h2>
-              <Badge variant="count">
-                {rejectedWos.length}
-              </Badge>
+              <Badge variant="count">{rejectedWos.length}</Badge>
             </div>
             <SurfaceCard className="divide-y divide-border/60">
               {rejectedWos.map((wo) => (
                 <div key={wo.id} className="p-4 space-y-1">
                   <div className="flex items-center justify-between">
-                    <Badge variant="destructive">
-                      Ditolak
-                    </Badge>
+                    <Badge variant="destructive">Ditolak</Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       #{wo.id}
                     </span>
@@ -151,11 +140,16 @@ export function AdminHomePage() {
                       Alasan: {wo.rejectReason}
                     </p>
                   )}
-                  {hasPermission(PERMISSIONS.WO_ASSIGN) && wo.closingId === null && (
-                    <Button type="button" className="mt-3 w-full" onClick={() => setReassigningWo(wo)}>
-                      Tugaskan ulang
-                    </Button>
-                  )}
+                  {hasPermission(PERMISSIONS.WO_ASSIGN) &&
+                    wo.closingId === null && (
+                      <Button
+                        type="button"
+                        className="mt-3 w-full"
+                        onClick={() => setReassigningWo(wo)}
+                      >
+                        Tugaskan ulang
+                      </Button>
+                    )}
                 </div>
               ))}
             </SurfaceCard>
@@ -195,7 +189,10 @@ export function AdminHomePage() {
       </div>
 
       <BottomNav />
-      <ReassignWorkOrderSheet workOrder={reassigningWo} onClose={() => setReassigningWo(null)} />
+      <ReassignWorkOrderSheet
+        workOrder={reassigningWo}
+        onClose={() => setReassigningWo(null)}
+      />
     </div>
   );
 }

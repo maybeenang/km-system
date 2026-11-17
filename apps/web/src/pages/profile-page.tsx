@@ -1,3 +1,4 @@
+import { getInitials } from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -16,12 +17,6 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { InfoRow } from "@/components/ui/info-row";
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
 
 export function ProfilePage() {
   const navigate = useNavigate();
@@ -135,7 +130,7 @@ export function ProfilePage() {
                   "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                   theme === "light"
                     ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Sun className="h-3.5 w-3.5" />
@@ -148,7 +143,7 @@ export function ProfilePage() {
                   "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                   theme === "dark"
                     ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Moon className="h-3.5 w-3.5" />

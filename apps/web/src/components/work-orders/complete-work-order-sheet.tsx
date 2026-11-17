@@ -1,3 +1,4 @@
+import { formatPhotoTimestamp } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,10 +17,14 @@ import { getApiErrorMessage } from "@/lib/error";
 import { formatRupiah } from "@/lib/format";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoInput } from "@/components/work-orders/photo-input";
-import { woClientTitle } from "@/components/work-orders/wo-title";
+import { woClientTitle } from "@/lib/format";
 
 const completeWorkOrderSchema = z.object({
   plateNumber: z.string().min(1, "Plat nomor wajib diisi"),
@@ -153,10 +158,7 @@ export function CompleteWorkOrderSheet({
       }
     >
       {wo && (
-        <BottomSheetForm
-          id="complete-wo-form"
-          onSubmit={onSubmit}
-        >
+        <BottomSheetForm id="complete-wo-form" onSubmit={onSubmit}>
           {(updateMutation.isError || uploadMutation.isError) && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -215,7 +217,7 @@ export function CompleteWorkOrderSheet({
               <PhotoInput
                 label="Foto before"
                 storageKey={beforePhotos[0]?.storageKey}
-                timestamp={beforePhotos[0]?.createdAt.slice(11, 16)}
+                timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
                 file={beforeFile}
                 onFileChange={setBeforeFile}
               />
@@ -223,7 +225,7 @@ export function CompleteWorkOrderSheet({
                 label="Foto after"
                 required
                 storageKey={afterPhotos[0]?.storageKey}
-                timestamp={afterPhotos[0]?.createdAt.slice(11, 16)}
+                timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
                 file={afterFile}
                 error={afterError}
                 onFileChange={(f) => {

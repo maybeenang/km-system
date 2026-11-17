@@ -1,3 +1,4 @@
+import { formatPayload } from "@/lib/format";
 import type { AuditLogItem } from "@/services/audit-log-service";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { SurfaceCard } from "@/components/ui/surface-card";
@@ -7,15 +8,6 @@ type AuditDetailSheetProps = {
   log: AuditLogItem | null;
   onClose: () => void;
 };
-
-function formatPayload(raw: string | null): string | null {
-  if (!raw) return null;
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
-}
 
 export function AuditDetailSheet({ log, onClose }: AuditDetailSheetProps) {
   const formattedPayload = formatPayload(log?.payload ?? null);

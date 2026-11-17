@@ -1,3 +1,4 @@
+import { formatJakartaDate } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,7 +13,11 @@ import { compressImage } from "@/lib/image";
 import { getApiErrorMessage } from "@/lib/error";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoInput } from "@/components/work-orders/photo-input";
 import {
@@ -67,8 +72,15 @@ export function CreateExpenseSheet({
     defaultValues: { title: "", notes: "", category: "", transactionDate: "" },
   });
   const selectedBranch = form.watch("branchId");
-  const { data: categoriesSetting } = useSettingByKeyQuery("expense_categories", selectedBranch || undefined);
-  const categories = Array.isArray(categoriesSetting?.value) ? categoriesSetting.value.filter((item): item is string => typeof item === "string") : [];
+  const { data: categoriesSetting } = useSettingByKeyQuery(
+    "expense_categories",
+    selectedBranch || undefined,
+  );
+  const categories = Array.isArray(categoriesSetting?.value)
+    ? categoriesSetting.value.filter(
+        (item): item is string => typeof item === "string",
+      )
+    : [];
 
   useEffect(() => {
     if (open) {
@@ -76,8 +88,8 @@ export function CreateExpenseSheet({
         title: "",
         notes: "",
         category: "",
-        transactionDate: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }),
-        ...(singleBranchId ?? defaultBranchId
+        transactionDate: formatJakartaDate(new Date()),
+        ...((singleBranchId ?? defaultBranchId)
           ? { branchId: singleBranchId ?? defaultBranchId }
           : {}),
       });
@@ -100,7 +112,11 @@ export function CreateExpenseSheet({
           form="create-expense-form"
           disabled={mutation.isPending || uploading}
         >
-          {mutation.isPending || uploading ? "Menyimpan..." : savedId ? "Coba unggah struk lagi" : "Simpan pengeluaran"}
+          {mutation.isPending || uploading
+            ? "Menyimpan..."
+            : savedId
+              ? "Coba unggah struk lagi"
+              : "Simpan pengeluaran"}
         </BottomSheetSubmit>
       }
     >
@@ -110,15 +126,35 @@ export function CreateExpenseSheet({
           let id = savedId;
           if (!id) {
             try {
-              const created = await mutation.mutateAsync({ branchId: v.branchId, type: "EXPENSE", title: v.title, amount: v.amount, notes: v.notes?.trim() ? v.notes.trim() : null, category: v.category, transactionDate: v.transactionDate });
+              const created = await mutation.mutateAsync({
+                branchId: v.branchId,
+                type: "EXPENSE",
+                title: v.title,
+                amount: v.amount,
+                notes: v.notes?.trim() ? v.notes.trim() : null,
+                category: v.category,
+                transactionDate: v.transactionDate,
+              });
               id = created.id;
               setSavedId(id);
-            } catch { return; }
+            } catch {
+              return;
+            }
           }
           if (receipt) {
             setUploading(true);
-            try { await expenseService.uploadReceipt(id, await compressImage(receipt)); }
-            catch { setUploadError("Pengeluaran sudah tersimpan, tetapi struk gagal diunggah. Coba lagi."); setUploading(false); return; }
+            try {
+              await expenseService.uploadReceipt(
+                id,
+                await compressImage(receipt),
+              );
+            } catch {
+              setUploadError(
+                "Pengeluaran sudah tersimpan, tetapi struk gagal diunggah. Coba lagi.",
+              );
+              setUploading(false);
+              return;
+            }
             setUploading(false);
             await queryClient.invalidateQueries({ queryKey: ["expenses"] });
           }
@@ -128,75 +164,114 @@ export function CreateExpenseSheet({
         {mutation.isError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {getApiErrorMessage(mutation.error, "Gagal mencatat pengeluaran.")}
+              {getApiErrorMessage(
+                mutation.error,
+                "Gagal mencatat pengeluaran.",
+              )}
             </AlertDescription>
           </Alert>
         )}
-        {uploadError && <Alert variant="destructive"><AlertDescription>{uploadError}</AlertDescription></Alert>}
+        {uploadError && (
+          <Alert variant="destructive">
+            <AlertDescription>{uploadError}</AlertDescription>
+          </Alert>
+        )}
 
         <fieldset disabled={Boolean(savedId)}>
-        <FieldGroup className="gap-4">
-          {!singleBranchId && (
+          <FieldGroup className="gap-4">
+            {!singleBranchId && (
+              <FormField
+                control={form.control}
+                name="branchId"
+                label="Cabang"
+                required
+                renderInput={({ field, isInvalid, id }) => (
+                  <NativeSelect
+                    id={id}
+                    value={field.value ? String(field.value) : ""}
+                    aria-invalid={isInvalid}
+                    onChange={(e) => field.onChange(Number(e.target.value))}
+                  >
+                    <option value="" disabled>
+                      Pilih cabang
+                    </option>
+                    {branches.map((b) => (
+                      <NativeSelectOption key={b.id} value={String(b.id)}>
+                        {b.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
-              name="branchId"
-              label="Cabang"
+              name="title"
+              label="Judul"
+              required
+              placeholder="Solder & timah"
+            />
+            <FormField
+              control={form.control}
+              name="amount"
+              label="Nominal (Rp)"
+              required
+              type="number"
+              min={1}
+              inputMode="numeric"
+              placeholder="85000"
+            />
+            <FormField
+              control={form.control}
+              name="category"
+              label="Kategori"
               required
               renderInput={({ field, isInvalid, id }) => (
                 <NativeSelect
                   id={id}
-                  value={field.value ? String(field.value) : ""}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
                   aria-invalid={isInvalid}
-                  onChange={(e) => field.onChange(Number(e.target.value))}
+                  disabled={Boolean(savedId)}
                 >
-                  <option value="" disabled>
-                    Pilih cabang
-                  </option>
-                  {branches.map((b) => (
-                    <NativeSelectOption key={b.id} value={String(b.id)}>
-                      {b.name}
+                  <NativeSelectOption value="" disabled>
+                    Pilih kategori
+                  </NativeSelectOption>
+                  {categories.map((category) => (
+                    <NativeSelectOption key={category} value={category}>
+                      {category}
                     </NativeSelectOption>
                   ))}
+                  {!categories.includes("Lainnya") && (
+                    <NativeSelectOption value="Lainnya">
+                      Lainnya
+                    </NativeSelectOption>
+                  )}
                 </NativeSelect>
               )}
             />
-          )}
-          <FormField
-            control={form.control}
-            name="title"
-            label="Judul"
-            required
-            placeholder="Solder & timah"
-          />
-          <FormField
-            control={form.control}
-            name="amount"
-            label="Nominal (Rp)"
-            required
-            type="number"
-            min={1}
-            inputMode="numeric"
-            placeholder="85000"
-          />
-          <FormField control={form.control} name="category" label="Kategori" required
-            renderInput={({ field, isInvalid, id }) => (
-              <NativeSelect id={id} value={field.value} onChange={field.onChange} onBlur={field.onBlur} aria-invalid={isInvalid} disabled={Boolean(savedId)}>
-                <NativeSelectOption value="" disabled>Pilih kategori</NativeSelectOption>
-                {categories.map((category) => <NativeSelectOption key={category} value={category}>{category}</NativeSelectOption>)}
-                {!categories.includes("Lainnya") && <NativeSelectOption value="Lainnya">Lainnya</NativeSelectOption>}
-              </NativeSelect>
-            )}
-          />
-          <FormField control={form.control} name="transactionDate" label="Tanggal" type="date" required disabled={Boolean(savedId)} />
-          <FormField
-            control={form.control}
-            name="notes"
-            label="Catatan"
-            placeholder="Opsional"
-          />
-        </FieldGroup>
+            <FormField
+              control={form.control}
+              name="transactionDate"
+              label="Tanggal"
+              type="date"
+              required
+              disabled={Boolean(savedId)}
+            />
+            <FormField
+              control={form.control}
+              name="notes"
+              label="Catatan"
+              placeholder="Opsional"
+            />
+          </FieldGroup>
         </fieldset>
-        <PhotoInput label="Foto struk (opsional)" file={receipt} onFileChange={setReceipt} />
+        <PhotoInput
+          label="Foto struk (opsional)"
+          file={receipt}
+          onFileChange={setReceipt}
+        />
       </BottomSheetForm>
     </BottomSheet>
   );

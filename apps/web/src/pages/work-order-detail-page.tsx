@@ -1,3 +1,4 @@
+import { formatPhotoTimestamp } from "@/lib/format";
 import { useState } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -107,12 +108,12 @@ export function WorkOrderDetailPage() {
               <PhotoView
                 label="Foto before"
                 storageKey={before?.storageKey}
-                timestamp={before?.createdAt.slice(11, 16)}
+                timestamp={formatPhotoTimestamp(before?.createdAt)}
               />
               <PhotoView
                 label="Foto after"
                 storageKey={after?.storageKey}
-                timestamp={after?.createdAt.slice(11, 16)}
+                timestamp={formatPhotoTimestamp(after?.createdAt)}
               />
             </div>
             <SurfaceCard className="flex flex-col gap-4 p-4">

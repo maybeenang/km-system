@@ -3,7 +3,12 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
-import { formatDayLabel, formatRupiah } from "@/lib/format";
+import {
+  formatDayLabel,
+  formatJakartaDate,
+  formatRecordedTime,
+  formatRupiah,
+} from "@/lib/format";
 import type { ExpenseItem } from "@/services/expense-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
@@ -36,11 +41,7 @@ function groupByDay(items: ExpenseItem[]) {
     const timestamp = item.createdAt.includes("T")
       ? item.createdAt
       : `${item.createdAt.replace(" ", "T")}Z`;
-    const day =
-      item.transactionDate ??
-      new Date(timestamp).toLocaleDateString("en-CA", {
-        timeZone: "Asia/Jakarta",
-      });
+    const day = item.transactionDate ?? formatJakartaDate(new Date(timestamp));
     groups.set(day, [...(groups.get(day) ?? []), item]);
   }
   return [...groups.entries()]
@@ -299,9 +300,9 @@ export function ExpensesPage() {
                     Belum ada transaksi.
                   </SurfaceCard>
                 ) : (
-                  <SurfaceCard className="divide-y divide-border/60">
+                  <div className="flex flex-col gap-3">
                     {groups.map((group) => (
-                      <div key={group.day} className="px-4 pt-3 pb-1">
+                      <SurfaceCard key={group.day} className="px-4 pt-3 pb-1">
                         <p className="text-xs text-muted-foreground">
                           {formatDayLabel(group.day)}
                         </p>
@@ -405,6 +406,11 @@ export function ExpensesPage() {
                                         .join(" · ")}
                                     </p>
                                   )}
+                                  {formatRecordedTime(item.createdAt) && (
+                                    <p className="text-xs text-muted-foreground">
+                                      {formatRecordedTime(item.createdAt)} WIB
+                                    </p>
+                                  )}
                                 </div>
                                 <span
                                   className={cn(
@@ -434,9 +440,9 @@ export function ExpensesPage() {
                             );
                           })}
                         </div>
-                      </div>
+                      </SurfaceCard>
                     ))}
-                  </SurfaceCard>
+                  </div>
                 )}
 
                 {hasNextPage && (
