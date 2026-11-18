@@ -55,6 +55,28 @@ export type WorkOrderCreateContext = {
   canEditPrice: boolean;
 };
 
+export async function countMyCompletedThisMonth(
+  db: DrizzleD1Database,
+  userId: number,
+  canViewAllBranches: boolean,
+  branchIds: number[],
+) {
+  if (!canViewAllBranches && branchIds.length === 0) return { count: 0 };
+  const conditions = [
+    eq(workOrders.assignedTo, userId),
+    eq(workOrders.workStatus, "DONE"),
+    sql`date(${workOrders.completedAt}, '+7 hours') >= date('now', '+7 hours', 'start of month')`,
+    sql`date(${workOrders.completedAt}, '+7 hours') <= date('now', '+7 hours')`,
+  ];
+  if (!canViewAllBranches)
+    conditions.push(inArray(workOrders.branchId, branchIds));
+  const [summary] = await db
+    .select({ count: count() })
+    .from(workOrders)
+    .where(and(...conditions));
+  return { count: summary.count };
+}
+
 export async function receivablesSummary(
   db: DrizzleD1Database,
   params: {

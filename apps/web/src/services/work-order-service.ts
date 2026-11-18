@@ -4,6 +4,7 @@ import type {
   BulkSettleInput,
   ReassignWorkOrderInput,
   ReceivablesPage,
+  CompletedWorkOrdersSummary,
 } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
@@ -61,6 +62,10 @@ export type WorkOrderUpdatePayload = {
 };
 
 export const workOrderService = {
+  myCompletedSummary: () =>
+    api
+      .get<{ data: CompletedWorkOrdersSummary }>("/api/work-orders/summary/me")
+      .then((r) => r.data.data),
   receivables: (params: {
     branchId?: number;
     cursor?: string;

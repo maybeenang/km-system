@@ -137,6 +137,10 @@ Authorization: Bearer {{token}}
 DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
 Authorization: Bearer {{token}}
 
+### Work Orders - Count own completed work from the start of this month through today (Jakarta)
+GET {{baseUrl}}/api/work-orders/summary/me
+Authorization: Bearer {{token}}
+
 ### Work Orders - List (branch scoped; own created/assigned work unless wo-view_all or wo-assign; price requires wo-view_price)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}

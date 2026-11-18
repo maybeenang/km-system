@@ -1,4 +1,9 @@
-import { getInitials, formatRupiah } from "@/lib/format";
+import {
+  getInitials,
+  formatDate,
+  formatJakartaDate,
+  formatRupiah,
+} from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
@@ -6,7 +11,10 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useProfitQuery } from "@/hooks/use-expenses";
-import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
+import {
+  useReceivablesSummary,
+  useWorkOrdersInfiniteQuery,
+} from "@/hooks/use-work-orders";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +38,20 @@ export function AdminHomePage() {
   const { params, setFilters } = useUrlFilters();
   const selectedBranchId = positiveIdParam(params, "branchId");
 
-  const { data: profit } = useProfitQuery(selectedBranchId);
+  const today = formatJakartaDate(new Date());
+  const canViewReceivables = hasPermission(PERMISSIONS.EXP_VIEW_ALL);
+  const receivables = useReceivablesSummary(
+    selectedBranchId,
+    canViewReceivables,
+  );
+  const { data: profit, isError: profitError } = useProfitQuery(
+    selectedBranchId,
+    true,
+    {
+      startDate: `${today.slice(0, 7)}-01`,
+      endDate: today,
+    },
+  );
   const { data: rejectedPages } = useWorkOrdersInfiniteQuery(
     { branchId: selectedBranchId, workStatus: "REJECTED" },
     5,
@@ -90,25 +111,49 @@ export function AdminHomePage() {
         <div className="space-y-4 rounded-[26px] bg-foreground p-5 text-card shadow-[0_12px_24px_rgba(22,21,15,0.14)]">
           <div className="flex items-center justify-between text-xs text-card/70">
             <span>Kas bersih</span>
-            <span>Periode berjalan</span>
+            <span>1 – {formatDate(today)}</span>
           </div>
           <p className="font-display text-[40px] leading-none font-bold tracking-tight tabular-nums">
-            {formatRupiah(profit?.netProfit ?? 0)}
+            {profit ? formatRupiah(profit.netProfit) : "—"}
           </p>
           <div className="divide-y divide-card/15 border-t border-card/15 pt-2">
             <div className="flex items-center justify-between py-2.5 text-sm">
               <span className="text-card/80">Total cash in</span>
               <span className="font-display text-lg font-semibold tabular-nums">
-                {formatRupiah(profit?.totalIncome ?? 0)}
+                {profit ? formatRupiah(profit.totalIncome) : "—"}
               </span>
             </div>
             <div className="flex items-center justify-between py-2.5 text-sm">
               <span className="text-card/80">Pengeluaran</span>
               <span className="font-display text-lg font-semibold tabular-nums">
-                - {formatRupiah(profit?.totalExpense ?? 0)}
+                {profit ? `- ${formatRupiah(profit.totalExpense)}` : "—"}
               </span>
             </div>
+            {canViewReceivables && (
+              <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="text-card/80">Piutang / N/A</p>
+                  <p className="text-xs text-card/60">
+                    {receivables.isError
+                      ? "Gagal memuat piutang"
+                      : receivables.data
+                        ? `${receivables.data.count} pekerjaan · semua periode`
+                        : "Memuat piutang..."}
+                  </p>
+                </div>
+                <span className="shrink-0 font-display text-lg font-semibold tabular-nums">
+                  {receivables.data?.total != null
+                    ? formatRupiah(receivables.data.total)
+                    : "—"}
+                </span>
+              </div>
+            )}
           </div>
+          {profitError && (
+            <p role="alert" className="text-xs text-card/80">
+              Gagal memuat ringkasan kas.
+            </p>
+          )}
         </div>
 
         {/* Perlu Tindakan */}

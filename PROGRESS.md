@@ -5,8 +5,8 @@ Catatan handoff berdasarkan pembacaan source code terhadap `PRD.md`. Status di b
 ## Ringkasan
 
 - Aplikasi memiliki alur dasar autentikasi, work order, keuangan/piutang, tutup buku, absensi, dan pengaturan. Sejumlah area masih parsial atau memerlukan penguatan akses dan verifikasi.
-- Otorisasi work order dan foto telah diperkuat di source; verifikasi runtime negatif masih diperlukan. Akurasi angka beranda, pelacakan lokasi end-to-end, pemasukan non-WO di web, chart, dan beberapa fitur kontrol sistem masih perlu ditangani.
-- Commit fitur terkini: `feat: handle unauthorized frontend routes`, menambahkan guard permission dan halaman akses ditolak pada frontend. Commit sebelumnya memperkuat akses work order/foto dan menyederhanakan pemilih cabang beranda admin.
+- Otorisasi work order dan foto telah diperkuat di source; verifikasi runtime negatif masih diperlukan. Perhitungan periode beranda telah diperbaiki; pelacakan lokasi end-to-end, pemasukan non-WO di web, chart, dan beberapa fitur kontrol sistem masih perlu ditangani.
+- Commit terkini: `fix: align dashboard metrics with current period`, memperbaiki periode dan angka beranda serta menambahkan piutang. Commit sebelumnya menambahkan guard permission frontend dan penguatan akses work order/foto.
 
 ## Struktur dan data
 
@@ -45,16 +45,15 @@ Catatan handoff berdasarkan pembacaan source code terhadap `PRD.md`. Status di b
 
 - UI karyawan dan API menyediakan check-in, jeda/lanjut, serta check-out. API dapat menyimpan lokasi selama status `CHECKED_IN` dan mengembalikan lokasi terakhir karyawan aktif/jeda dalam cakupan cabang.
 - Belum ditemukan pengambilan atau pengiriman geolocation dari web. UI tetap menyebut pelacakan aktif saat check-in; route `/locations` belum terdaftar walaupun ada navigasi menuju route itu. Endpoint lokasi saat ini mengembalikan titik terakhir, belum menyediakan riwayat rute untuk peta.
-- Beranda admin menampilkan kas, pekerjaan ditolak, dan aksi cepat; pemilih cabang ditampilkan hanya jika tersedia lebih dari satu cabang. Beranda karyawan menampilkan absensi, tugas, dan pekerjaan terakhir. Chart pemasukan/pengeluaran, tren pekerjaan, dan performa karyawan sesuai PRD belum ditemukan.
+- Beranda admin menampilkan rentang tanggal 1 sampai hari ini waktu Jakarta, kas, serta piutang/N/A terbuka dari semua periode sesuai izin dan cakupan cabang; juga menampilkan pekerjaan ditolak dan aksi cepat. Pemilih cabang ditampilkan hanya jika tersedia lebih dari satu cabang. Beranda karyawan menampilkan absensi, tugas, dan pekerjaan terakhir. Angka selesai bulan ini memakai `GET /api/work-orders/summary/me`, yang menghitung seluruh WO `DONE` milik penerima berdasarkan `completedAt` dan cakupan cabang, tanpa bergantung pada pagination. Chart pemasukan/pengeluaran, tren pekerjaan, dan performa karyawan sesuai PRD belum ditemukan.
 - Web memiliki halaman profil, CMS, cabang, user, role, permission, dan audit log. API RBAC menyediakan daftar role/permission, tambah role, serta ubah permission role; CRUD role/permission lengkap sesuai PRD belum tersedia. Tombol profil `Ganti sandi` menuju `/change-password`, tetapi route tersebut belum terdaftar.
 - `apps/web/vite.config.ts` mengonfigurasi `vite-plugin-pwa` dan manifest. Kemampuan install/offline pada perangkat belum diverifikasi dalam audit ini.
 
 ## Temuan yang perlu ditangani
 
 1. **Verifikasi otorisasi WO.** Pembatasan baru pada list/detail/create/update/foto dan status memerlukan pengujian runtime, terutama lintas cabang, role kustom, perubahan penugasan bersamaan, dan alur penyelesaian/pembayaran. Migrasi telah diterapkan lokal, belum pada database lain.
-2. **Akurasi indikator beranda.** Beranda admin memanggil `useProfitQuery` tanpa rentang tanggal namun menulis “Periode berjalan”. Beranda karyawan menghitung WO `DONE` yang dimuat pada halaman pertama (limit 10), tanpa filter bulan, tetapi menulis “Selesai bulan ini”.
-3. **Otorisasi lokasi/absensi.** `GET /api/locations` terautentikasi dan scoped ke cabang, tetapi tidak memakai permission khusus pemantauan. Check-in menerima `branchId` tanpa pemeriksaan keanggotaan cabang yang terlihat pada route/service. Validasi koordinat saat ini hanya memeriksa string tidak kosong.
-4. **PRD yang belum lengkap.** Tracking end-to-end dan rute, pemasukan non-WO pada web, chart, login nomor HP, pilihan remember-me, dan CRUD role/permission lengkap masih memerlukan implementasi atau keputusan produk. Pastikan alur akses lokasi sesuai permission dan kapabilitas platform yang dipilih.
+2. **Otorisasi lokasi/absensi.** `GET /api/locations` terautentikasi dan scoped ke cabang, tetapi tidak memakai permission khusus pemantauan. Check-in menerima `branchId` tanpa pemeriksaan keanggotaan cabang yang terlihat pada route/service. Validasi koordinat saat ini hanya memeriksa string tidak kosong.
+3. **PRD yang belum lengkap.** Tracking end-to-end dan rute, pemasukan non-WO pada web, chart, login nomor HP, pilihan remember-me, dan CRUD role/permission lengkap masih memerlukan implementasi atau keputusan produk. Pastikan alur akses lokasi sesuai permission dan kapabilitas platform yang dipilih.
 
 ## Verifikasi dan batasannya
 

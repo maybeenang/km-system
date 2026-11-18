@@ -21,6 +21,7 @@ import {
   acceptWorkOrder,
   addWorkOrderPhoto,
   createWorkOrder,
+  countMyCompletedThisMonth,
   deleteWorkOrder,
   listWorkOrderPhotos,
   listWorkOrders,
@@ -71,6 +72,18 @@ function getWoUserFlags(user: JwtUserPayload) {
       user.permissions.includes(PERMISSIONS.WO_EDIT_PRICE),
   };
 }
+
+woRoute.get("/summary/me", async (c) => {
+  const access = workOrderAccess(c.get("user"));
+  return c.json({
+    data: await countMyCompletedThisMonth(
+      drizzle(c.env.DB),
+      access.userId,
+      access.canViewAllBranches,
+      c.get("user").branchIds,
+    ),
+  });
+});
 
 woRoute.get(
   "/receivables",

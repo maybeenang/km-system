@@ -13,6 +13,7 @@ import {
 } from "@/hooks/use-home";
 import {
   useAcceptWorkOrderMutation,
+  useMyCompletedWorkOrdersSummary,
   useWorkOrdersInfiniteQuery,
 } from "@/hooks/use-work-orders";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function KaryawanHomePage() {
   const pauseMutation = usePauseMutation();
   const checkOutMutation = useCheckOutMutation();
   const acceptWoMutation = useAcceptWorkOrderMutation();
+  const completedSummary = useMyCompletedWorkOrdersSummary(user?.id);
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
   const [detailWoId, setDetailWoId] = useState<number | null>(null);
@@ -130,13 +132,17 @@ export function KaryawanHomePage() {
                 status === "CHECKED_IN" && "text-foreground",
               )}
             >
-              {doneWos.length}
+              {completedSummary.data?.count ?? "—"}
             </span>
             <div>
               <p className="text-sm font-bold text-foreground">
                 Selesai bulan ini
               </p>
-              <p className="text-xs text-muted-foreground">Periode berjalan</p>
+              <p className="text-xs text-muted-foreground">
+                {completedSummary.isError
+                  ? "Gagal memuat jumlah"
+                  : "Periode berjalan"}
+              </p>
             </div>
           </div>
 

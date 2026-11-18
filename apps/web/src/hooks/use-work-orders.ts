@@ -27,6 +27,14 @@ export function useWorkOrderQuery(id: number | undefined) {
   });
 }
 
+export function useMyCompletedWorkOrdersSummary(userId?: number) {
+  return useQuery({
+    queryKey: ["work-orders", "summary", "me", userId],
+    queryFn: workOrderService.myCompletedSummary,
+    enabled: userId !== undefined,
+  });
+}
+
 export function useReceivablesSummary(branchId?: number, enabled = true) {
   return useQuery({
     queryKey: ["work-orders", "receivables-summary", branchId],

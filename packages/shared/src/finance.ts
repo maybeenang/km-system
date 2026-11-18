@@ -155,3 +155,5 @@ export type ClosingTransactionsPage = {
   nextCursor: string | null;
   hasMore: boolean;
 };
+
+export type CompletedWorkOrdersSummary = { count: number };
