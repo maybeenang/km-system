@@ -5,6 +5,9 @@ import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
+import { useLocationTrackingStore } from "@/stores/location-tracking-store";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { getApiErrorMessage } from "@/lib/error";
 import {
   useAttendanceMeQuery,
   useCheckInMutation,
@@ -24,12 +27,14 @@ import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
+import { WorkOrderListItem } from "@/components/work-orders/work-order-list-item";
 import { woClientTitle } from "@/lib/format";
 import type { WorkOrderItem } from "@/services/work-order-service";
 
 export function KaryawanHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const trackingState = useLocationTrackingStore((s) => s.state);
   const { data: attendance } = useAttendanceMeQuery();
   const checkInMutation = useCheckInMutation();
   const pauseMutation = usePauseMutation();
@@ -60,13 +65,14 @@ export function KaryawanHomePage() {
   const latestDoneWos = doneWos.slice(0, 5);
   const detailWo =
     detailWoId !== null
-      ? (doneWos.find((w) => w.id === detailWoId) ?? null)
+      ? ([...doneWos, ...doingWos, ...assignedWos].find(
+          (w) => w.id === detailWoId,
+        ) ?? null)
       : null;
   const taskCount = assignedWos.length + doingWos.length;
 
   if (!user) return null;
 
-  const defaultBranchId = user.branchIds[0] ?? 1;
   const status = attendance?.status ?? "CHECKED_OUT";
 
   return (
@@ -151,8 +157,8 @@ export function KaryawanHomePage() {
               type="button"
               size="lg"
               className="w-full"
-              disabled={checkInMutation.isPending}
-              onClick={() => checkInMutation.mutate(defaultBranchId)}
+              disabled={checkInMutation.isPending || !user.branchIds.length}
+              onClick={() => checkInMutation.mutate()}
             >
               <LogIn className="h-5 w-5" />
               <span>
@@ -196,6 +202,27 @@ export function KaryawanHomePage() {
               </Button>
             </div>
           )}
+          {!user.branchIds.length && status === "CHECKED_OUT" && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                Belum ada cabang untuk check-in. Hubungi administrator.
+              </AlertDescription>
+            </Alert>
+          )}
+          {(checkInMutation.isError ||
+            pauseMutation.isError ||
+            checkOutMutation.isError) && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {getApiErrorMessage(
+                  checkInMutation.error ??
+                    pauseMutation.error ??
+                    checkOutMutation.error,
+                  "Gagal memperbarui absensi.",
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
 
           <div
             className={cn(
@@ -206,7 +233,17 @@ export function KaryawanHomePage() {
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span>
               {status === "CHECKED_IN"
-                ? "Pelacakan lokasi aktif"
+                ? trackingState === "active"
+                  ? "Lokasi dibagikan saat aplikasi terbuka dan terlihat"
+                  : trackingState === "denied"
+                    ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser."
+                    : trackingState === "unavailable"
+                      ? "Lokasi tidak tersedia. Periksa GPS perangkat."
+                      : trackingState === "error"
+                        ? "Lokasi belum terkirim. Periksa koneksi internet."
+                        : trackingState === "hidden"
+                          ? "Lokasi dijeda saat aplikasi tidak terlihat."
+                          : "Menyiapkan lokasi..."
                 : status === "PAUSED"
                   ? "Pelacakan lokasi dijeda"
                   : "Lokasi baru dibagikan setelah kamu check-in"}
@@ -223,68 +260,20 @@ export function KaryawanHomePage() {
             </div>
 
             <div className="space-y-3">
-              {doingWos.map((wo) => (
-                <SurfaceCard key={wo.id} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="progress">Sedang dikerjakan</Badge>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      #{wo.id}
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-base font-bold text-foreground">
-                      {wo.plateNumber}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {wo.vehicleInfo || wo.description || "-"}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    className="w-full"
-                    onClick={() => setCompletingWo(wo)}
-                  >
-                    <span>Selesaikan</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </SurfaceCard>
-              ))}
-              {assignedWos.map((wo) => (
-                <SurfaceCard key={wo.id} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="info">Menunggu konfirmasi</Badge>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      #{wo.id}
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-base font-bold text-foreground">
-                      {wo.plateNumber}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {wo.vehicleInfo || wo.description || "-"}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="flex-1"
-                      disabled={acceptWoMutation.isPending}
-                      onClick={() => setRejectingWo(wo)}
-                    >
-                      Tolak
-                    </Button>
-                    <Button
-                      type="button"
-                      className="flex-1"
-                      disabled={acceptWoMutation.isPending}
-                      onClick={() => acceptWoMutation.mutate(wo.id)}
-                    >
-                      <span>Terima tugas</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </div>
+              {[...doingWos, ...assignedWos].map((wo) => (
+                <SurfaceCard key={wo.id}>
+                  <WorkOrderListItem
+                    workOrder={wo}
+                    userId={Number(user.id)}
+                    isSelecting={false}
+                    selected={false}
+                    acceptPending={acceptWoMutation.isPending}
+                    onOpen={() => setDetailWoId(wo.id)}
+                    onToggleSelection={() => {}}
+                    onAccept={() => acceptWoMutation.mutate(wo.id)}
+                    onReject={() => setRejectingWo(wo)}
+                    onComplete={() => setCompletingWo(wo)}
+                  />
                 </SurfaceCard>
               ))}
             </div>

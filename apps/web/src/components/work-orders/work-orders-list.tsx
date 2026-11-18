@@ -15,7 +15,8 @@ export function WorkOrdersSearch({ model }: { model: WorkOrdersPageModel }) {
           type="search"
           value={model.search}
           onChange={(e) => model.changeSearch(e.target.value)}
-          placeholder="Cari plat nomor, kendaraan..."
+          aria-label="Cari pekerjaan berdasarkan client, showroom, pelaksana, plat nomor, atau kendaraan"
+          placeholder="Cari client, showroom, pelaksana..."
           className="h-12 rounded-2xl bg-card pl-11"
         />
       </div>

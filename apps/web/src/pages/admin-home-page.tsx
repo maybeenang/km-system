@@ -223,12 +223,14 @@ export function AdminHomePage() {
               description="Rekap & kunci periode bulanan"
               onClick={() => navigate("/expenses?tab=closings")}
             />
-            <SettingsMenuItem
-              icon={MapPin}
-              title="Pantau lokasi"
-              description="Lihat posisi karyawan aktif"
-              onClick={() => navigate("/locations")}
-            />
+            {hasPermission(PERMISSIONS.LOCATION_VIEW) && (
+              <SettingsMenuItem
+                icon={MapPin}
+                title="Pantau lokasi"
+                description="Lihat posisi karyawan aktif"
+                onClick={() => navigate("/locations")}
+              />
+            )}
           </SurfaceCard>
         </section>
       </div>

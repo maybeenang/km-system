@@ -98,7 +98,7 @@ export function WorkOrderListItem({
           )}
           <WorkStatusBadge status={workOrder.workStatus} />
           <PaymentStatusBadge status={workOrder.paymentStatus} />
-          {workOrder.assignedToName && (
+          {workOrder.assignedToName && workOrder.assignedTo !== userId && (
             <span className="text-xs text-muted-foreground">
               {workOrder.assignedToName}
             </span>

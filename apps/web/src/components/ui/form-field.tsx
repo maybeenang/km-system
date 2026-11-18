@@ -6,12 +6,7 @@ import {
   type FieldPath,
   type FieldValues,
 } from "react-hook-form";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "./field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "./field";
 import { Input } from "./input";
 
 type FormFieldProps<
@@ -23,7 +18,7 @@ type FormFieldProps<
   label: string;
   description?: string;
   forceInvalid?: boolean;
-  /** Renders a red asterisk next to the label (visual only; validation is Zod's job). */
+  /** Displays the required indicator; validation is handled by Zod. */
   required?: boolean;
   renderInput?: (params: {
     field: ControllerRenderProps<TFieldValues, TName>;
@@ -62,7 +57,7 @@ export function FormField<
           <Field data-invalid={isInvalid || undefined}>
             <FieldLabel htmlFor={fieldId}>
               {label}
-              {required && <span className="ml-0.5 text-destructive">*</span>}
+              {required && <span className="text-destructive">wajib</span>}
             </FieldLabel>
             {renderInput ? (
               renderInput({ field, isInvalid, id: fieldId })

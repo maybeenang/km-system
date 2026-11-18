@@ -42,6 +42,7 @@ const createWoSchema = z.object({
   description: z.string().optional().nullable(),
   totalAmount: z.coerce.number().int().min(0).optional(),
   assignedTo: z.coerce.number().int().positive().optional().nullable(),
+  paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]).optional(),
 });
 
 const updateWoSchema = z.object({
@@ -246,6 +247,24 @@ woRoute.post("/", async (c) => {
   }
 
   const access = workOrderAccess(user);
+  if (input.paymentStatus && input.paymentStatus !== "NA") {
+    if (input.assignedTo && input.assignedTo !== access.userId)
+      return c.json(
+        {
+          error: "Status pembayaran hanya dapat dipilih untuk laporan sendiri",
+        },
+        400,
+      );
+    const permission =
+      input.paymentStatus === "LUNAS"
+        ? PERMISSIONS.WO_STATUS_LUNAS
+        : PERMISSIONS.WO_STATUS_HUTANG;
+    if (
+      user.roleName !== "super-admin" &&
+      !user.permissions.includes(permission)
+    )
+      return c.json({ error: `Forbidden: ${permission} required` }, 403);
+  }
   if (!access.canViewAllBranches && !user.branchIds.includes(input.branchId))
     return c.json({ error: "Cabang di luar akses Anda" }, 403);
   if (input.assignedTo && input.assignedTo !== access.userId) {

@@ -1,11 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  ClipboardList,
-  Home,
-  MapPin,
-  User,
-  Wallet,
-} from "lucide-react";
+import { ClipboardList, Home, MapPin, User, Wallet } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -35,7 +29,7 @@ export function BottomNav() {
       icon: MapPin,
       label: "Lokasi",
       path: "/locations",
-      show: hasPermission(PERMISSIONS.BRANCH_VIEW_ALL),
+      show: hasPermission(PERMISSIONS.LOCATION_VIEW),
     },
     { icon: User, label: "Profil", path: "/profile", show: true },
   ].filter((item) => item.show);
@@ -60,7 +54,7 @@ export function BottomNav() {
                 "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 active
                   ? "bg-primary text-primary-foreground"
-                  : "text-card/70 hover:text-card"
+                  : "text-card/70 hover:text-card",
               )}
             >
               <Icon className="h-5 w-5" />

@@ -50,6 +50,7 @@ export type WorkOrderCreatePayload = {
   description?: string | null;
   totalAmount?: number;
   assignedTo?: number | null;
+  paymentStatus?: "NA" | "HUTANG" | "LUNAS";
 };
 
 export type WorkOrderUpdatePayload = {
@@ -125,6 +126,8 @@ export const workOrderService = {
         form.append("totalAmount", String(payload.totalAmount));
       if (payload.assignedTo)
         form.append("assignedTo", String(payload.assignedTo));
+      if (payload.paymentStatus)
+        form.append("paymentStatus", payload.paymentStatus);
       if (files.before)
         form.append("before", await compressImage(files.before));
       if (files.after) form.append("after", await compressImage(files.after));

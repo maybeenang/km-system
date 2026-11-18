@@ -19,6 +19,22 @@ export function useUsersInfiniteQuery(limit = 20) {
   });
 }
 
+export function useAllUsersQuery() {
+  return useQuery({
+    queryKey: ["users", "all"],
+    queryFn: async () => {
+      const users = [];
+      let cursor: number | undefined;
+      do {
+        const page = await userService.list(cursor, 100);
+        users.push(...page.data);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+      return users;
+    },
+  });
+}
+
 export function useCreateUserMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -35,8 +51,8 @@ export function useUpdateUserMutation(onSuccess?: () => void) {
   return useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: UpdateUserPayload }) =>
       userService.update(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["users"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
       onSuccess?.();
     },
   });

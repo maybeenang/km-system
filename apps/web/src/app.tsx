@@ -20,11 +20,14 @@ import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
 import { BranchesPage } from "./pages/branches-page";
+import { BranchDetailPage } from "./pages/branch-detail-page";
 import { UsersPage } from "./pages/users-page";
 import { RolesPage } from "./pages/roles-page";
 import { PermissionsPage } from "./pages/permissions-page";
 import { AuditLogsPage } from "./pages/audit-logs-page";
 import { AccessDenied } from "./components/layout/access-denied";
+import { LocationTracker } from "./components/layout/location-tracker";
+import { LocationsPage } from "./pages/locations-page";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -88,6 +91,7 @@ export function App() {
 
   return (
     <BrowserRouter>
+      <LocationTracker />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route
@@ -99,6 +103,14 @@ export function App() {
           }
         />
         <Route path="/expenses" element={<FinanceRoute />} />
+        <Route
+          path="/locations"
+          element={
+            <ProtectedRoute anyOf={[PERMISSIONS.LOCATION_VIEW]}>
+              <LocationsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/closings/:id"
           element={
@@ -160,6 +172,14 @@ export function App() {
           element={
             <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <UsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/branches/:id"
+          element={
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+              <BranchDetailPage />
             </ProtectedRoute>
           }
         />

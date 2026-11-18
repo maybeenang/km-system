@@ -64,6 +64,13 @@
       "when": 1794997309605,
       "tag": "0008_work_order_view_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794998924265,
+      "tag": "0009_location_view_permission",
+      "breakpoints": true
     }
   ]
 }

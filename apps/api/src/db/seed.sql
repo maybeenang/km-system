@@ -22,17 +22,19 @@ INSERT OR IGNORE INTO permissions (id, slug, description) VALUES
 
 INSERT OR IGNORE INTO permissions (slug, description)
 VALUES ('wo-view_all', 'View work orders in accessible branches');
+INSERT OR IGNORE INTO permissions (slug, description)
+VALUES ('location-view', 'View employee locations in accessible branches');
 
 -- Seed Role Permissions (roles resolved by name, not fixed id)
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
   SELECT r.id, p.id FROM roles r, permissions p
   WHERE r.name = 'super-admin'
-  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','cms-manage_access','wo-assign','wo-view_price','wo-view_all');
+  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','cms-manage_access','wo-assign','wo-view_price','wo-view_all','location-view');
 
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
   SELECT r.id, p.id FROM roles r, permissions p
   WHERE r.name = 'owner'
-  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','wo-assign','wo-view_price','wo-view_all');
+  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','wo-assign','wo-view_price','wo-view_all','location-view');
 
 -- karyawan: self-report own work only
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id)

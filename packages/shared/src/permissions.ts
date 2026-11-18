@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   EXP_VIEW_ALL: "exp-view_all",
   REPORT_VIEW_PROFIT: "report-view_profit",
   BRANCH_VIEW_ALL: "branch-view_all",
+  LOCATION_VIEW: "location-view",
   CMS_MANAGE_ACCESS: "cms-manage_access",
 } as const;
 

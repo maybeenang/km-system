@@ -261,11 +261,6 @@ export function EditWorkOrderSheet({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-foreground">Foto</p>
-              {wo.afterPhotoCount === 0 && (
-                <p className="text-xs text-destructive">
-                  Foto after wajib sebelum selesai
-                </p>
-              )}
             </div>
             <div className="space-y-3">
               <div className="space-y-2">

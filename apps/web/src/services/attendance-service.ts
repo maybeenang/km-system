@@ -14,9 +14,9 @@ export const attendanceService = {
     api
       .get<{ data: Attendance | null }>("/api/attendances/me")
       .then((r) => r.data.data),
-  checkIn: (branchId: number) =>
+  checkIn: () =>
     api
-      .post<{ data: Attendance }>("/api/attendances/check-in", { branchId })
+      .post<{ data: Attendance }>("/api/attendances/check-in")
       .then((r) => r.data.data),
   pause: () =>
     api

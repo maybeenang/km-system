@@ -50,6 +50,7 @@ const createWorkOrderSchema = z.object({
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
+  paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]),
 });
 
 type CreateWorkOrderForm = z.infer<typeof createWorkOrderSchema>;
@@ -68,6 +69,8 @@ export function CreateWorkOrderSheet({
   const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
   const canEditPrice = hasPermission(PERMISSIONS.WO_EDIT_PRICE);
+  const canStatusHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
+  const canStatusLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
   const userId = user ? Number(user.id ?? 0) : 0;
 
   const { data: branchPages } = useBranchesInfiniteQuery(100);
@@ -102,6 +105,7 @@ export function CreateWorkOrderSheet({
       vehicleInfo: "",
       description: "",
       assignedTo: "",
+      paymentStatus: "NA",
     },
   });
 
@@ -119,6 +123,7 @@ export function CreateWorkOrderSheet({
         vehicleInfo: "",
         description: "",
         assignedTo: "",
+        paymentStatus: "NA",
         ...(singleBranchId ? { branchId: singleBranchId } : {}),
         ...(canViewPrice && basePriceSetting?.value
           ? { totalAmount: Number(basePriceSetting.value) }
@@ -170,6 +175,7 @@ export function CreateWorkOrderSheet({
         vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
         description: v.description?.trim() ? v.description.trim() : null,
         totalAmount: canViewPrice && canEditPrice ? v.totalAmount : undefined,
+        paymentStatus: !isAssignFlow ? v.paymentStatus : undefined,
         assignedTo:
           isAssignFlow && typeof v.assignedTo === "number"
             ? v.assignedTo
@@ -373,6 +379,31 @@ export function CreateWorkOrderSheet({
               inputMode="numeric"
               required
               placeholder={String(basePriceSetting?.value ?? "150000")}
+            />
+          )}
+          {!isAssignFlow && (canStatusHutang || canStatusLunas) && (
+            <FormField
+              control={form.control}
+              name="paymentStatus"
+              label="Status pembayaran"
+              description="Menandai Lunas otomatis mencatat transaksi masuk ke keuangan."
+              renderInput={({ field, id }) => (
+                <NativeSelect
+                  id={id}
+                  value={field.value}
+                  onChange={(event) => field.onChange(event.target.value)}
+                >
+                  <NativeSelectOption value="NA">N/A</NativeSelectOption>
+                  {canStatusHutang && (
+                    <NativeSelectOption value="HUTANG">
+                      Hutang
+                    </NativeSelectOption>
+                  )}
+                  {canStatusLunas && (
+                    <NativeSelectOption value="LUNAS">Lunas</NativeSelectOption>
+                  )}
+                </NativeSelect>
+              )}
             />
           )}
         </FieldGroup>

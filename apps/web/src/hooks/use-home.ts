@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attendanceService } from "@/services/attendance-service";
+import { useAuthStore } from "@/stores/auth-store";
 
 export function useAttendanceMeQuery() {
+  const userId = useAuthStore((s) => s.user?.id);
   return useQuery({
-    queryKey: ["attendance", "me"],
+    queryKey: ["attendance", "me", userId],
     queryFn: attendanceService.getMe,
+    enabled: userId !== undefined,
   });
 }
 

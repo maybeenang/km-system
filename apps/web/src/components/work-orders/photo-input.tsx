@@ -61,7 +61,7 @@ type PhotoInputProps = {
   /** Newly picked local file (create mode / replacement preview). */
   file?: File | null;
   timestamp?: string | null;
-  /** Marks the slot as required (red asterisk in the caption). */
+  /** Marks the slot as required. */
   required?: boolean;
   /** Inline error message shown under the caption; tile gets a red ring. */
   error?: string | null;
@@ -97,7 +97,7 @@ export function PhotoInput({
       <div className="flex items-baseline justify-between px-0.5">
         <span className="text-xs font-semibold text-foreground">
           {label}
-          {required && <span className="ml-0.5 text-destructive">*</span>}
+          {required && <span className="ml-1 text-destructive">wajib</span>}
         </span>
         {timestamp && (
           <span className="font-mono text-[10px] text-muted-foreground">

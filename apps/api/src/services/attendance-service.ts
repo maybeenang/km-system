@@ -5,7 +5,7 @@ import { logAudit } from "../lib/audit";
 
 export async function getActiveAttendance(
   db: DrizzleD1Database,
-  userId: number
+  userId: number,
 ) {
   const [active] = await db
     .select()
@@ -13,8 +13,8 @@ export async function getActiveAttendance(
     .where(
       and(
         eq(attendances.userId, userId),
-        inArray(attendances.status, ["CHECKED_IN", "PAUSED"])
-      )
+        inArray(attendances.status, ["CHECKED_IN", "PAUSED"]),
+      ),
     )
     .orderBy(desc(attendances.id))
     .limit(1);
@@ -25,25 +25,31 @@ export async function getActiveAttendance(
 export async function checkInUser(
   db: DrizzleD1Database,
   userId: number,
-  branchId: number
+  branchIds: number[],
 ) {
   const existing = await getActiveAttendance(db, userId);
   if (existing) return { conflict: true as const, data: null };
 
-  const [created] = await db
+  const created = await db
     .insert(attendances)
-    .values({ userId, branchId, status: "CHECKED_IN" })
+    .values(
+      branchIds.map((branchId) => ({
+        userId,
+        branchId,
+        status: "CHECKED_IN" as const,
+      })),
+    )
     .returning();
 
   await logAudit(db, {
     userId,
     action: "CHECK_IN",
     entity: "attendances",
-    entityId: created.id,
-    payload: { branchId },
+    entityId: created[0].id,
+    payload: { branchIds },
   });
 
-  return { conflict: false as const, data: created };
+  return { conflict: false as const, data: created[0] };
 }
 
 export async function togglePauseUser(db: DrizzleD1Database, userId: number) {
@@ -54,7 +60,12 @@ export async function togglePauseUser(db: DrizzleD1Database, userId: number) {
   const [updated] = await db
     .update(attendances)
     .set({ status: nextStatus })
-    .where(eq(attendances.id, active.id))
+    .where(
+      and(
+        eq(attendances.userId, userId),
+        inArray(attendances.status, ["CHECKED_IN", "PAUSED"]),
+      ),
+    )
     .returning();
 
   await logAudit(db, {
@@ -77,7 +88,12 @@ export async function checkOutUser(db: DrizzleD1Database, userId: number) {
       status: "CHECKED_OUT",
       checkedOutAt: new Date().toISOString(),
     })
-    .where(eq(attendances.id, active.id))
+    .where(
+      and(
+        eq(attendances.userId, userId),
+        inArray(attendances.status, ["CHECKED_IN", "PAUSED"]),
+      ),
+    )
     .returning();
 
   await logAudit(db, {

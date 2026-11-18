@@ -1,24 +1,18 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronRight, Plus } from "lucide-react";
-import type { Branch } from "@/services/branch-service";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { CreateBranchSheet } from "@/components/branches/create-branch-sheet";
-import { EditBranchSheet } from "@/components/branches/edit-branch-sheet";
 
 export function BranchesPage() {
   const [showCreate, setShowCreate] = useState(false);
-  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+  const navigate = useNavigate();
 
-  const {
-    data,
-    isLoading,
-    hasNextPage,
-    fetchNextPage,
-    isFetchingNextPage,
-  } = useBranchesInfiniteQuery(20);
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useBranchesInfiniteQuery(20);
 
   const branches = data?.pages.flatMap((p) => p.data) ?? [];
 
@@ -50,7 +44,7 @@ export function BranchesPage() {
               <button
                 key={branch.id}
                 type="button"
-                onClick={() => setEditingBranch(branch)}
+                onClick={() => navigate(`/settings/branches/${branch.id}`)}
                 className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
               >
                 <div className="min-w-0 space-y-1">
@@ -90,10 +84,6 @@ export function BranchesPage() {
         </Button>
 
         <CreateBranchSheet open={showCreate} onOpenChange={setShowCreate} />
-        <EditBranchSheet
-          branch={editingBranch}
-          onClose={() => setEditingBranch(null)}
-        />
       </div>
     </div>
   );

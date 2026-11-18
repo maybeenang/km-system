@@ -145,6 +145,10 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
+### Work Orders - Search client, showroom, assignee, plate number, or vehicle
+GET {{baseUrl}}/api/work-orders?q=Budi&limit=20
+Authorization: Bearer {{token}}
+
 ### Work Orders - Detail (same branch and ownership/team-view rules as list)
 GET {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
@@ -168,7 +172,7 @@ Content-Type: application/json
   "assignedTo": 2
 }
 
-### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE with completedAt, after photo required
+### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE; after photo required, paymentStatus requires the corresponding permission
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=WebAppBoundary
@@ -190,7 +194,11 @@ Content-Disposition: form-data; name="description"
 
 Jarum speedometer mati
 --WebAppBoundary
-Content-Disposition: form-data; name="photo"; filename="after.jpg"
+Content-Disposition: form-data; name="paymentStatus"
+
+LUNAS
+--WebAppBoundary
+Content-Disposition: form-data; name="after"; filename="after.jpg"
 Content-Type: image/jpeg
 
 < ./../../Downloads/after.jpg
@@ -325,14 +333,9 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/attendances/me
 Authorization: Bearer {{token}}
 
-### Attendances - Check-in
+### Attendances - Check-in to all branches assigned to the user
 POST {{baseUrl}}/api/attendances/check-in
 Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{
-  "branchId": 1
-}
 
 ### Attendances - Pause / Resume
 POST {{baseUrl}}/api/attendances/pause
@@ -342,7 +345,7 @@ Authorization: Bearer {{token}}
 POST {{baseUrl}}/api/attendances/check-out
 Authorization: Bearer {{token}}
 
-### Locations - Send GPS
+### Locations - Send GPS while checked in (latitude -90..90, longitude -180..180)
 POST {{baseUrl}}/api/locations
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -352,8 +355,12 @@ Content-Type: application/json
   "lng": "106.816666"
 }
 
-### Locations - List Active
-GET {{baseUrl}}/api/locations
+### Locations - Latest attendance per employee and branch (requires location-view; scoped, paginated)
+GET {{baseUrl}}/api/locations?branchId=1&limit=50
+Authorization: Bearer {{token}}
+
+### Locations - Recorded points for one employee on a Jakarta calendar date (requires location-view; scoped, paginated)
+GET {{baseUrl}}/api/locations/users/1/history?branchId=1&date=2026-11-18&limit=100
 Authorization: Bearer {{token}}
 
 ### Closings - List

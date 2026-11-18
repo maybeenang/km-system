@@ -41,6 +41,7 @@ export type WorkOrderCreateInput = {
   description?: string | null;
   totalAmount?: number;
   assignedTo?: number | null;
+  paymentStatus?: "NA" | "HUTANG" | "LUNAS";
 };
 
 export type WorkOrderCreateFiles = {
@@ -273,6 +274,9 @@ export async function listWorkOrders(
       or(
         like(workOrders.plateNumber, pattern),
         like(workOrders.vehicleInfo, pattern),
+        like(clients.name, pattern),
+        like(clients.showroomName, pattern),
+        like(users.name, pattern),
       ),
     );
   }
@@ -364,7 +368,7 @@ export async function createWorkOrder(
       ? input.totalAmount
       : basePrice;
 
-  const [created] = await db
+  const insert = db
     .insert(workOrders)
     .values({
       branchId: input.branchId,
@@ -375,10 +379,28 @@ export async function createWorkOrder(
       vehicleInfo: input.vehicleInfo ?? null,
       description: input.description ?? null,
       totalAmount,
+      paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
       workStatus: isSelfReport ? "DONE" : "PENDING",
       completedAt: isSelfReport ? new Date().toISOString() : null,
     })
     .returning();
+
+  const [created] =
+    isSelfReport && input.paymentStatus === "LUNAS"
+      ? (
+          await db.batch([
+            insert,
+            db.insert(expenses).values({
+              branchId: input.branchId,
+              createdBy: ctx.userId,
+              workOrderId: sql`last_insert_rowid()`,
+              type: "INCOME",
+              title: sql`'Pembayaran WO #' || last_insert_rowid() || ' (' || ${input.plateNumber} || ')'`,
+              amount: totalAmount,
+            }),
+          ])
+        )[0]
+      : await insert;
 
   if (files?.before) {
     await savePhoto(
@@ -406,6 +428,7 @@ export async function createWorkOrder(
       assignedTo,
       workStatus: created.workStatus,
       totalAmount,
+      paymentStatus: created.paymentStatus,
     },
   });
 
