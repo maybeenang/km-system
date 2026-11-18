@@ -4,13 +4,18 @@ import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { branches } from "../db/schema";
-import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
+import {
+  PERMISSIONS,
+  paginationQuerySchema,
+  closingTransactionsQuerySchema,
+} from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   closeMonthlyPeriod,
   closingPreview,
   listClosings,
   getClosingDetail,
+  listClosingTransactions,
 } from "../services/closing-service";
 import type { AppEnv } from "../types/env";
 
@@ -75,6 +80,27 @@ closingsRoute.get(
       .limit(1);
     if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
     return c.json({ data: await closingPreview(c.env.DB, branchId, period) });
+  },
+);
+
+closingsRoute.get(
+  "/:id/transactions",
+  requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
+  zValidator("query", closingTransactionsQuerySchema),
+  async (c) => {
+    const user = c.get("user");
+    const canViewAll =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    const db = drizzle(c.env.DB);
+    const id = c.req.valid("param").id;
+    const closing = await getClosingDetail(db, id, canViewAll, user.branchIds);
+    if (!closing) return c.json({ error: "Rekapan tidak ditemukan" }, 404);
+    const { cursor, limit } = c.req.valid("query");
+    return c.json(
+      await listClosingTransactions(db, id, closing.branchId, cursor, limit),
+    );
   },
 );
 

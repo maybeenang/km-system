@@ -1,4 +1,8 @@
-import type { ClosingDetail, PaginatedResponse } from "@bengkel/shared";
+import type {
+  ClosingDetail,
+  ClosingTransactionsPage,
+  PaginatedResponse,
+} from "@bengkel/shared";
 import { api } from "@/lib/api";
 
 export type Closing = {
@@ -19,6 +23,12 @@ export type ClosingPreview = {
   totalExpense: number;
 };
 export const closingService = {
+  transactions: (id: number, cursor?: string) =>
+    api
+      .get<ClosingTransactionsPage>(`/api/closings/${id}/transactions`, {
+        params: { cursor },
+      })
+      .then((r) => r.data),
   detail: (id: number) =>
     api
       .get<{ data: ClosingDetail }>(`/api/closings/${id}`)

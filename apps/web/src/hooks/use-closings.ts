@@ -18,9 +18,20 @@ export function useClosingDetail(id?: number) {
   });
 }
 
-export function useClosings(branchId?: number) {
+export function useClosingTransactions(id?: number) {
+  return useInfiniteQuery({
+    queryKey: ["closings", "transactions", id],
+    enabled: id !== undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => closingService.transactions(id!, pageParam),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export function useClosings(branchId?: number, enabled = true) {
   return useInfiniteQuery({
     queryKey: ["closings", branchId],
+    enabled,
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       closingService.list({ branchId, cursor: pageParam }),

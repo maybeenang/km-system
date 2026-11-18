@@ -2,10 +2,12 @@
 
 Ringkasan progres pengembangan untuk handoff antar session.
 
-Commit terbaru `feat: improve finance and monthly closing details` menambahkan pagination piutang per client, feed keuangan terpadu, dan halaman detail rekapan bulanan.
+Status: modul pekerjaan, piutang, keuangan, tutup buku, autentikasi, dan pengaturan utama sudah tersedia. Pekerjaan terkini menyempurnakan filter dan ringkasan Keuangan serta riwayat transaksi pada detail buku tertutup.
+
+Commit fitur terkini: `feat: refine finance periods and closing history`.
 
 Penyempurnaan visual web mengikuti referensi FigCraft v3: palet Kuning Kilat, tipografi Barlow Semi Condensed untuk judul dan angka, status badge, kartu, navigasi, form, dan bottom sheet. `Badge`, `BottomSheetForm`, dan `BottomSheetSubmit` menjadi komponen bersama; alur dan akses tetap mengikuti implementasi yang ada.
-Verifikasi terakhir: typecheck API, web, dan shared (`tsc --noEmit`) lulus; pengujian integrasi piutang per client lulus. Feed keuangan dan detail rekapan belum diuji langsung melalui API atau browser.
+Verifikasi terakhir: typecheck API, web, dan shared (`tsc --noEmit`) lulus; Hono CLI mengonfirmasi registrasi endpoint transaksi buku tertutup. Pengujian integrasi piutang per client pernah lulus. Perubahan Keuangan dan endpoint riwayat buku terbaru belum diuji langsung melalui API atau browser; tidak menjalankan build atau dev server.
 
 ## 1. Setup & Rules
 
@@ -45,15 +47,18 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 
 - Data relatif 90 hari terakhir: 2 cabang tambahan, 12 client, 6 karyawan demo, 90 pekerjaan dengan variasi status kerja dan pembayaran, 93 transaksi kas (48 pemasukan WO lunas, 45 pengeluaran), 74 absensi, 74 log lokasi, dan 213 audit log.
 - Akun demo `demo_rizky`, `demo_maya`, `demo_dimas`, `demo_nadia`, `demo_bayu`, `demo_ayu` memakai password lokal `password123`.
-- Menggunakan ID tetap dan `INSERT OR IGNORE`; dijalankan ulang tanpa menambah duplikat. Data sudah diterapkan dan diverifikasi pada D1 lokal. Tutup buku historis tidak diisi karena proses tutup buku saat ini mengambil seluruh data yang belum ditutup, tanpa batas periode.
+- Menggunakan ID tetap dan `INSERT OR IGNORE`; dijalankan ulang tanpa menambah duplikat. Data pernah diterapkan dan diverifikasi pada D1 lokal. Seed tidak mengisi tutup buku historis; implementasi tutup buku kini memilih data berdasarkan bulan Jakarta.
 
-## 3. REST API (`apps/api/src/`)- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
+## 3. REST API (`apps/api/src/`)
+
+- `apps/api/src/types/env.ts`: `AppEnv`, `Bindings`, `Variables`, `JwtUserPayload`
 
 - `apps/api/src/middlewares/auth.ts`:
   - `authMiddleware`: verifikasi `Authorization: Bearer <token>` via `jose`
   - `requirePermission(slug)`: cek permission dari `c.get("user").permissions`
 - `apps/api/src/routes/auth.ts`:
-  - `POST /api/auth/login`: validasi Zod, cek `isActive` + `bcryptjs`, gabung `role_permissions ∪ user_permissions`, load `user_branches`, sign JWT `HS256` (7 hari)
+  - `POST /api/auth/login`: validasi Zod, cek akun aktif dan `bcryptjs`, gabung permission role/direct dan cabang, lalu terbitkan access token serta refresh token dalam cookie HttpOnly.
+  - `POST /api/auth/refresh` memperbarui sesi dan `POST /api/auth/logout` menghapus cookie refresh.
   - `GET /api/auth/me`: protected, return `user` dari JWT
 - `apps/api/src/routes/branches.ts`: `GET/POST/PATCH/DELETE /api/branches` (scoped ke `user.branchIds` kecuali punya `branch-view_all`)
 - `apps/api/src/routes/clients.ts`: `GET/POST/PATCH/DELETE /api/clients` (support `?q=` search)
@@ -70,6 +75,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - `apps/api/src/routes/locations.ts`: `POST /api/locations`, `GET /api/locations`
 - `apps/api/src/routes/closings.ts`: daftar, preview, dan tutup buku bulanan; hanya bulan kalender Jakarta yang sudah selesai, snapshot dengan batch D1 atomik dan validasi ringkasan serta cakupan cabang.
 - **Detail rekapan bulanan**: `GET /api/closings/:id` menerapkan permission laporan dan cakupan cabang, mengembalikan ringkasan arsip, nama cabang, serta rincian kategori pengeluaran tertutup. Halaman `/closings/:id` dapat dibuka dari riwayat atau URL langsung; status pembayaran historis tidak tersedia di snapshot.
+- **Riwayat transaksi buku tertutup**: `GET /api/closings/:id/transactions` memakai permission laporan, cakupan cabang, dan pagination berdasarkan tanggal transaksi, waktu pencatatan, serta ID, dengan urutan terbaru terlebih dahulu. Hanya pemasukan dan pengeluaran yang memiliki `closingId` buku tersebut yang ditampilkan pada detail; pelunasan setelah tutup buku tercatat pada periode pelunasan. Rincian client/kendaraan dibaca dari data terkait saat ini.
 - **Detail pekerjaan dari keuangan**: tombol Ubah harga tersedia sesuai permission dan aturan tutup buku; form khusus hanya mengubah harga dan foto yang tidak tersedia tidak ditampilkan.
 - **Piutang**: pekerjaan selesai dengan status pembayaran `HUTANG` atau `NA` masuk daftar (`GET /api/work-orders?receivable=true`) dan ringkasan (`GET /api/work-orders/receivables/summary`); pelunasan satuan maupun massal mencatat pemasukan pada tanggal pembayaran, termasuk pekerjaan yang sudah ditutup, dengan permission dan cakupan cabang.
 - **API piutang per client**: `GET /api/work-orders/receivables` mengelompokkan pekerjaan selesai berdasarkan client; `limit` menghitung pekerjaan dan cursor `clientId:workOrderId` melanjutkan kelompok yang terpotong. Jumlah dan total per client mencakup seluruh piutang dalam cakupan cabang, dan total disembunyikan tanpa izin harga.
@@ -80,7 +86,7 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
 - `apps/api/src/lib/audit.ts`: helper `logAudit` ke `audit_logs`
 - `apps/api/src/index.ts`: mount semua route di atas
 - `apps/api/api.http`: file REST Client untuk test semua endpoint
-- Unit test & coverage (`pnpm --filter @bengkel/api test`): **29 passed (29)**
+- Pengujian API sebelumnya tercatat **29 passed**; jumlah tersebut bukan hasil pengujian ulang untuk perubahan terkini.
 
 ## 4. Frontend (`apps/web/`)
 
@@ -109,6 +115,8 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - **Penugasan ulang**: pekerjaan `REJECTED` dapat ditugaskan ke karyawan aktif lain dari cabang pekerjaan melalui beranda admin atau detail pekerjaan; form hanya meminta karyawan dan cache WO dimuat ulang setelah berhasil.
   - `/expenses` (`expenses-page.tsx`, label "Keuangan"): selector cabang, ringkasan kas (`report-view_profit`), pencatatan pengeluaran (`exp-create`), dan daftar transaksi dengan filter jenis (`exp-view_all`); user tanpa kedua permission melihat daftar/ringkasan di-redirect ke `/`. Hook di `hooks/use-expenses.ts`.
   - **Keuangan**: filter rentang tanggal tersimpan di URL; pengeluaran mendukung kategori CMS per cabang, tanggal, dan foto struk; tab Piutang mendukung pelunasan; tab Tutup Buku menyediakan preview, konfirmasi, dan riwayat per cabang. Catatan lama tanpa tanggal memakai tanggal pembuatan Jakarta. Migrasi lokal `0007` telah diterapkan.
+  - **Ringkasan dan filter Keuangan terkini**: tab Transaksi/Piutang/Tutup Buku menggunakan segmented tab; tombol filter di header membuka bottom sheet tanggal dan jenis transaksi. Ringkasan kas dan feed default mencakup tanggal 1 sampai hari ini waktu Jakarta, atau rentang yang dipilih. Pemilih periode membuka daftar buku yang sudah ditutup sesuai cakupan cabang dan menuju detail arsip. Kartu kas menampilkan Masuk, Keluar, dan total Piutang/N/A yang masih terbuka dari semua periode (tidak termasuk kas; nominal mengikuti izin harga).
+  - **Detail buku tertutup**: riwayat pemasukan dan pengeluaran yang terhubung ke buku ditampilkan per tanggal, terbaru lebih dulu, dan halaman tambahan digabungkan ke kelompok tanggal yang sama. Ringkasan berasal dari arsip; nama client dan kendaraan pada transaksi berasal dari data saat ini.
   - **Bulk pelunasan piutang**: pilih hingga 500 piutang yang dimuat, termasuk dari periode tertutup. `POST /api/work-orders/bulk-settle` memvalidasi permission, cakupan cabang, status, dan pemasukan terdahulu dalam batch atomik; seluruh pilihan ditolak jika satu tidak valid. Pemasukan dan audit dicatat untuk tiap pekerjaan.
   - **Tampilan piutang dan transaksi**: piutang dikelompokkan berdasarkan client dengan total keseluruhan dan halaman berikutnya digabungkan ke client yang sama; badge membedakan N/A dan Hutang, dan item dapat dipilih dengan klik saat mode pilih. Transaksi dikelompokkan dalam kartu per hari dan menampilkan jam pencatatan WIB. Pemasukan pekerjaan menampilkan nama client, showroom jika ada, plat, dan kendaraan; klik membuka detail pekerjaan.
   - **Harga pekerjaan lunas**: perubahan harga sebelum tutup buku memperbarui nominal transaksi pemasukan yang sama dan mempertahankan status Lunas; tidak ada piutang selisih otomatis. Cache daftar transaksi belum diinvalidasi oleh edit pekerjaan dan dapat sementara menampilkan nilai lama.
@@ -122,6 +130,8 @@ Seed demo lokal (`apps/api/src/db/seed-demo.sql`, jalankan sesudah seed dasar de
   - `/settings/permissions` (`permissions-page.tsx` — daftar permission per modul)
   - `/settings/audit-logs` (`audit-logs-page.tsx` — filter rentang tanggal, infinite scroll, detail payload)
 
-## 5. Next Step
+## 5. Cakupan yang belum tersedia atau belum diverifikasi
 
-- **Frontend Operasional (`apps/web`)**: Clients (`/clients`), Tutup Buku (`/closings`), Pantau Lokasi (`/locations`), Chart di Dashboard.
+- Belum ada halaman frontend `/clients`, `/locations`, atau chart dashboard. Tutup buku tersedia sebagai tab di `/expenses` dan detail di `/closings/:id`; tidak ada halaman daftar `/closings` terpisah.
+- Feed Keuangan, pemilihan periode arsip, dan riwayat transaksi buku tertutup perlu pemeriksaan API serta visual browser; pengujian typecheck dan registrasi route tidak membuktikan perilaku runtime.
+- Cache transaksi Keuangan belum diinvalidasi saat harga pekerjaan diedit, sehingga nominal dapat sementara tertinggal.

@@ -1,7 +1,67 @@
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import { branches, expenses, monthlyClosings } from "../db/schema";
+import {
+  branches,
+  clients,
+  expenses,
+  monthlyClosings,
+  workOrders,
+} from "../db/schema";
+
+export async function listClosingTransactions(
+  db: DrizzleD1Database,
+  closingId: number,
+  branchId: number,
+  cursor: string | undefined,
+  limit: number,
+) {
+  const conditions = [
+    eq(expenses.closingId, closingId),
+    eq(expenses.branchId, branchId),
+  ];
+  const transactionDate = sql<string>`coalesce(${expenses.transactionDate}, date(${expenses.createdAt}, '+7 hours'))`;
+  const sortTime = sql<string>`coalesce(datetime(${expenses.createdAt}), '0001-01-01 00:00:00')`;
+  if (cursor) {
+    const [day, time, id] = cursor.split("~");
+    conditions.push(
+      sql`(${transactionDate}, ${sortTime}, ${expenses.id}) < (${day}, ${time}, ${Number(id)})`,
+    );
+  }
+  const rows = await db
+    .select({
+      id: expenses.id,
+      type: expenses.type,
+      title: expenses.title,
+      amount: expenses.amount,
+      category: expenses.category,
+      notes: expenses.notes,
+      transactionDate,
+      createdAt: expenses.createdAt,
+      sortTime,
+      clientName: clients.name,
+      showroomName: clients.showroomName,
+      plateNumber: workOrders.plateNumber,
+      vehicleInfo: workOrders.vehicleInfo,
+    })
+    .from(expenses)
+    .leftJoin(workOrders, eq(expenses.workOrderId, workOrders.id))
+    .leftJoin(clients, eq(workOrders.clientId, clients.id))
+    .where(and(...conditions))
+    .orderBy(desc(transactionDate), desc(sortTime), desc(expenses.id))
+    .limit(limit + 1);
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    data: page.map(({ sortTime: _sortTime, ...item }) => item),
+    hasMore,
+    nextCursor:
+      hasMore && last
+        ? `${last.transactionDate}~${last.sortTime}~${last.id}`
+        : null,
+  };
+}
 
 export async function getClosingDetail(
   db: DrizzleD1Database,

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { ClosingSummary } from "@/components/expenses/closing-summary";
+import { ClosingTransactions } from "@/components/expenses/closing-transactions";
 
 export function ClosingDetailPage() {
   const { id } = useParams();
@@ -147,6 +148,7 @@ export function ClosingDetailPage() {
                 </SurfaceCard>
               )}
             </section>
+            <ClosingTransactions closingId={closing.id} />
           </>
         )}
       </div>

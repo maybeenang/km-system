@@ -14,12 +14,24 @@ const badgeVariants = cva(
         warning: "bg-warning-soft text-warning",
         destructive: "bg-destructive/10 text-destructive",
         count: "bg-info text-card",
+        "filter-count":
+          "min-w-5 justify-center border-[1.5px] border-foreground bg-primary px-1 text-[11px] leading-4 font-bold text-primary-foreground",
       },
     },
     defaultVariants: { variant: "neutral" },
   },
 );
 
-export function Badge({ className, variant, ...props }: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  return <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />;
+export function Badge({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+  return (
+    <span
+      data-slot="badge"
+      className={cn(badgeVariants({ variant }), className)}
+      {...props}
+    />
+  );
 }

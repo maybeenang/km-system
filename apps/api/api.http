@@ -360,6 +360,11 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/closings/1
 Authorization: Bearer {{token}}
 
+### Closings - Paginated income and expenses, newest transaction date first
+### Use the returned nextCursor to request the next page.
+GET {{baseUrl}}/api/closings/1/transactions?limit=20
+Authorization: Bearer {{token}}
+
 ### Closings - Preview one completed calendar month (Asia/Jakarta)
 GET {{baseUrl}}/api/closings/preview?branchId=1&period=2026-10
 Authorization: Bearer {{token}}

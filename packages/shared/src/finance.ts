@@ -123,3 +123,35 @@ export type ClosingDetail = {
     total: number;
   }[];
 };
+
+export type ClosingTransaction = {
+  id: number;
+  type: "INCOME" | "EXPENSE";
+  title: string;
+  amount: number;
+  category: string | null;
+  notes: string | null;
+  transactionDate: string;
+  createdAt: string;
+  clientName: string | null;
+  showroomName: string | null;
+  plateNumber: string | null;
+  vehicleInfo: string | null;
+};
+
+export const closingTransactionsQuerySchema = paginationQuerySchema.extend({
+  cursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}~\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}~[1-9]\d*$/)
+    .refine(
+      (value) => Number.isSafeInteger(Number(value.split("~")[2])),
+      "Cursor tidak valid",
+    )
+    .optional(),
+});
+
+export type ClosingTransactionsPage = {
+  data: ClosingTransaction[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};

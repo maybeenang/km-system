@@ -3,19 +3,29 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
   CircleHelp,
   Clock3,
   Plus,
+  SlidersHorizontal,
 } from "lucide-react";
 import { PERMISSIONS, type FinanceFeedItem } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
-import { formatDayLabel, formatRecordedTime, formatRupiah } from "@/lib/format";
+import {
+  formatDate,
+  formatDayLabel,
+  formatJakartaDate,
+  formatMonth,
+  formatRecordedTime,
+  formatRupiah,
+} from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useFinanceFeedQuery, useProfitQuery } from "@/hooks/use-expenses";
+import { useReceivablesSummary } from "@/hooks/use-work-orders";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoView } from "@/components/work-orders/photo-view";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
@@ -23,18 +33,15 @@ import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
 import { ClosingsPanel } from "@/components/expenses/closings-panel";
+import { ClosedPeriodSheet } from "@/components/expenses/closed-period-sheet";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CreateExpenseSheet } from "@/components/expenses/create-expense-sheet";
+import {
+  FinanceFilterSheet,
+  type FinanceTypeFilter,
+} from "@/components/expenses/finance-filter-sheet";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
-
-type TypeFilter = "ALL" | "INCOME" | "EXPENSE";
-
-const TYPE_FILTERS: { value: TypeFilter; label: string }[] = [
-  { value: "ALL", label: "Semua" },
-  { value: "INCOME", label: "Pemasukan" },
-  { value: "EXPENSE", label: "Pengeluaran" },
-];
 
 function groupByDay(items: FinanceFeedItem[]) {
   const groups = new Map<string, FinanceFeedItem[]>();
@@ -66,17 +73,35 @@ export function ExpensesPage() {
       : tabParam === "closings" && canViewProfit
         ? "closings"
         : "transactions";
-  const typeFilter: TypeFilter =
+  const typeFilter: FinanceTypeFilter =
     typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : "ALL";
   const [showCreate, setShowCreate] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [showClosedPeriods, setShowClosedPeriods] = useState(false);
   const [selectingReceivables, setSelectingReceivables] = useState(false);
   const [receiptKey, setReceiptKey] = useState<string | null>(null);
   const startDate = params.get("startDate") ?? "";
   const endDate = params.get("endDate") ?? "";
+  const today = formatJakartaDate(new Date());
+  const currentMonth = today.slice(0, 7);
+  const isCurrentPeriod = !startDate && !endDate;
+  const effectiveStartDate = isCurrentPeriod ? `${currentMonth}-01` : startDate;
+  const effectiveEndDate = isCurrentPeriod ? today : endDate;
+  const periodLabel =
+    effectiveStartDate && effectiveEndDate
+      ? effectiveStartDate.slice(0, 7) === effectiveEndDate.slice(0, 7)
+        ? `${Number(effectiveStartDate.slice(8))} – ${formatDate(effectiveEndDate)}`
+        : `${formatDate(effectiveStartDate)} – ${formatDate(effectiveEndDate)}`
+      : effectiveStartDate
+        ? `Sejak ${formatDate(effectiveStartDate)}`
+        : `Sampai ${formatDate(effectiveEndDate)}`;
+  const activeFilterCount =
+    Number(Boolean(startDate || endDate)) +
+    Number(typeFilter !== "ALL" && canViewList);
   const validRange = !startDate || !endDate || startDate <= endDate;
   const range = {
-    startDate: startDate || undefined,
-    endDate: endDate || undefined,
+    startDate: effectiveStartDate || undefined,
+    endDate: effectiveEndDate || undefined,
   };
 
   const { data: branchPages } = useBranchesInfiniteQuery(100);
@@ -87,6 +112,10 @@ export function ExpensesPage() {
     selectedBranchId,
     canViewProfit && validRange,
     range,
+  );
+  const receivables = useReceivablesSummary(
+    selectedBranchId,
+    canViewProfit && canViewList && activeTab === "transactions",
   );
   const {
     data,
@@ -114,9 +143,36 @@ export function ExpensesPage() {
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
       <div className="mx-auto w-full max-w-md space-y-5">
-        <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
-          Keuangan
-        </h1>
+        <div className="flex min-h-12 items-center justify-between gap-3">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
+            Keuangan
+          </h1>
+          {activeTab === "transactions" && (
+            <Button
+              type="button"
+              variant="inverse"
+              size="icon-filter"
+              className="relative"
+              aria-label={
+                activeFilterCount > 0
+                  ? `Filter transaksi, ${activeFilterCount} filter aktif`
+                  : "Filter transaksi"
+              }
+              onClick={() => setShowFilter(true)}
+            >
+              <SlidersHorizontal />
+              {activeFilterCount > 0 && (
+                <Badge
+                  variant="filter-count"
+                  className="absolute -top-1 -right-1"
+                  aria-hidden="true"
+                >
+                  {activeFilterCount}
+                </Badge>
+              )}
+            </Button>
+          )}
+        </div>
 
         {/* Branch selector */}
         {branches.length > 1 && (
@@ -158,7 +214,7 @@ export function ExpensesPage() {
             setFilters({ tab: value === "transactions" ? undefined : value });
           }}
         >
-          <TabsList className="max-w-full overflow-x-auto">
+          <TabsList size="lg" className="w-full max-w-full overflow-x-auto">
             <TabsTrigger value="transactions">Transaksi</TabsTrigger>
             {canViewList && (
               <TabsTrigger value="receivables">Piutang</TabsTrigger>
@@ -171,30 +227,22 @@ export function ExpensesPage() {
 
         {activeTab === "transactions" && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor="finance-start">Dari tanggal</Label>
-                <Input
-                  id="finance-start"
-                  type="date"
-                  value={startDate}
-                  onChange={(event) =>
-                    setFilters({ startDate: event.target.value || undefined })
-                  }
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor="finance-end">Sampai tanggal</Label>
-                <Input
-                  id="finance-end"
-                  type="date"
-                  value={endDate}
-                  onChange={(event) =>
-                    setFilters({ endDate: event.target.value || undefined })
-                  }
-                />
-              </div>
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-13 w-full justify-start gap-3"
+              onClick={() => setShowClosedPeriods(true)}
+              aria-label={`Periode ${periodLabel}, lihat periode yang sudah ditutup`}
+            >
+              <CalendarDays />
+              <span className="min-w-0 flex-1 truncate text-left">
+                {periodLabel}
+              </span>
+              {isCurrentPeriod && (
+                <Badge variant="neutral">Periode berjalan</Badge>
+              )}
+              <ChevronDown />
+            </Button>
             {!validRange && (
               <Alert variant="destructive">
                 <AlertDescription>
@@ -211,21 +259,23 @@ export function ExpensesPage() {
             {/* Summary */}
             {canViewProfit && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between text-sm font-semibold text-foreground">
-                  <span>Kas bersih</span>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {startDate || endDate
-                      ? "Periode dipilih"
-                      : "Seluruh catatan"}
-                  </span>
-                </div>
+                <p className="text-sm font-semibold text-foreground">
+                  Kas bersih
+                </p>
                 <p className="font-display text-[40px] leading-none font-bold tracking-tight tabular-nums text-foreground">
                   {profit && validRange ? formatRupiah(profit.netProfit) : "—"}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  Uang masuk dikurangi uang keluar
+                  {selectedBranchId && branchNames.get(selectedBranchId)
+                    ? `, ${branchNames.get(selectedBranchId)}`
+                    : ""}
+                </p>
                 <SurfaceCard className="divide-y divide-border px-4">
-                  <div className="flex items-center justify-between py-4 text-sm">
-                    <span className="font-semibold text-foreground">
-                      Pemasukan
+                  <div className="flex items-center gap-3 py-4 text-sm">
+                    <ArrowDownLeft className="size-5 text-success" />
+                    <span className="flex-1 font-semibold text-foreground">
+                      Masuk
                     </span>
                     <span className="font-display text-lg font-semibold tabular-nums text-success">
                       {profit && validRange
@@ -233,9 +283,10 @@ export function ExpensesPage() {
                         : "—"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between py-4 text-sm">
-                    <span className="font-semibold text-foreground">
-                      Pengeluaran
+                  <div className="flex items-center gap-3 py-4 text-sm">
+                    <ArrowUpRight className="size-5 text-destructive" />
+                    <span className="flex-1 font-semibold text-foreground">
+                      Keluar
                     </span>
                     <span className="font-display text-lg font-semibold tabular-nums text-destructive">
                       {profit && validRange
@@ -243,6 +294,28 @@ export function ExpensesPage() {
                         : "—"}
                     </span>
                   </div>
+                  {canViewList && (
+                    <div className="flex items-center gap-3 py-4 text-sm">
+                      <Clock3 className="size-5 text-warning" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-foreground">
+                          Piutang / N/A
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {receivables.isError
+                            ? "Gagal memuat piutang"
+                            : receivables.data
+                              ? `${receivables.data.count} pekerjaan · semua periode`
+                              : "Memuat piutang..."}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-display text-lg font-semibold tabular-nums text-warning">
+                        {receivables.data?.total != null
+                          ? formatRupiah(receivables.data.total)
+                          : "—"}
+                      </span>
+                    </div>
+                  )}
                 </SurfaceCard>
               </div>
             )}
@@ -261,29 +334,11 @@ export function ExpensesPage() {
 
             {canViewList && (
               <>
-                {/* Type filter */}
-                <div className="flex gap-2 overflow-x-auto pb-1">
-                  {TYPE_FILTERS.map((f) => (
-                    <button
-                      key={f.value}
-                      type="button"
-                      onClick={() =>
-                        setFilters({
-                          type: f.value === "ALL" ? undefined : f.value,
-                        })
-                      }
-                      className={cn(
-                        "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
-                        typeFilter === f.value
-                          ? "bg-foreground text-card"
-                          : "border border-border bg-card text-foreground",
-                      )}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-
+                <p className="text-sm font-semibold text-foreground">
+                  {startDate || endDate
+                    ? "Transaksi"
+                    : `Transaksi · ${formatMonth(currentMonth)}`}
+                </p>
                 {/* Transactions */}
                 {!validRange ? null : isError ? (
                   <Alert variant="destructive">
@@ -508,6 +563,39 @@ export function ExpensesPage() {
         open={showCreate}
         onOpenChange={setShowCreate}
         defaultBranchId={selectedBranchId}
+      />
+      <ClosedPeriodSheet
+        open={showClosedPeriods}
+        onOpenChange={setShowClosedPeriods}
+        branchId={selectedBranchId}
+        branches={branches}
+        canView={canViewProfit}
+        onSelect={(id) => {
+          setShowClosedPeriods(false);
+          navigate(`/closings/${id}`, {
+            state: { from: location.pathname + location.search },
+          });
+        }}
+      />
+      <FinanceFilterSheet
+        open={showFilter}
+        onOpenChange={setShowFilter}
+        startDate={effectiveStartDate}
+        endDate={effectiveEndDate}
+        type={typeFilter}
+        canViewList={canViewList}
+        onApply={(filters) => {
+          const isDefaultRange =
+            filters.startDate === `${currentMonth}-01` &&
+            filters.endDate === today;
+          setFilters({
+            startDate: isDefaultRange
+              ? undefined
+              : filters.startDate || undefined,
+            endDate: isDefaultRange ? undefined : filters.endDate || undefined,
+            type: filters.type === "ALL" ? undefined : filters.type,
+          });
+        }}
       />
       <BottomSheet
         open={Boolean(receiptKey)}

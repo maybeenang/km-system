@@ -27,10 +27,11 @@ export function useWorkOrderQuery(id: number | undefined) {
   });
 }
 
-export function useReceivablesSummary(branchId?: number) {
+export function useReceivablesSummary(branchId?: number, enabled = true) {
   return useQuery({
     queryKey: ["work-orders", "receivables-summary", branchId],
     queryFn: () => workOrderService.receivablesSummary(branchId),
+    enabled,
   });
 }
 
