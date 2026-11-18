@@ -6,7 +6,7 @@ Catatan handoff berdasarkan pembacaan source code terhadap `PRD.md`. Status di b
 
 - Aplikasi memiliki alur dasar autentikasi, work order, keuangan/piutang, tutup buku, absensi, dan pengaturan. Sejumlah area masih parsial atau memerlukan penguatan akses dan verifikasi.
 - Otorisasi work order dan foto telah diperkuat di source; verifikasi runtime negatif masih diperlukan. Akurasi angka beranda, pelacakan lokasi end-to-end, pemasukan non-WO di web, chart, dan beberapa fitur kontrol sistem masih perlu ditangani.
-- Commit fitur terkini: `feat: restrict work order access by permission`, mencakup penguatan akses work order dan foto serta penyederhanaan pemilih cabang beranda admin.
+- Commit fitur terkini: `feat: handle unauthorized frontend routes`, menambahkan guard permission dan halaman akses ditolak pada frontend. Commit sebelumnya memperkuat akses work order/foto dan menyederhanakan pemilih cabang beranda admin.
 
 ## Struktur dan data
 
@@ -22,6 +22,7 @@ Catatan handoff berdasarkan pembacaan source code terhadap `PRD.md`. Status di b
 - `apps/api/src/routes/auth.ts` menyediakan login, refresh, logout, dan `/me`. Access token berlaku 15 menit; refresh token memakai cookie HttpOnly dengan durasi 1 atau 30 hari sesuai `rememberMe`. Sesi menggabungkan permission role dan permission langsung serta daftar cabang.
 - Web menyimpan access token dalam Zustand dan melakukan refresh melalui Axios. Backend login saat ini mencari **username**, meskipun label web menyebut email/username/nomor HP; form selalu mengirim `rememberMe: true` tanpa pilihan pengguna.
 - Super admin diperlakukan khusus oleh pemeriksaan permission. Permission yang tersedia didefinisikan di `packages/shared/src/permissions.ts`.
+- Guard frontend memeriksa autentikasi dan permission sebelum me-mount halaman pengaturan, Keuangan, tab Piutang/Tutup Buku, dan detail buku; pengguna tanpa izin melihat halaman akses ditolak. Detail WO tetap diperiksa berdasarkan data dan cakupan akses di API.
 
 ### Pekerjaan dan client
 

@@ -1,6 +1,12 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { PERMISSIONS } from "@bengkel/shared";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
+import { PERMISSIONS, type PermissionSlug } from "@bengkel/shared";
 import { refreshAccessToken } from "./lib/api";
 import { useAuthStore } from "./stores/auth-store";
 import { LoginPage } from "./pages/login-page";
@@ -18,6 +24,7 @@ import { UsersPage } from "./pages/users-page";
 import { RolesPage } from "./pages/roles-page";
 import { PermissionsPage } from "./pages/permissions-page";
 import { AuditLogsPage } from "./pages/audit-logs-page";
+import { AccessDenied } from "./components/layout/access-denied";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -27,9 +34,16 @@ function HomeDispatcher() {
   return <KaryawanHomePage />;
 }
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({
+  children,
+  anyOf,
+}: {
+  children: React.ReactNode;
+  anyOf?: readonly PermissionSlug[];
+}) {
   const user = useAuthStore((s) => s.user);
   const isInitialized = useAuthStore((s) => s.isInitialized);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
 
   if (!isInitialized) {
     return (
@@ -43,7 +57,24 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (anyOf && !anyOf.some(hasPermission)) return <AccessDenied />;
+
   return <>{children}</>;
+}
+
+function FinanceRoute() {
+  const tab = new URLSearchParams(useLocation().search).get("tab");
+  const permissions =
+    tab === "closings"
+      ? [PERMISSIONS.REPORT_VIEW_PROFIT]
+      : tab === "receivables"
+        ? [PERMISSIONS.EXP_VIEW_ALL]
+        : [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.REPORT_VIEW_PROFIT];
+  return (
+    <ProtectedRoute anyOf={permissions}>
+      <ExpensesPage />
+    </ProtectedRoute>
+  );
 }
 
 export function App() {
@@ -67,18 +98,11 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/expenses"
-          element={
-            <ProtectedRoute>
-              <ExpensesPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/expenses" element={<FinanceRoute />} />
         <Route
           path="/closings/:id"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.REPORT_VIEW_PROFIT]}>
               <ClosingDetailPage />
             </ProtectedRoute>
           }
@@ -110,7 +134,7 @@ export function App() {
         <Route
           path="/settings"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <SettingsPage />
             </ProtectedRoute>
           }
@@ -118,7 +142,7 @@ export function App() {
         <Route
           path="/settings/cms"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <CmsPage />
             </ProtectedRoute>
           }
@@ -126,7 +150,7 @@ export function App() {
         <Route
           path="/settings/branches"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <BranchesPage />
             </ProtectedRoute>
           }
@@ -134,7 +158,7 @@ export function App() {
         <Route
           path="/settings/users"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <UsersPage />
             </ProtectedRoute>
           }
@@ -142,7 +166,7 @@ export function App() {
         <Route
           path="/settings/roles"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <RolesPage />
             </ProtectedRoute>
           }
@@ -150,7 +174,7 @@ export function App() {
         <Route
           path="/settings/permissions"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <PermissionsPage />
             </ProtectedRoute>
           }
@@ -158,7 +182,7 @@ export function App() {
         <Route
           path="/settings/audit-logs"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
               <AuditLogsPage />
             </ProtectedRoute>
           }
