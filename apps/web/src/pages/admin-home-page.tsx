@@ -61,7 +61,7 @@ export function AdminHomePage() {
         </header>
 
         {/* Branch Selector */}
-        {branches.length > 0 && (
+        {branches.length > 1 && (
           <Tabs
             value={selectedBranchId?.toString() ?? "all"}
             onValueChange={(value) =>

@@ -137,11 +137,11 @@ Authorization: Bearer {{token}}
 DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
 Authorization: Bearer {{token}}
 
-### Work Orders - List (includes completedAt for DONE; price hidden without wo-view_price; ?assignedTo=1 filters by assignee)
+### Work Orders - List (branch scoped; own created/assigned work unless wo-view_all or wo-assign; price requires wo-view_price)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Work Orders - Detail (scoped by branch; price hidden without wo-view_price)
+### Work Orders - Detail (same branch and ownership/team-view rules as list)
 GET {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
 
@@ -149,7 +149,7 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/work-orders?branchId=1&receivable=true&limit=20
 Authorization: Bearer {{token}}
 
-### Work Orders - Assign to another employee (requires wo-assign) -> PENDING
+### Work Orders - Assign to another active employee in accessible branch (requires wo-assign) -> PENDING
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -208,7 +208,7 @@ Content-Type: image/jpeg
 < ./../../Downloads/after.jpg
 --WebAppBoundary--
 
-### Work Orders - List photos
+### Work Orders - List photos (same branch and ownership/team-view rules as WO)
 GET {{baseUrl}}/api/work-orders/1/photos
 Authorization: Bearer {{token}}
 
@@ -234,7 +234,7 @@ Content-Type: application/json
   "assignedTo": 3
 }
 
-### Work Orders - Update Status & Payment (LUNAS -> auto-sync INCOME; DONE requires AFTER photo and sets completedAt once)
+### Work Orders - Update Status & Payment (work changes require assignee/creator/wo-assign; only assignee may change DOING to DONE; DONE is final)
 PATCH {{baseUrl}}/api/work-orders/1
 Authorization: Bearer {{token}}
 Content-Type: application/json

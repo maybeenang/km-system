@@ -67,6 +67,7 @@ export function CreateWorkOrderSheet({
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
+  const canEditPrice = hasPermission(PERMISSIONS.WO_EDIT_PRICE);
   const userId = user ? Number(user.id ?? 0) : 0;
 
   const { data: branchPages } = useBranchesInfiniteQuery(100);
@@ -168,7 +169,7 @@ export function CreateWorkOrderSheet({
         plateNumber: v.plateNumber.trim(),
         vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
         description: v.description?.trim() ? v.description.trim() : null,
-        totalAmount: canViewPrice ? v.totalAmount : undefined,
+        totalAmount: canViewPrice && canEditPrice ? v.totalAmount : undefined,
         assignedTo:
           isAssignFlow && typeof v.assignedTo === "number"
             ? v.assignedTo
@@ -366,6 +367,7 @@ export function CreateWorkOrderSheet({
               control={form.control}
               name="totalAmount"
               label="Harga"
+              disabled={!canEditPrice}
               type="number"
               min={0}
               inputMode="numeric"

@@ -35,6 +35,7 @@ type WoDetailSheetProps = {
 /** Read-only work order detail; edit lives behind the header button. */
 export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const user = useAuthStore((s) => s.user);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
 
   // Keep the last non-null work order so the drawer stays mounted while closing.
@@ -64,7 +65,10 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       title={wo ? woClientTitle(wo) : ""}
       description={wo?.plateNumber || undefined}
       headerAction={
-        wo.closingId === null ? (
+        wo.closingId === null &&
+        (hasPermission(PERMISSIONS.WO_ASSIGN) ||
+          wo.assignedTo === user?.id ||
+          wo.createdBy === user?.id) ? (
           <Button
             type="button"
             size="icon"

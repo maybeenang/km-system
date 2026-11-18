@@ -52,6 +52,7 @@ export type WorkOrderCreateContext = {
   userId: number;
   canAssign: boolean;
   canViewPrice: boolean;
+  canEditPrice: boolean;
 };
 
 export async function receivablesSummary(
@@ -187,6 +188,8 @@ export async function listWorkOrders(
     canViewAll: boolean;
     userBranchIds: number[];
     canViewPrice: boolean;
+    canViewTeam: boolean;
+    userId: number;
     id?: number;
     cursor?: number;
     limit: number;
@@ -208,6 +211,14 @@ export async function listWorkOrders(
   if (params.id) conditions.push(eq(workOrders.id, params.id));
   if (!params.canViewAll) {
     conditions.push(inArray(workOrders.branchId, params.userBranchIds));
+  }
+  if (!params.canViewTeam) {
+    conditions.push(
+      or(
+        eq(workOrders.assignedTo, params.userId),
+        eq(workOrders.createdBy, params.userId),
+      )!,
+    );
   }
   if (params.branchId)
     conditions.push(eq(workOrders.branchId, params.branchId));
@@ -327,7 +338,9 @@ export async function createWorkOrder(
   // base_price (branch override aware). Stored as a plain number snapshot.
   const basePrice = await getBasePrice(db, input.branchId);
   const totalAmount =
-    ctx.canViewPrice && input.totalAmount ? input.totalAmount : basePrice;
+    ctx.canViewPrice && ctx.canEditPrice && input.totalAmount !== undefined
+      ? input.totalAmount
+      : basePrice;
 
   const [created] = await db
     .insert(workOrders)
@@ -394,6 +407,11 @@ export async function updateWorkOrder(
     workStatus?: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
     paymentStatus?: "NA" | "HUTANG" | "LUNAS";
   },
+  expected: {
+    workStatus: string;
+    assignedTo: number | null;
+    createdBy: number;
+  },
 ) {
   const db = drizzle(rawDb);
   // Marking DONE requires at least one AFTER photo.
@@ -436,6 +454,7 @@ export async function updateWorkOrder(
     .prepare(
       `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
     SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM work_orders w WHERE w.id = ? AND w.closing_id IS NULL
+      AND w.work_status = ? AND w.assigned_to IS ? AND w.created_by = ?
       AND (? = 0 OR EXISTS (SELECT 1 FROM work_order_photos p WHERE p.work_order_id = w.id AND p.type = 'AFTER'))
       AND (? = 0 OR NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME' AND e.closing_id IS NOT NULL))
       AND NOT (? = 1 AND coalesce(?, w.payment_status) = 'LUNAS'
@@ -446,6 +465,9 @@ export async function updateWorkOrder(
     .bind(
       userId,
       id,
+      expected.workStatus,
+      expected.assignedTo,
+      expected.createdBy,
       body.workStatus === "DONE" ? 1 : 0,
       financialChange ? 1 : 0,
       financialChange ? 1 : 0,
@@ -596,8 +618,16 @@ export async function acceptWorkOrder(
   const [updated] = await db
     .update(workOrders)
     .set({ workStatus: "DOING", updatedAt: new Date().toISOString() })
-    .where(eq(workOrders.id, id))
+    .where(
+      and(
+        eq(workOrders.id, id),
+        eq(workOrders.workStatus, "PENDING"),
+        eq(workOrders.assignedTo, userId),
+        isNull(workOrders.closingId),
+      ),
+    )
     .returning();
+  if (!updated) return { status: "invalid_state" as const };
 
   await logAudit(db, {
     userId,
@@ -633,8 +663,16 @@ export async function rejectWorkOrder(
       rejectReason: reason,
       updatedAt: new Date().toISOString(),
     })
-    .where(eq(workOrders.id, id))
+    .where(
+      and(
+        eq(workOrders.id, id),
+        eq(workOrders.workStatus, "PENDING"),
+        eq(workOrders.assignedTo, userId),
+        isNull(workOrders.closingId),
+      ),
+    )
     .returning();
+  if (!updated) return { status: "invalid_state" as const };
 
   await logAudit(db, {
     userId,
@@ -654,6 +692,7 @@ export async function addWorkOrderPhoto(
   userId: number,
   type: "BEFORE" | "AFTER",
   file: File,
+  canManage = false,
 ) {
   const [wo] = await db
     .select()
@@ -662,10 +701,11 @@ export async function addWorkOrderPhoto(
     .limit(1);
 
   if (!wo) return { status: "not_found" as const };
-  if (wo.assignedTo !== userId && wo.createdBy !== userId) {
+  if (!canManage && wo.assignedTo !== userId && wo.createdBy !== userId) {
     return { status: "forbidden" as const };
   }
-  if (wo.workStatus === "DONE") return { status: "invalid_state" as const };
+  if (wo.workStatus === "DONE" || wo.closingId !== null)
+    return { status: "invalid_state" as const };
 
   const photo = await savePhoto(db, storage, id, type, file, userId);
   return { status: "ok" as const, data: photo };

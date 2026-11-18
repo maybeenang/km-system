@@ -38,6 +38,7 @@ export function WorkOrderDetailPage() {
       ? location.state.from
       : "/expenses";
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const user = useAuthStore((state) => state.user);
   const query = useWorkOrderQuery(workOrderId);
   const { data: photos = [] } = useWorkOrderPhotosQuery(workOrderId);
   const [editing, setEditing] = useState(false);
@@ -208,16 +209,19 @@ export function WorkOrderDetailPage() {
                 className="py-3"
               />
             </SurfaceCard>
-            {wo.closingId === null && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil data-icon="inline-start" />
-                Ubah data pekerjaan
-              </Button>
-            )}
+            {wo.closingId === null &&
+              (hasPermission(PERMISSIONS.WO_ASSIGN) ||
+                wo.assignedTo === user?.id ||
+                wo.createdBy === user?.id) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil data-icon="inline-start" />
+                  Ubah data pekerjaan
+                </Button>
+              )}
             {wo.workStatus === "REJECTED" &&
               wo.closingId === null &&
               hasPermission(PERMISSIONS.WO_ASSIGN) && (

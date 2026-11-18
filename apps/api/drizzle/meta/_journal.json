@@ -57,6 +57,13 @@
       "when": 1794930221033,
       "tag": "0007_parallel_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794997309605,
+      "tag": "0008_work_order_view_permission",
+      "breakpoints": true
     }
   ]
 }

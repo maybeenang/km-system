@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   PERMISSIONS,
   paginationQuerySchema,
@@ -13,7 +13,8 @@ import {
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { getStorageProvider } from "../lib/storage";
-import { workOrders } from "../db/schema";
+import { workOrders, userBranches, users } from "../db/schema";
+import { workOrderAccess } from "../lib/work-order-access";
 import {
   bulkUpdatePayment,
   bulkSettleWorkOrders,
@@ -65,6 +66,9 @@ function getWoUserFlags(user: JwtUserPayload) {
     canViewPrice:
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.WO_VIEW_PRICE),
+    canEditPrice:
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.WO_EDIT_PRICE),
   };
 }
 
@@ -131,6 +135,7 @@ woRoute.get(
     const user = c.get("user");
     const query = c.req.valid("query");
     const db = drizzle(c.env.DB);
+    const access = workOrderAccess(user);
 
     const canViewAll =
       user.roleName === "super-admin" ||
@@ -141,6 +146,8 @@ woRoute.get(
         canViewAll,
         userBranchIds: user.branchIds,
         canViewPrice: getWoUserFlags(user).canViewPrice,
+        canViewTeam: access.canViewTeam,
+        userId: access.userId,
         cursor: query.cursor,
         limit: query.limit,
         branchId: query.branchId,
@@ -161,6 +168,7 @@ woRoute.get(
   zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
   async (c) => {
     const user = c.get("user");
+    const access = workOrderAccess(user);
     const result = await listWorkOrders(drizzle(c.env.DB), {
       id: c.req.valid("param").id,
       canViewAll:
@@ -168,6 +176,8 @@ woRoute.get(
         user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL),
       userBranchIds: user.branchIds,
       canViewPrice: getWoUserFlags(user).canViewPrice,
+      canViewTeam: access.canViewTeam,
+      userId: access.userId,
       limit: 1,
     });
     const workOrder = result.data[0];
@@ -220,6 +230,31 @@ woRoute.post("/", async (c) => {
     user.roleName !== "super-admin"
   ) {
     return c.json({ error: "Forbidden: wo-create required" }, 403);
+  }
+
+  const access = workOrderAccess(user);
+  if (!access.canViewAllBranches && !user.branchIds.includes(input.branchId))
+    return c.json({ error: "Cabang di luar akses Anda" }, 403);
+  if (input.assignedTo && input.assignedTo !== access.userId) {
+    if (!access.canManage)
+      return c.json({ error: "Forbidden: wo-assign required" }, 403);
+    const [member] = await db
+      .select({ id: users.id })
+      .from(userBranches)
+      .innerJoin(users, eq(users.id, userBranches.userId))
+      .where(
+        and(
+          eq(userBranches.branchId, input.branchId),
+          eq(users.id, input.assignedTo),
+          eq(users.isActive, true),
+        ),
+      )
+      .limit(1);
+    if (!member)
+      return c.json(
+        { error: "Karyawan harus aktif dan terdaftar di cabang pekerjaan" },
+        400,
+      );
   }
 
   const res = await createWorkOrder(db, storage, input, files, {
@@ -343,7 +378,14 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
 
   const db = drizzle(c.env.DB);
   const [existing] = await db
-    .select({ branchId: workOrders.branchId, closingId: workOrders.closingId })
+    .select({
+      branchId: workOrders.branchId,
+      closingId: workOrders.closingId,
+      assignedTo: workOrders.assignedTo,
+      createdBy: workOrders.createdBy,
+      workStatus: workOrders.workStatus,
+      paymentStatus: workOrders.paymentStatus,
+    })
     .from(workOrders)
     .where(eq(workOrders.id, id))
     .limit(1);
@@ -356,12 +398,47 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
     return c.json({ error: "Cabang di luar akses Anda" }, 403);
   if (existing.closingId !== null)
     return c.json({ error: "Pekerjaan sudah masuk tutup buku" }, 409);
+  const access = workOrderAccess(user);
+  const changesWorkData =
+    body.plateNumber !== undefined ||
+    body.vehicleInfo !== undefined ||
+    body.description !== undefined ||
+    body.workStatus !== undefined;
+  if (
+    !access.canView(existing) ||
+    (changesWorkData && !access.canEdit(existing))
+  )
+    return c.json({ error: "Tidak berhak mengubah pekerjaan ini" }, 403);
+  if (
+    body.paymentStatus === "NA" &&
+    existing.paymentStatus !== "NA" &&
+    user.roleName !== "super-admin" &&
+    !user.permissions.includes(PERMISSIONS.WO_STATUS_HUTANG) &&
+    !user.permissions.includes(PERMISSIONS.WO_STATUS_LUNAS)
+  )
+    return c.json(
+      { error: "Tidak memiliki izin mengubah status pembayaran" },
+      403,
+    );
+  if (
+    body.workStatus &&
+    body.workStatus !== existing.workStatus &&
+    (existing.workStatus !== "DOING" ||
+      body.workStatus !== "DONE" ||
+      existing.assignedTo !== access.userId)
+  )
+    return c.json({ error: "Perubahan status pekerjaan tidak diizinkan" }, 409);
   const res = await updateWorkOrder(
     c.env.DB,
     id,
     Number(user.sub),
     getWoUserFlags(user).canViewPrice,
     body,
+    {
+      workStatus: existing.workStatus,
+      assignedTo: existing.assignedTo,
+      createdBy: existing.createdBy,
+    },
   );
 
   if (res.notFound) return c.json({ error: "Work order not found" }, 404);
@@ -446,6 +523,13 @@ woRoute.post("/:id/accept", async (c) => {
 
   const user = c.get("user");
   const db = drizzle(c.env.DB);
+  const [wo] = await db
+    .select()
+    .from(workOrders)
+    .where(eq(workOrders.id, id))
+    .limit(1);
+  if (!wo || !workOrderAccess(user).canView(wo))
+    return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
   const res = await acceptWorkOrder(db, id, Number(user.sub));
 
   if (res.status === "not_found") {
@@ -473,6 +557,13 @@ woRoute.post(
     const { reason } = c.req.valid("json");
     const user = c.get("user");
     const db = drizzle(c.env.DB);
+    const [wo] = await db
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1);
+    if (!wo || !workOrderAccess(user).canView(wo))
+      return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
     const res = await rejectWorkOrder(db, id, Number(user.sub), reason);
 
     if (res.status === "not_found") {
@@ -508,6 +599,13 @@ woRoute.post(
 
     const user = c.get("user");
     const db = drizzle(c.env.DB);
+    const [wo] = await db
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1);
+    if (!wo || !workOrderAccess(user).canView(wo))
+      return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
     const storage = getStorageProvider(c.env);
     const res = await addWorkOrderPhoto(
       db,
@@ -516,6 +614,7 @@ woRoute.post(
       Number(user.sub),
       type,
       file,
+      workOrderAccess(user).canManage,
     );
 
     if (res.status === "not_found") {
@@ -539,6 +638,13 @@ woRoute.get("/:id/photos", async (c) => {
   if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
   const db = drizzle(c.env.DB);
+  const [wo] = await db
+    .select()
+    .from(workOrders)
+    .where(eq(workOrders.id, id))
+    .limit(1);
+  if (!wo || !workOrderAccess(c.get("user")).canView(wo))
+    return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
   return c.json({ data: await listWorkOrderPhotos(db, id) });
 });
 

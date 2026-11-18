@@ -40,7 +40,6 @@ const editWorkOrderSchema = z.object({
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
-  workStatus: z.enum(["ASSIGNED", "DOING", "REJECTED", "DONE"]),
   paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]),
 });
 
@@ -78,7 +77,6 @@ export function EditWorkOrderSheet({
       plateNumber: "",
       vehicleInfo: "",
       description: "",
-      workStatus: "ASSIGNED",
       paymentStatus: "NA",
     },
   });
@@ -91,10 +89,6 @@ export function EditWorkOrderSheet({
         vehicleInfo: workOrder.vehicleInfo ?? "",
         description: workOrder.description ?? "",
         totalAmount: workOrder.totalAmount ?? 0,
-        workStatus:
-          workOrder.workStatus === "PENDING"
-            ? "ASSIGNED"
-            : workOrder.workStatus,
         paymentStatus: workOrder.paymentStatus,
       });
     }
@@ -195,11 +189,9 @@ export function EditWorkOrderSheet({
                     : null,
                   totalAmount:
                     canViewPrice && canEditPrice ? v.totalAmount : undefined,
-                  // DONE is final: no status change after completion.
-                  workStatus:
-                    wo.workStatus === "DONE" ? undefined : v.workStatus,
                   paymentStatus:
-                    canStatusHutang || canStatusLunas
+                    (canStatusHutang || canStatusLunas) &&
+                    v.paymentStatus !== wo.paymentStatus
                       ? v.paymentStatus
                       : undefined,
                 },
@@ -239,38 +231,6 @@ export function EditWorkOrderSheet({
                   min={0}
                   inputMode="numeric"
                   disabled={!canEditPrice}
-                />
-              )}
-              {wo.workStatus !== "DONE" && (
-                <FormField
-                  control={form.control}
-                  name="workStatus"
-                  label="Status pekerjaan"
-                  description={
-                    wo.afterPhotoCount === 0
-                      ? "Foto after wajib sebelum status Selesai."
-                      : undefined
-                  }
-                  renderInput={({ field, id }) => (
-                    <NativeSelect
-                      id={id}
-                      value={field.value}
-                      onChange={(e) => field.onChange(e.target.value)}
-                    >
-                      <NativeSelectOption value="ASSIGNED">
-                        Ditugaskan
-                      </NativeSelectOption>
-                      <NativeSelectOption value="DOING">
-                        Dikerjakan
-                      </NativeSelectOption>
-                      <NativeSelectOption value="DONE">
-                        Selesai
-                      </NativeSelectOption>
-                      <NativeSelectOption value="REJECTED">
-                        Ditolak
-                      </NativeSelectOption>
-                    </NativeSelect>
-                  )}
                 />
               )}
               {(canStatusHutang || canStatusLunas) && (
