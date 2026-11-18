@@ -17,9 +17,9 @@ import {
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
 import { PhotoView } from "@/components/work-orders/photo-view";
-import { woClientTitle } from "@/lib/format";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
 import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
+import { ClientLink } from "@/components/clients/client-link";
 
 const PAYMENT_LABELS = {
   NA: "N/A",
@@ -62,7 +62,14 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={wo ? woClientTitle(wo) : ""}
+      title={
+        <>
+          <ClientLink clientId={wo.clientId} onNavigate={onClose}>
+            {wo.clientName || "Client"}
+          </ClientLink>
+          {wo.showroomName && ` — ${wo.showroomName}`}
+        </>
+      }
       description={wo?.plateNumber || undefined}
       headerAction={
         wo.closingId === null &&

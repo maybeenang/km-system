@@ -20,6 +20,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { ClientLink } from "@/components/clients/client-link";
 
 type Props = {
   branchId?: number;
@@ -204,7 +205,9 @@ export function ReceivablesPanel({
                 <div className="flex items-start justify-between gap-3 border-b border-border py-4">
                   <div className="min-w-0">
                     <p className="truncate text-base leading-tight font-bold">
-                      {clientName || "Client"}
+                      <ClientLink clientId={clientId}>
+                        {clientName || "Client"}
+                      </ClientLink>
                     </p>
                     {showroomName && (
                       <p className="mt-0.5 truncate text-sm text-muted-foreground">

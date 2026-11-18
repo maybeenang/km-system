@@ -28,7 +28,7 @@ import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-o
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { WorkOrderListItem } from "@/components/work-orders/work-order-list-item";
-import { woClientTitle } from "@/lib/format";
+import { ClientLink } from "@/components/clients/client-link";
 import type { WorkOrderItem } from "@/services/work-order-service";
 
 export function KaryawanHomePage() {
@@ -298,15 +298,28 @@ export function KaryawanHomePage() {
             </div>
             <SurfaceCard className="divide-y divide-border/60">
               {latestDoneWos.map((wo) => (
-                <button
+                <div
                   key={wo.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setDetailWoId(wo.id)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.target === event.currentTarget &&
+                      (event.key === "Enter" || event.key === " ")
+                    ) {
+                      event.preventDefault();
+                      setDetailWoId(wo.id);
+                    }
+                  }}
                   className="block w-full space-y-2 p-4 text-left transition-colors hover:bg-muted/30 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <p className="truncate text-sm font-bold text-foreground">
-                      {woClientTitle(wo)}
+                      <ClientLink clientId={wo.clientId}>
+                        {wo.clientName || "Client"}
+                      </ClientLink>
+                      {wo.showroomName && ` — ${wo.showroomName}`}
                     </p>
                     {wo.totalAmount !== null && (
                       <span className="shrink-0 font-display text-base font-semibold tabular-nums text-foreground">
@@ -330,7 +343,7 @@ export function KaryawanHomePage() {
                       {formatDate(wo.updatedAt)}
                     </span>
                   </div>
-                </button>
+                </div>
               ))}
             </SurfaceCard>
           </section>

@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PaymentStatusBadge, WorkStatusBadge } from "./wo-badges";
 import { woClientTitle } from "@/lib/format";
 import { isWorkOrderBulkSelectable } from "@/lib/work-orders";
+import { ClientLink } from "@/components/clients/client-link";
 
 type WorkOrderListItemProps = {
   workOrder: WorkOrderItem;
@@ -77,7 +78,16 @@ export function WorkOrderListItem({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-            {woClientTitle(workOrder)}
+            {isSelecting ? (
+              woClientTitle(workOrder)
+            ) : (
+              <>
+                <ClientLink clientId={workOrder.clientId}>
+                  {workOrder.clientName || "Client"}
+                </ClientLink>
+                {workOrder.showroomName && ` — ${workOrder.showroomName}`}
+              </>
+            )}
           </p>
           {workOrder.totalAmount !== null && (
             <span className="shrink-0 font-display text-base font-semibold tabular-nums text-foreground">

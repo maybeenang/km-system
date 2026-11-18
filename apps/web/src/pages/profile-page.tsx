@@ -8,6 +8,7 @@ import {
   Moon,
   SlidersHorizontal,
   Sun,
+  UsersRound,
 } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { InfoRow } from "@/components/ui/info-row";
+import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 
 export function ProfilePage() {
   const navigate = useNavigate();
@@ -101,10 +103,16 @@ export function ProfilePage() {
 
         {/* Settings Card */}
         <SurfaceCard className="divide-y divide-border/60">
+          <SettingsMenuItem
+            icon={UsersRound}
+            title="Client dan riwayat"
+            description="Cari client dan lihat riwayat pekerjaan"
+            onClick={() => navigate("/clients")}
+          />
           <button
             type="button"
             onClick={() => navigate("/change-password")}
-            className="flex w-full items-center justify-between px-4 py-4 text-left cursor-pointer hover:bg-muted/30 rounded-t-2xl"
+            className="flex w-full items-center justify-between px-4 py-4 text-left cursor-pointer hover:bg-muted/30"
           >
             <div className="flex items-center gap-3">
               <Lock className="h-5 w-5 text-muted-foreground" />

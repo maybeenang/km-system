@@ -30,7 +30,7 @@ export function ClientsPage() {
   return (
     <div className="min-h-screen bg-background px-5 pt-4 pb-12">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        <PageHeader title="" backTo="/work-orders" />
+        <PageHeader title="" backTo="/profile" />
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[34px] leading-none font-bold tracking-tight">
             Client

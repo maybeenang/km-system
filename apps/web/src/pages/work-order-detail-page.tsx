@@ -24,6 +24,7 @@ import { PhotoView } from "@/components/work-orders/photo-view";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
 import { EditPriceSheet } from "@/components/work-orders/edit-price-sheet";
 import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
+import { ClientLink } from "@/components/clients/client-link";
 
 export function WorkOrderDetailPage() {
   const { id } = useParams();
@@ -91,9 +92,10 @@ export function WorkOrderDetailPage() {
             </div>
             <div>
               <h2 className="font-display text-3xl leading-tight font-bold">
-                {[wo.clientName || "Client", wo.plateNumber]
-                  .filter(Boolean)
-                  .join(" — ")}
+                <ClientLink clientId={wo.clientId}>
+                  {wo.clientName || "Client"}
+                </ClientLink>
+                {wo.plateNumber && ` — ${wo.plateNumber}`}
               </h2>
               {wo.showroomName && (
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -166,11 +168,15 @@ export function WorkOrderDetailPage() {
                 )}
             </SurfaceCard>
             <SurfaceCard className="divide-y divide-border px-4">
-              <InfoRow
-                label="Customer"
-                value={wo.clientName || "—"}
-                className="py-3"
-              />
+              <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                <span className="text-muted-foreground">Customer</span>
+                <ClientLink
+                  clientId={wo.clientId}
+                  className="min-w-0 text-right font-semibold"
+                >
+                  {wo.clientName || "Client"}
+                </ClientLink>
+              </div>
               {wo.showroomName && (
                 <InfoRow
                   label="Showroom"

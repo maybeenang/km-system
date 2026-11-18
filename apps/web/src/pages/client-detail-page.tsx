@@ -24,8 +24,14 @@ export function ClientDetailPage() {
   const location = useLocation();
   const from =
     typeof location.state?.from === "string" &&
-    (location.state.from === "/clients" ||
-      location.state.from.startsWith("/clients?"))
+    (location.state.from === "/" ||
+      location.state.from === "/clients" ||
+      location.state.from.startsWith("/clients?") ||
+      location.state.from === "/work-orders" ||
+      location.state.from.startsWith("/work-orders?") ||
+      /^\/work-orders\/[1-9]\d*$/.test(location.state.from) ||
+      location.state.from === "/expenses" ||
+      location.state.from.startsWith("/expenses?"))
       ? location.state.from
       : "/clients";
   const hasPermission = useAuthStore((s) => s.hasPermission);
