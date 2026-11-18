@@ -20,6 +20,8 @@ import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
 import { BranchesPage } from "./pages/branches-page";
+import { ClientsPage } from "./pages/clients-page";
+import { ClientDetailPage } from "./pages/client-detail-page";
 import { BranchDetailPage } from "./pages/branch-detail-page";
 import { UsersPage } from "./pages/users-page";
 import { RolesPage } from "./pages/roles-page";
@@ -124,6 +126,22 @@ export function App() {
           element={
             <ProtectedRoute>
               <WorkOrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/clients"
+          element={
+            <ProtectedRoute>
+              <ClientsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/clients/:id"
+          element={
+            <ProtectedRoute>
+              <ClientDetailPage />
             </ProtectedRoute>
           }
         />

@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useWorkOrdersPage } from "@/hooks/use-work-orders-page";
 import {
@@ -18,6 +19,7 @@ import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order
 import { WoFilterSheet } from "@/components/work-orders/wo-filter-sheet";
 
 export function WorkOrdersPage() {
+  const navigate = useNavigate();
   const model = useWorkOrdersPage();
   const { state, setState } = model;
 
@@ -28,6 +30,14 @@ export function WorkOrdersPage() {
           Semua pekerjaan
         </h1>
         <WorkOrdersSearch model={model} />
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => navigate("/clients")}
+        >
+          Client dan riwayat
+        </Button>
         {model.permissions.create && (
           <Button
             type="button"

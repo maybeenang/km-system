@@ -9,6 +9,7 @@ import type { WorkOrderCreatePayload } from "@/services/work-order-service";
 
 export type WorkOrderFilters = {
   branchId?: number;
+  clientId?: number;
   workStatus?: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
   paymentStatus?: "NA" | "HUTANG" | "LUNAS";
   receivable?: boolean;
@@ -83,6 +84,7 @@ export function useBulkSettleMutation(onSuccess?: () => void) {
 export function useWorkOrdersInfiniteQuery(
   filters: WorkOrderFilters,
   limit = 20,
+  enabled = true,
 ) {
   return useInfiniteQuery({
     queryKey: ["work-orders", filters],
@@ -90,6 +92,7 @@ export function useWorkOrdersInfiniteQuery(
     queryFn: ({ pageParam }) =>
       workOrderService.list({ ...filters, cursor: pageParam, limit }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled,
   });
 }
 

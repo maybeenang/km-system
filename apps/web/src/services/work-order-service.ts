@@ -96,6 +96,7 @@ export const workOrderService = {
       .then((r) => r.data),
   list: (params: {
     branchId?: number;
+    clientId?: number;
     workStatus?: WorkOrderItem["workStatus"];
     paymentStatus?: WorkOrderItem["paymentStatus"];
     receivable?: boolean;

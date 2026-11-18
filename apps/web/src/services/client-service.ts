@@ -11,6 +11,10 @@ export type ClientItem = {
 };
 
 export const clientService = {
+  detail: (id: number) =>
+    api
+      .get<{ data: ClientItem }>(`/api/clients/${id}`)
+      .then((r) => r.data.data),
   list: (params: { q?: string; cursor?: number; limit?: number }) =>
     api
       .get<PaginatedResponse<ClientItem>>("/api/clients", { params })
@@ -31,11 +35,10 @@ export const clientService = {
       showroomName?: string | null;
       phone?: string | null;
       address?: string | null;
-    }
+    },
   ) =>
     api
       .patch<{ data: ClientItem }>(`/api/clients/${id}`, payload)
       .then((r) => r.data.data),
-  remove: (id: number) =>
-    api.delete(`/api/clients/${id}`).then((r) => r.data),
+  remove: (id: number) => api.delete(`/api/clients/${id}`).then((r) => r.data),
 };

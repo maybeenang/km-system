@@ -134,6 +134,7 @@ woRoute.get(
     "query",
     paginationQuerySchema.extend({
       branchId: z.coerce.number().int().positive().optional(),
+      clientId: z.coerce.number().int().positive().optional(),
       workStatus: z
         .enum(["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"])
         .optional(),
@@ -165,6 +166,7 @@ woRoute.get(
         cursor: query.cursor,
         limit: query.limit,
         branchId: query.branchId,
+        clientId: query.clientId,
         workStatus: query.workStatus,
         paymentStatus: query.paymentStatus,
         receivable: query.receivable === "true",

@@ -37,6 +37,7 @@ import { ClosedPeriodSheet } from "@/components/expenses/closed-period-sheet";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CreateExpenseSheet } from "@/components/expenses/create-expense-sheet";
+import { CreateIncomeSheet } from "@/components/expenses/create-income-sheet";
 import {
   FinanceFilterSheet,
   type FinanceTypeFilter,
@@ -76,6 +77,7 @@ export function ExpensesPage() {
   const typeFilter: FinanceTypeFilter =
     typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : "ALL";
   const [showCreate, setShowCreate] = useState(false);
+  const [showCreateIncome, setShowCreateIncome] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [showClosedPeriods, setShowClosedPeriods] = useState(false);
   const [selectingReceivables, setSelectingReceivables] = useState(false);
@@ -321,15 +323,27 @@ export function ExpensesPage() {
             )}
 
             {canCreate && (
-              <Button
-                type="button"
-                size="lg"
-                className="w-full"
-                onClick={() => setShowCreate(true)}
-              >
-                <Plus className="h-5 w-5" />
-                <span>Catat pengeluaran</span>
-              </Button>
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => setShowCreate(true)}
+                >
+                  <Plus data-icon="inline-start" />
+                  <span>Catat pengeluaran</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => setShowCreateIncome(true)}
+                >
+                  <ArrowDownLeft data-icon="inline-start" />
+                  <span>Catat pemasukan</span>
+                </Button>
+              </div>
             )}
 
             {canViewList && (
@@ -562,6 +576,11 @@ export function ExpensesPage() {
       <CreateExpenseSheet
         open={showCreate}
         onOpenChange={setShowCreate}
+        defaultBranchId={selectedBranchId}
+      />
+      <CreateIncomeSheet
+        open={showCreateIncome}
+        onOpenChange={setShowCreateIncome}
         defaultBranchId={selectedBranchId}
       />
       <ClosedPeriodSheet

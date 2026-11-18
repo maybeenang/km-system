@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { clients, workOrders } from "../db/schema";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
@@ -27,12 +29,29 @@ clientsRoute.use("*", authMiddleware);
 
 clientsRoute.get(
   "/",
-  zValidator("query", paginationQuerySchema.extend({ q: z.string().optional() })),
+  zValidator(
+    "query",
+    paginationQuerySchema.extend({ q: z.string().optional() }),
+  ),
   async (c) => {
     const query = c.req.valid("query");
     const db = drizzle(c.env.DB);
     return c.json(await listClients(db, query));
-  }
+  },
+);
+
+clientsRoute.get(
+  "/:id",
+  zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
+  async (c) => {
+    const [client] = await drizzle(c.env.DB)
+      .select()
+      .from(clients)
+      .where(eq(clients.id, c.req.valid("param").id))
+      .limit(1);
+    if (!client) return c.json({ error: "Client not found" }, 404);
+    return c.json({ data: client });
+  },
 );
 
 clientsRoute.post("/", zValidator("json", createClientSchema), async (c) => {
@@ -43,18 +62,22 @@ clientsRoute.post("/", zValidator("json", createClientSchema), async (c) => {
   return c.json({ data: created }, 201);
 });
 
-clientsRoute.patch("/:id", zValidator("json", updateClientSchema), async (c) => {
-  const id = Number(c.req.param("id"));
-  if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
+clientsRoute.patch(
+  "/:id",
+  zValidator("json", updateClientSchema),
+  async (c) => {
+    const id = Number(c.req.param("id"));
+    if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
-  const body = c.req.valid("json");
-  const user = c.get("user");
-  const db = drizzle(c.env.DB);
+    const body = c.req.valid("json");
+    const user = c.get("user");
+    const db = drizzle(c.env.DB);
 
-  const updated = await updateClient(db, id, Number(user.sub), body);
-  if (!updated) return c.json({ error: "Client not found" }, 404);
-  return c.json({ data: updated });
-});
+    const updated = await updateClient(db, id, Number(user.sub), body);
+    if (!updated) return c.json({ error: "Client not found" }, 404);
+    return c.json({ data: updated });
+  },
+);
 
 clientsRoute.delete(
   "/:id",
@@ -66,10 +89,21 @@ clientsRoute.delete(
     const user = c.get("user");
     const db = drizzle(c.env.DB);
 
+    const [linkedWorkOrder] = await db
+      .select({ id: workOrders.id })
+      .from(workOrders)
+      .where(eq(workOrders.clientId, id))
+      .limit(1);
+    if (linkedWorkOrder)
+      return c.json(
+        { error: "Client yang memiliki pekerjaan tidak dapat dihapus" },
+        409,
+      );
+
     const deleted = await deleteClient(db, id, Number(user.sub));
     if (!deleted) return c.json({ error: "Client not found" }, 404);
     return c.json({ ok: true });
-  }
+  },
 );
 
 export default clientsRoute;

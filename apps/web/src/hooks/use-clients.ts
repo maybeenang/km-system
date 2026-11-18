@@ -7,12 +7,21 @@ import {
 import { branchService } from "@/services/branch-service";
 import { clientService } from "@/services/client-service";
 
+export function useClientQuery(id: number | undefined) {
+  return useQuery({
+    queryKey: ["clients", "detail", id],
+    queryFn: () => clientService.detail(id!),
+    enabled: id !== undefined,
+    retry: false,
+  });
+}
+
 export function useClientsInfiniteQuery(
   filters: { q?: string } = {},
-  limit = 100
+  limit = 100,
 ) {
   return useInfiniteQuery({
-    queryKey: ["clients", filters],
+    queryKey: ["clients", filters, limit],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       clientService.list({ ...filters, cursor: pageParam, limit }),
@@ -51,6 +60,8 @@ export function useUpdateClientMutation(onSuccess?: () => void) {
     }) => clientService.update(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
+      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
       onSuccess?.();
     },
   });

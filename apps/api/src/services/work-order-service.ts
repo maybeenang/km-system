@@ -217,6 +217,7 @@ export async function listWorkOrders(
     cursor?: number;
     limit: number;
     branchId?: number;
+    clientId?: number;
     workStatus?: "PENDING" | "ASSIGNED" | "DOING" | "REJECTED" | "DONE";
     paymentStatus?: "NA" | "HUTANG" | "LUNAS";
     receivable?: boolean;
@@ -245,6 +246,8 @@ export async function listWorkOrders(
   }
   if (params.branchId)
     conditions.push(eq(workOrders.branchId, params.branchId));
+  if (params.clientId)
+    conditions.push(eq(workOrders.clientId, params.clientId));
   if (params.startDate?.trim()) {
     conditions.push(
       gte(workOrders.createdAt, `${params.startDate.trim()} 00:00:00`),

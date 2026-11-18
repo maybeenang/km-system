@@ -44,6 +44,14 @@ Content-Type: application/json
 GET {{baseUrl}}/api/clients
 Authorization: Bearer {{token}}
 
+### Clients - Detail
+GET {{baseUrl}}/api/clients/1
+Authorization: Bearer {{token}}
+
+### Clients - Delete (cms-manage_access; 409 if referenced by a work order)
+DELETE {{baseUrl}}/api/clients/1
+Authorization: Bearer {{token}}
+
 ### Clients - Create
 POST {{baseUrl}}/api/clients
 Authorization: Bearer {{token}}
@@ -143,6 +151,10 @@ Authorization: Bearer {{token}}
 
 ### Work Orders - List (branch scoped; own created/assigned work unless wo-view_all or wo-assign; price requires wo-view_price)
 GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
+Authorization: Bearer {{token}}
+
+### Work Orders - Client history (same access scope as the work order list)
+GET {{baseUrl}}/api/work-orders?clientId=1&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Search client, showroom, assignee, plate number, or vehicle
