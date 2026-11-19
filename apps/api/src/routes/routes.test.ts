@@ -679,6 +679,12 @@ describe("Settings Routes", () => {
 });
 
 describe("Work Orders Routes", () => {
+  it("requires report permission for the dashboard summary", async () => {
+    const token = await makeToken([], [1], "karyawan");
+    expect(
+      (await req("/api/work-orders/summary/dashboard", {}, token)).status,
+    ).toBe(403);
+  });
   it("validates bulk receivable settlement permission and selection", async () => {
     const noPermission = await makeToken([], [1], "owner");
     const allowed = await makeToken(

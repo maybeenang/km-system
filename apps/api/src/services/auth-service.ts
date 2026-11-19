@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
@@ -109,7 +109,7 @@ export async function authenticateUser(
   username: string,
   password: string,
 ) {
-  const [userRow] = await db
+  let [userRow] = await db
     .select({
       id: users.id,
       passwordHash: users.passwordHash,
@@ -118,6 +118,27 @@ export async function authenticateUser(
     .from(users)
     .where(eq(users.username, username))
     .limit(1);
+
+  if (!userRow) {
+    const identifier = username.trim();
+    if (!identifier) return null;
+    const matches = await db
+      .select({
+        id: users.id,
+        passwordHash: users.passwordHash,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(
+        or(
+          sql`lower(${users.email}) = ${identifier.toLowerCase()}`,
+          eq(users.phone, identifier),
+        ),
+      )
+      .limit(2);
+    if (matches.length !== 1) return null;
+    [userRow] = matches;
+  }
 
   if (!userRow || !userRow.isActive) return null;
   if (!bcrypt.compareSync(password, userRow.passwordHash)) return null;

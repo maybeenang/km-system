@@ -24,6 +24,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
+import { DashboardCharts } from "@/components/dashboard/dashboard-charts";
 
 export function AdminHomePage() {
   const navigate = useNavigate();
@@ -200,6 +201,8 @@ export function AdminHomePage() {
             </SurfaceCard>
           </section>
         )}
+
+        <DashboardCharts branchId={selectedBranchId} />
 
         {/* Aksi Cepat */}
         <section className="space-y-2.5">

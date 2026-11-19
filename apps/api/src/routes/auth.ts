@@ -130,7 +130,7 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
 
   const user = await authenticateUser(db, username, password);
   if (!user) {
-    return c.json({ error: "Username atau password salah" }, 401);
+    return c.json({ error: "Akun atau sandi salah" }, 401);
   }
 
   const { accessToken, refreshToken } = await signTokens(

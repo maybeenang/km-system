@@ -15,7 +15,7 @@ import { FormField } from "../components/ui/form-field";
 import { Alert, AlertDescription } from "../components/ui/alert";
 
 const loginSchema = z.object({
-  username: z.string().min(1, "Username wajib diisi"),
+  username: z.string().min(1, "Email, username, atau nomor HP wajib diisi"),
   password: z.string().min(1, "Sandi wajib diisi"),
 });
 

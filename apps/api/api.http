@@ -3,7 +3,7 @@
 ### Health Check
 GET {{baseUrl}}/api/health
 
-### Login
+### Login (username, registered email, or exact registered phone number)
 # @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
@@ -25,6 +25,10 @@ Content-Type: application/json
 ### Get Current User
 @token = {{login.response.body.accessToken}}
 GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Dashboard completed work report (current month, Jakarta time; requires report-view_profit)
+GET {{baseUrl}}/api/work-orders/summary/dashboard?branchId=1
 Authorization: Bearer {{token}}
 
 ### Request password-change code (authenticated; registered email required; 60-second cooldown)

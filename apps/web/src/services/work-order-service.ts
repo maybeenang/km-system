@@ -5,6 +5,7 @@ import type {
   ReassignWorkOrderInput,
   ReceivablesPage,
   CompletedWorkOrdersSummary,
+  DashboardWorkSummary,
 } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
@@ -63,6 +64,13 @@ export type WorkOrderUpdatePayload = {
 };
 
 export const workOrderService = {
+  dashboardSummary: (branchId?: number) =>
+    api
+      .get<{ data: DashboardWorkSummary }>(
+        "/api/work-orders/summary/dashboard",
+        { params: { branchId } },
+      )
+      .then((r) => r.data.data),
   myCompletedSummary: () =>
     api
       .get<{ data: CompletedWorkOrdersSummary }>("/api/work-orders/summary/me")

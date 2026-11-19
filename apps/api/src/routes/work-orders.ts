@@ -15,6 +15,7 @@ import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { getStorageProvider } from "../lib/storage";
 import { workOrders, userBranches, users } from "../db/schema";
 import { workOrderAccess } from "../lib/work-order-access";
+import { getDashboardWorkSummary } from "../services/dashboard-service";
 import {
   bulkUpdatePayment,
   bulkSettleWorkOrders,
@@ -85,6 +86,31 @@ woRoute.get("/summary/me", async (c) => {
     ),
   });
 });
+
+woRoute.get(
+  "/summary/dashboard",
+  requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  zValidator(
+    "query",
+    z.object({ branchId: z.coerce.number().int().positive().optional() }),
+  ),
+  async (c) => {
+    const user = c.get("user");
+    const access = workOrderAccess(user);
+    return c.json({
+      data: await getDashboardWorkSummary(drizzle(c.env.DB), {
+        today: new Date().toLocaleDateString("en-CA", {
+          timeZone: "Asia/Jakarta",
+        }),
+        branchId: c.req.valid("query").branchId,
+        branchIds: user.branchIds,
+        canViewAllBranches: access.canViewAllBranches,
+        canViewTeam: access.canViewTeam,
+        userId: access.userId,
+      }),
+    });
+  },
+);
 
 woRoute.get(
   "/receivables",

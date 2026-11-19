@@ -36,6 +36,14 @@ export function useMyCompletedWorkOrdersSummary(userId?: number) {
   });
 }
 
+export function useDashboardWorkSummary(branchId?: number) {
+  return useQuery({
+    queryKey: ["work-orders", "summary", "dashboard", branchId],
+    queryFn: () => workOrderService.dashboardSummary(branchId),
+    refetchInterval: 60_000,
+  });
+}
+
 export function useReceivablesSummary(branchId?: number, enabled = true) {
   return useQuery({
     queryKey: ["work-orders", "receivables-summary", branchId],

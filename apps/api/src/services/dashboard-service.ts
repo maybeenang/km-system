@@ -1,0 +1,70 @@
+import { and, count, eq, gte, inArray, lte, or, sql, desc } from "drizzle-orm";
+import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { DashboardWorkSummary } from "@bengkel/shared";
+import { users, workOrders } from "../db/schema";
+
+export async function getDashboardWorkSummary(
+  db: DrizzleD1Database,
+  params: {
+    today: string;
+    branchId?: number;
+    branchIds: number[];
+    canViewAllBranches: boolean;
+    canViewTeam: boolean;
+    userId: number;
+  },
+): Promise<DashboardWorkSummary> {
+  const startDate = `${params.today.slice(0, 7)}-01`;
+  const empty = {
+    startDate,
+    endDate: params.today,
+    days: [],
+    employees: [],
+    canViewTeam: params.canViewTeam,
+  };
+  if (!params.canViewAllBranches && !params.branchIds.length) return empty;
+  const completionDate = sql<string>`date(${workOrders.completedAt}, '+7 hours')`;
+  const conditions = [
+    eq(workOrders.workStatus, "DONE"),
+    gte(completionDate, startDate),
+    lte(completionDate, params.today),
+  ];
+  if (!params.canViewAllBranches)
+    conditions.push(inArray(workOrders.branchId, params.branchIds));
+  if (params.branchId)
+    conditions.push(eq(workOrders.branchId, params.branchId));
+  if (!params.canViewTeam)
+    conditions.push(
+      or(
+        eq(workOrders.assignedTo, params.userId),
+        eq(workOrders.createdBy, params.userId),
+      )!,
+    );
+  const days = await db
+    .select({ date: completionDate, completed: count() })
+    .from(workOrders)
+    .where(and(...conditions))
+    .groupBy(completionDate)
+    .orderBy(completionDate);
+  const employees = params.canViewTeam
+    ? await db
+        .select({
+          userId: workOrders.assignedTo,
+          name: users.name,
+          completed: count(),
+        })
+        .from(workOrders)
+        .leftJoin(users, eq(users.id, workOrders.assignedTo))
+        .where(and(...conditions))
+        .groupBy(workOrders.assignedTo, users.name)
+        .orderBy(desc(count()), users.name, workOrders.assignedTo)
+        .limit(10)
+    : [];
+  return {
+    startDate,
+    endDate: params.today,
+    days,
+    employees,
+    canViewTeam: params.canViewTeam,
+  };
+}

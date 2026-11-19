@@ -121,6 +121,18 @@ export type CurrentCashFlow = {
   days: { date: string; totalIncome: number; totalExpense: number }[];
 };
 
+export type DashboardWorkSummary = {
+  startDate: string;
+  endDate: string;
+  days: { date: string; completed: number }[];
+  employees: {
+    userId: number | null;
+    name: string | null;
+    completed: number;
+  }[];
+  canViewTeam: boolean;
+};
+
 export type ClosingDetail = {
   id: number;
   branchId: number;
