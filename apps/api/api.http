@@ -349,6 +349,10 @@ Content-Type: image/jpeg
 GET {{baseUrl}}/api/expenses/profit?branchId=1&startDate=2026-11-01&endDate=2026-11-30
 Authorization: Bearer {{token}}
 
+### Expenses - Daily cash flow for the current Jakarta month (requires report-view_profit)
+GET {{baseUrl}}/api/expenses/cash-flow/current?branchId=1
+Authorization: Bearer {{token}}
+
 ### Receivables - Scoped count and total for HUTANG and NA (total requires wo-view_price)
 GET {{baseUrl}}/api/work-orders/receivables/summary?branchId=1
 Authorization: Bearer {{token}}
@@ -425,16 +429,9 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/closings/preview?branchId=1&period=2026-10
 Authorization: Bearer {{token}}
 
-### Closings - Close completed calendar month (copy expected totals from preview; changes are rejected)
-POST {{baseUrl}}/api/closings
+### Closings - Pending automatic closings and errors (scoped, paginated)
+GET {{baseUrl}}/api/closings/issues?branchId=1&limit=20
 Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{
-  "branchId": 1,
-  "period": "2026-10",
-  "expected": { "totalJobs": 0, "totalIncome": 0, "totalExpense": 0 }
-}
 ### Ubah status pembayaran beberapa pekerjaan selesai yang belum ditutup
 PATCH {{baseUrl}}/api/work-orders/bulk-payment
 Authorization: Bearer {{token}}

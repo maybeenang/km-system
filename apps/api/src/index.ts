@@ -17,14 +17,14 @@ import closingsRoutes from "./routes/closings";
 import filesRoutes from "./routes/files";
 import type { AppEnv } from "./types/env";
 
-const app = new Hono<AppEnv>();
+export const app = new Hono<AppEnv>();
 
 app.use(
   "*",
   cors({
     origin: (origin) => origin || "http://localhost:5173",
     credentials: true,
-  })
+  }),
 );
 
 app.get("/api/health", async (c) => {

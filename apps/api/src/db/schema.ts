@@ -249,22 +249,55 @@ export const settingValues = sqliteTable(
   ],
 );
 
-export const monthlyClosings = sqliteTable("monthly_closings", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  branchId: integer("branch_id")
-    .notNull()
-    .references(() => branches.id),
-  period: text("period").notNull(),
-  totalJobs: integer("total_jobs").default(0).notNull(),
-  totalIncome: integer("total_income").default(0).notNull(),
-  totalExpense: integer("total_expense").default(0).notNull(),
-  netProfit: integer("net_profit").default(0).notNull(),
-  closedBy: integer("closed_by")
-    .notNull()
-    .references(() => users.id),
-  closedAt: text("closed_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
+export const monthlyClosings = sqliteTable(
+  "monthly_closings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    period: text("period").notNull(),
+    totalJobs: integer("total_jobs").default(0).notNull(),
+    totalIncome: integer("total_income").default(0).notNull(),
+    totalExpense: integer("total_expense").default(0).notNull(),
+    netProfit: integer("net_profit").default(0).notNull(),
+    closedBy: integer("closed_by")
+      .notNull()
+      .references(() => users.id),
+    closedAt: text("closed_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("monthly_closings_branch_period_idx").on(t.branchId, t.period),
+  ],
+);
+
+export const automaticClosingJobs = sqliteTable(
+  "automatic_closing_jobs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    period: text("period").notNull(),
+    status: text("status", { enum: ["PENDING", "DONE"] })
+      .notNull()
+      .default("PENDING"),
+    lastError: text("last_error"),
+    lastAttemptAt: text("last_attempt_at"),
+  },
+  (t) => [
+    uniqueIndex("automatic_closing_jobs_branch_period_idx").on(
+      t.branchId,
+      t.period,
+    ),
+  ],
+);
+
+export const automaticClosingConfig = sqliteTable("automatic_closing_config", {
+  id: integer("id").primaryKey(),
+  startPeriod: text("start_period").notNull(),
 });
 
 export const attendances = sqliteTable("attendances", {

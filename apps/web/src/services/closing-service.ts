@@ -1,5 +1,6 @@
 import type {
   ClosingDetail,
+  ClosingIssue,
   ClosingTransactionsPage,
   PaginatedResponse,
 } from "@bengkel/shared";
@@ -23,6 +24,10 @@ export type ClosingPreview = {
   totalExpense: number;
 };
 export const closingService = {
+  issues: (params: { branchId?: number; cursor?: number }) =>
+    api
+      .get<PaginatedResponse<ClosingIssue>>("/api/closings/issues", { params })
+      .then((r) => r.data),
   transactions: (id: number, cursor?: string) =>
     api
       .get<ClosingTransactionsPage>(`/api/closings/${id}/transactions`, {
@@ -43,15 +48,4 @@ export const closingService = {
         params: { branchId, period },
       })
       .then((r) => r.data.data),
-  close: (
-    branchId: number,
-    period: string,
-    expected: Pick<
-      ClosingPreview,
-      "totalJobs" | "totalIncome" | "totalExpense"
-    >,
-  ) =>
-    api
-      .post("/api/closings", { branchId, period, expected })
-      .then((r) => r.data),
 };

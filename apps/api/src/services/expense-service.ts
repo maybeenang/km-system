@@ -218,3 +218,35 @@ export async function getProfitSummary(
     netProfit: totalIncome - totalExpense,
   };
 }
+
+export async function getCurrentCashFlow(
+  db: DrizzleD1Database,
+  params: {
+    canViewAll: boolean;
+    userBranchIds: number[];
+    branchId?: number;
+    today: string;
+  },
+) {
+  const startDate = `${params.today.slice(0, 7)}-01`;
+  if (!params.canViewAll && params.userBranchIds.length === 0)
+    return { startDate, endDate: params.today, days: [] };
+  const conditions = [
+    gte(expenseDate, startDate),
+    lte(expenseDate, params.today),
+  ];
+  if (!params.canViewAll)
+    conditions.push(inArray(expenses.branchId, params.userBranchIds));
+  if (params.branchId) conditions.push(eq(expenses.branchId, params.branchId));
+  const days = await db
+    .select({
+      date: expenseDate,
+      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)`,
+      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)`,
+    })
+    .from(expenses)
+    .where(and(...conditions))
+    .groupBy(expenseDate)
+    .orderBy(expenseDate);
+  return { startDate, endDate: params.today, days };
+}

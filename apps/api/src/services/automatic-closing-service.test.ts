@@ -1,0 +1,206 @@
+// @ts-expect-error Workers typecheck does not include Node's built-in SQLite types.
+import { DatabaseSync } from "node:sqlite";
+// @ts-expect-error Workers typecheck does not include Node's built-in filesystem types.
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  jakartaClosingDate,
+  runAutomaticClosings,
+} from "./automatic-closing-service";
+import { closeMonthlyPeriod, closingPreview } from "./closing-service";
+
+let sqlite: InstanceType<typeof DatabaseSync>;
+let db: D1Database;
+function statement(query: string, values: unknown[] = []) {
+  return {
+    bind(...next: unknown[]) {
+      return statement(query, next);
+    },
+    async first() {
+      return sqlite.prepare(query).get(...values) ?? null;
+    },
+    async all() {
+      return { results: sqlite.prepare(query).all(...values) };
+    },
+    async run() {
+      const result = sqlite.prepare(query).run(...values);
+      return { meta: { changes: Number(result.changes) } };
+    },
+    execute() {
+      const result = sqlite.prepare(query).run(...values);
+      return { meta: { changes: Number(result.changes) } };
+    },
+  };
+}
+const scheduled = Date.parse("2026-01-31T17:00:00Z");
+
+beforeEach(() => {
+  sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`PRAGMA foreign_keys = ON;
+    CREATE TABLE branches (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL);
+    CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT);
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role_id INTEGER NOT NULL REFERENCES roles(id), is_active INTEGER NOT NULL);
+    CREATE TABLE monthly_closings (id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER NOT NULL REFERENCES branches(id), period TEXT NOT NULL, total_jobs INTEGER NOT NULL DEFAULT 0, total_income INTEGER NOT NULL DEFAULT 0, total_expense INTEGER NOT NULL DEFAULT 0, net_profit INTEGER NOT NULL DEFAULT 0, closed_by INTEGER NOT NULL REFERENCES users(id), closed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE work_orders (id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id), closing_id INTEGER REFERENCES monthly_closings(id) ON DELETE SET NULL, work_status TEXT NOT NULL, completed_at TEXT, created_at TEXT NOT NULL);
+    CREATE TABLE expenses (id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id), closing_id INTEGER REFERENCES monthly_closings(id) ON DELETE SET NULL, type TEXT NOT NULL, amount INTEGER NOT NULL, transaction_date TEXT, created_at TEXT NOT NULL);
+    CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, payload TEXT);
+    INSERT INTO branches VALUES (1, '2025-01-01'), (2, '2025-01-01');
+    INSERT INTO roles VALUES (1, 'owner', NULL);
+    INSERT INTO users VALUES (1, 'Owner', 'owner', 'hash', 1, 1);
+    INSERT INTO monthly_closings (id, branch_id, period, closed_by) VALUES (1, 1, '2025-12', 1);
+    INSERT INTO work_orders VALUES (1, 1, 1, 'DONE', '2025-12-03', '2025-12-01');
+    INSERT INTO expenses VALUES (1, 1, 1, 'INCOME', 100, '2025-12-03', '2025-12-03');`);
+  sqlite.exec(
+    readFileSync(
+      new URL("../../drizzle/0014_cuddly_the_enforcers.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  sqlite.exec("UPDATE automatic_closing_config SET start_period = '2026-01'");
+  db = {
+    prepare: (query: string) => statement(query),
+    batch: async (items: Array<{ execute(): unknown }>) => {
+      sqlite.exec("BEGIN");
+      try {
+        const results = items.map((item) => item.execute());
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  } as unknown as D1Database;
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  sqlite.close();
+});
+
+describe("automatic monthly closing", () => {
+  it("preserves existing closing references through the migration", () => {
+    expect(
+      sqlite.prepare("SELECT closing_id FROM work_orders WHERE id = 1").get()
+        ?.closing_id,
+    ).toBe(1);
+    expect(
+      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 1").get()
+        ?.closing_id,
+    ).toBe(1);
+    expect(sqlite.prepare("PRAGMA foreign_key_check").all()).toHaveLength(0);
+  });
+  it("uses Jakarta month boundaries, including the year change", () => {
+    expect(jakartaClosingDate(Date.parse("2025-12-31T17:00:00Z"))).toEqual({
+      day: 1,
+      period: "2025-12",
+    });
+    expect(jakartaClosingDate(Date.parse("2026-01-31T16:59:59Z")).day).toBe(31);
+  });
+  it("closes every branch once, links records and audits as the system", async () => {
+    sqlite.exec(
+      "INSERT INTO work_orders VALUES (2, 1, NULL, 'DONE', '2026-01-31 16:59:00', '2026-01-01'); INSERT INTO expenses VALUES (2, 1, NULL, 'INCOME', 200, '2026-01-15', '2026-01-15');",
+    );
+    await runAutomaticClosings(db, scheduled);
+    await runAutomaticClosings(db, scheduled);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT count(*) AS n FROM monthly_closings WHERE period = '2026-01'",
+        )
+        .get()?.n,
+    ).toBe(2);
+    const row = sqlite
+      .prepare(
+        "SELECT id, closed_by, total_jobs, total_income FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
+      )
+      .get();
+    expect(row).toMatchObject({
+      closed_by: 2,
+      total_jobs: 1,
+      total_income: 200,
+    });
+    expect(
+      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 2").get()
+        ?.closing_id,
+    ).toBe(row?.id);
+    expect(
+      sqlite.prepare("SELECT closing_id FROM work_orders WHERE id = 2").get()
+        ?.closing_id,
+    ).toBe(row?.id);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT user_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ?",
+        )
+        .get(row?.id)?.user_id,
+    ).toBeNull();
+  });
+  it("retries a blocked branch while allowing another branch to close", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sqlite.exec(
+      "INSERT INTO work_orders VALUES (2, 1, NULL, 'DONE', NULL, '2026-01-01')",
+    );
+    await runAutomaticClosings(db, scheduled);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT last_error FROM automatic_closing_jobs WHERE branch_id = 1",
+        )
+        .get()?.last_error,
+    ).toContain("tanpa tanggal");
+    expect(
+      sqlite
+        .prepare(
+          "SELECT status FROM automatic_closing_jobs WHERE branch_id = 2",
+        )
+        .get()?.status,
+    ).toBe("DONE");
+    sqlite.exec(
+      "UPDATE work_orders SET completed_at = '2026-01-02' WHERE id = 2",
+    );
+    await runAutomaticClosings(db, scheduled + 86400000);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT status FROM automatic_closing_jobs WHERE branch_id = 1",
+        )
+        .get()?.status,
+    ).toBe("DONE");
+  });
+  it("catches up missed months since activation without closing older history", async () => {
+    await runAutomaticClosings(db, Date.parse("2026-03-03T17:00:00Z"));
+    expect(
+      sqlite
+        .prepare(
+          "SELECT period FROM monthly_closings WHERE branch_id = 2 ORDER BY period",
+        )
+        .all(),
+    ).toEqual([{ period: "2026-01" }, { period: "2026-02" }]);
+  });
+  it("does not archive partial data when totals change after the preview", async () => {
+    const preview = await closingPreview(db, 1, "2026-01");
+    expect(preview).not.toBeNull();
+    sqlite.exec(
+      "INSERT INTO expenses VALUES (2, 1, NULL, 'INCOME', 300, '2026-01-15', '2026-01-15')",
+    );
+    expect(
+      await closeMonthlyPeriod(db, {
+        branchId: 1,
+        period: "2026-01",
+        userId: 2,
+        expected: preview!,
+      }),
+    ).toBeNull();
+    expect(
+      sqlite
+        .prepare(
+          "SELECT count(*) AS n FROM monthly_closings WHERE period = '2026-01'",
+        )
+        .get()?.n,
+    ).toBe(0);
+    expect(
+      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 2").get()
+        ?.closing_id,
+    ).toBeNull();
+  });
+});

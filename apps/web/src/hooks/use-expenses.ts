@@ -13,6 +13,14 @@ export type ExpenseFilters = {
   endDate?: string;
 };
 
+export function useCurrentCashFlow(branchId?: number) {
+  return useQuery({
+    queryKey: ["expenses", "cash-flow", branchId],
+    queryFn: () => expenseService.currentCashFlow(branchId),
+    refetchInterval: 60_000,
+  });
+}
+
 export function useFinanceFeedQuery(
   filters: ExpenseFilters,
   limit = 20,

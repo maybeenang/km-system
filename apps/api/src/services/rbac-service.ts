@@ -9,12 +9,14 @@ export async function listRolesWithPermissions(db: DrizzleD1Database) {
     db.select().from(rolePermissions),
   ]);
 
-  return roleRows.map((role) => ({
-    ...role,
-    permissionIds: rpRows
-      .filter((rp) => rp.roleId === role.id)
-      .map((rp) => rp.permissionId),
-  }));
+  return roleRows
+    .filter((role) => role.name !== "system-automatic-closing")
+    .map((role) => ({
+      ...role,
+      permissionIds: rpRows
+        .filter((rp) => rp.roleId === role.id)
+        .map((rp) => rp.permissionId),
+    }));
 }
 
 export async function listPermissions(db: DrizzleD1Database) {
@@ -24,7 +26,7 @@ export async function listPermissions(db: DrizzleD1Database) {
 export async function createRole(
   db: DrizzleD1Database,
   actorId: number,
-  body: { name: string; description?: string | null; permissionIds?: number[] }
+  body: { name: string; description?: string | null; permissionIds?: number[] },
 ) {
   const [existing] = await db
     .select({ id: roles.id })
@@ -44,7 +46,7 @@ export async function createRole(
       body.permissionIds.map((permissionId) => ({
         roleId: created.id,
         permissionId,
-      }))
+      })),
     );
   }
 
@@ -66,14 +68,14 @@ export async function updateRolePermissions(
   db: DrizzleD1Database,
   roleId: number,
   actorId: number,
-  permissionIds: number[]
+  permissionIds: number[],
 ) {
   const [role] = await db
     .select()
     .from(roles)
     .where(eq(roles.id, roleId))
     .limit(1);
-  if (!role) return null;
+  if (!role || role.name === "system-automatic-closing") return null;
 
   await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
 

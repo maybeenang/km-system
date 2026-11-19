@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { SignJWT } from "jose";
 import { PERMISSIONS, type ReceivablesPage } from "@bengkel/shared";
-import app from "../index";
+import { app } from "../index";
 import { mergeClientGroups } from "../../../web/src/lib/receivables";
 
 const sqlite = new DatabaseSync(":memory:");

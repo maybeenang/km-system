@@ -107,6 +107,20 @@ export const expenseInputSchema = z.object({
 });
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 
+export type ClosingIssue = {
+  id: number;
+  branchId: number;
+  period: string;
+  lastError: string | null;
+  lastAttemptAt: string | null;
+};
+
+export type CurrentCashFlow = {
+  startDate: string;
+  endDate: string;
+  days: { date: string; totalIncome: number; totalExpense: number }[];
+};
+
 export type ClosingDetail = {
   id: number;
   branchId: number;

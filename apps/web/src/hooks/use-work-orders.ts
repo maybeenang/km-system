@@ -128,6 +128,7 @@ export function useUpdateWorkOrderMutation(onSuccess?: () => void) {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
       onSuccess?.();
     },
   });
@@ -141,6 +142,7 @@ export function useDeleteWorkOrderMutation(onSuccess?: () => void) {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
       onSuccess?.();
     },
   });

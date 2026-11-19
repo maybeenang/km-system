@@ -193,7 +193,7 @@ export async function closeMonthlyPeriod(
       THEN 'CLOSING_GUARD' ELSE NULL END, 'monthly_closings', ?`,
       )
       .bind(
-        userId,
+        null,
         branchId,
         period,
         branchId,
@@ -234,10 +234,10 @@ export async function closeMonthlyPeriod(
     db
       .prepare(
         `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-      SELECT ?, 'CREATE', 'monthly_closings', id, json_object('branchId', branch_id, 'period', period, 'totalJobs', total_jobs, 'totalIncome', total_income, 'totalExpense', total_expense)
+      SELECT NULL, 'CREATE', 'monthly_closings', id, json_object('actor', 'SYSTEM', 'branchId', branch_id, 'period', period, 'totalJobs', total_jobs, 'totalIncome', total_income, 'totalExpense', total_expense)
       FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1`,
       )
-      .bind(userId, branchId, period),
+      .bind(branchId, period),
   ];
   try {
     await db.batch(statements);

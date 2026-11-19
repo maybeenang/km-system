@@ -41,7 +41,7 @@ vi.mock("drizzle-orm/d1", () => ({
   drizzle: () => mockDb,
 }));
 
-import app from "../index";
+import { app } from "../index";
 
 const ENV = {
   JWT_SECRET: "test-secret-key-for-vitest",
@@ -521,7 +521,14 @@ describe("Users Routes", () => {
       ).status,
     ).toBe(404);
 
-    mockQueue.push([{ id: 2, name: "Andi2" }], [], [], [], []);
+    mockQueue.push(
+      [{ username: "andi" }],
+      [{ id: 2, name: "Andi2" }],
+      [],
+      [],
+      [],
+      [],
+    );
     expect(
       (
         await req(
@@ -1094,6 +1101,9 @@ describe("Expenses Routes", () => {
   it("enforces transaction permission, branch scope and valid date ranges", async () => {
     const noAccess = await makeToken([], [1], "karyawan");
     expect((await req("/api/expenses", {}, noAccess)).status).toBe(403);
+    expect(
+      (await req("/api/expenses/cash-flow/current", {}, noAccess)).status,
+    ).toBe(403);
     const scoped = await makeToken(
       [PERMISSIONS.EXP_CREATE, PERMISSIONS.EXP_VIEW_ALL],
       [1],
@@ -1311,7 +1321,7 @@ describe("Attendances, Locations & Closings Routes", () => {
     expect((await req("/api/locations", {}, token)).status).toBe(200);
   });
 
-  it("GET & POST /api/closings", async () => {
+  it("lists closings and rejects manual closing", async () => {
     const token = await makeToken([
       PERMISSIONS.REPORT_VIEW_PROFIT,
       PERMISSIONS.BRANCH_VIEW_ALL,
@@ -1320,10 +1330,6 @@ describe("Attendances, Locations & Closings Routes", () => {
     mockQueue.push([{ id: 1, period: "2026-11" }]);
     expect((await req("/api/closings?branchId=1", {}, token)).status).toBe(200);
 
-    mockQueue.push(
-      [{ id: 1 }],
-      [{ id: 1, period: "2020-01", totalJobs: 2, netProfit: 200000 }],
-    );
     expect(
       (
         await req(
@@ -1343,6 +1349,6 @@ describe("Attendances, Locations & Closings Routes", () => {
           token,
         )
       ).status,
-    ).toBe(201);
+    ).toBe(404);
   });
 });

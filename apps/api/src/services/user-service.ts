@@ -1,4 +1,4 @@
-import { desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import bcrypt from "bcryptjs";
 import { buildPaginatedResponse } from "@bengkel/shared";
@@ -24,7 +24,12 @@ export async function listUsers(
       })
       .from(users)
       .innerJoin(roles, eq(users.roleId, roles.id))
-      .where(params.cursor ? lt(users.id, params.cursor) : undefined)
+      .where(
+        and(
+          ne(users.username, "__system_automatic_closing__"),
+          params.cursor ? lt(users.id, params.cursor) : undefined,
+        ),
+      )
       .orderBy(desc(users.id))
       .limit(params.limit + 1),
     db.select().from(userBranches),
@@ -146,6 +151,13 @@ export async function updateUser(
     permissionIds?: number[];
   },
 ) {
+  const [target] = await db
+    .select({ username: users.username })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  if (!target || target.username === "__system_automatic_closing__")
+    return null;
   const updateFields: Record<string, unknown> = {};
   if (body.name !== undefined) updateFields.name = body.name;
   if (body.phone !== undefined) updateFields.phone = body.phone;

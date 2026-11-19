@@ -1,0 +1,187 @@
+import { ArrowDownLeft, CalendarDays, ChevronDown, Plus } from "lucide-react";
+import type { Branch } from "@/services/branch-service";
+import { useFinanceFeedQuery, useProfitQuery } from "@/hooks/use-expenses";
+import { useReceivablesSummary } from "@/hooks/use-work-orders";
+import { formatMonth } from "@/lib/format";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FinanceCashSummary } from "@/components/expenses/finance-cash-summary";
+import { FinanceTransactionList } from "@/components/expenses/finance-transaction-list";
+import type { FinanceTypeFilter } from "@/components/expenses/finance-filter-sheet";
+
+type Props = {
+  selectedBranchId?: number;
+  branches: Branch[];
+  canViewList: boolean;
+  canViewProfit: boolean;
+  canCreate: boolean;
+  typeFilter: FinanceTypeFilter;
+  startDate: string;
+  endDate: string;
+  effectiveStartDate: string;
+  effectiveEndDate: string;
+  currentMonth: string;
+  periodLabel: string;
+  isCurrentPeriod: boolean;
+  validRange: boolean;
+  onShowClosedPeriods: () => void;
+  onShowCreate: () => void;
+  onShowCreateIncome: () => void;
+  onReceipt: (key: string | null) => void;
+};
+
+export function FinanceTransactionsPanel({
+  selectedBranchId,
+  branches,
+  canViewList,
+  canViewProfit,
+  canCreate,
+  typeFilter,
+  startDate,
+  endDate,
+  effectiveStartDate,
+  effectiveEndDate,
+  currentMonth,
+  periodLabel,
+  isCurrentPeriod,
+  validRange,
+  onShowClosedPeriods,
+  onShowCreate,
+  onShowCreateIncome,
+  onReceipt,
+}: Props) {
+  const branchNames = new Map(
+    branches.map((branch) => [branch.id, branch.name]),
+  );
+  const range = {
+    startDate: effectiveStartDate || undefined,
+    endDate: effectiveEndDate || undefined,
+  };
+  const { data: profit, isError: profitError } = useProfitQuery(
+    selectedBranchId,
+    canViewProfit && validRange,
+    range,
+  );
+  const receivables = useReceivablesSummary(
+    selectedBranchId,
+    canViewProfit && canViewList,
+  );
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useFinanceFeedQuery(
+    {
+      branchId: selectedBranchId,
+      type: typeFilter === "ALL" ? undefined : typeFilter,
+      ...range,
+    },
+    20,
+    canViewList && validRange,
+  );
+  const items = data?.pages.flatMap((page) => page.data) ?? [];
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="h-13 w-full justify-start gap-3"
+        onClick={() => onShowClosedPeriods()}
+        aria-label={`Periode ${periodLabel}, lihat periode yang sudah ditutup`}
+      >
+        <CalendarDays />
+        <span className="min-w-0 flex-1 truncate text-left">{periodLabel}</span>
+        {isCurrentPeriod && <Badge variant="neutral">Periode berjalan</Badge>}
+        <ChevronDown />
+      </Button>
+      {!validRange && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Tanggal awal harus sebelum atau sama dengan tanggal akhir.
+          </AlertDescription>
+        </Alert>
+      )}
+      {profitError && validRange && (
+        <Alert variant="destructive">
+          <AlertDescription>Gagal memuat ringkasan kas.</AlertDescription>
+        </Alert>
+      )}
+
+      {canViewProfit && (
+        <FinanceCashSummary
+          profit={profit}
+          validRange={validRange}
+          branchName={
+            selectedBranchId ? branchNames.get(selectedBranchId) : undefined
+          }
+          showReceivables={canViewList}
+          receivables={receivables}
+        />
+      )}
+
+      {canCreate && (
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => onShowCreate()}
+          >
+            <Plus data-icon="inline-start" />
+            <span>Catat pengeluaran</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={() => onShowCreateIncome()}
+          >
+            <ArrowDownLeft data-icon="inline-start" />
+            <span>Catat pemasukan</span>
+          </Button>
+        </div>
+      )}
+
+      {canViewList && (
+        <>
+          <p className="text-sm font-semibold text-foreground">
+            {startDate || endDate
+              ? "Transaksi"
+              : `Transaksi · ${formatMonth(currentMonth)}`}
+          </p>
+          <FinanceTransactionList
+            items={items}
+            branches={branches}
+            selectedBranchId={selectedBranchId}
+            validRange={validRange}
+            isError={isError}
+            isLoading={isLoading}
+            onReceipt={onReceipt}
+          />
+
+          {hasNextPage && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={isFetchingNextPage}
+              onClick={() => fetchNextPage()}
+            >
+              {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
+            </Button>
+          )}
+
+          <p className="px-1 text-xs text-muted-foreground">
+            Hutang dan N/A belum termasuk pemasukan atau kas bersih. Pekerjaan
+            berstatus Lunas masuk otomatis sebagai pemasukan.
+          </p>
+        </>
+      )}
+    </>
+  );
+}

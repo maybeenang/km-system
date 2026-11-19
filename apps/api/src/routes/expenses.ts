@@ -16,6 +16,7 @@ import { getStorageProvider } from "../lib/storage";
 import {
   createExpense,
   getProfitSummary,
+  getCurrentCashFlow,
   listExpenses,
   listFinanceFeed,
 } from "../services/expense-service";
@@ -24,6 +25,30 @@ import type { AppEnv } from "../types/env";
 const expensesRoute = new Hono<AppEnv>();
 
 expensesRoute.use("*", authMiddleware);
+
+expensesRoute.get(
+  "/cash-flow/current",
+  requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  zValidator(
+    "query",
+    z.object({ branchId: z.coerce.number().int().positive().optional() }),
+  ),
+  async (c) => {
+    const user = c.get("user");
+    return c.json({
+      data: await getCurrentCashFlow(drizzle(c.env.DB), {
+        branchId: c.req.valid("query").branchId,
+        canViewAll:
+          user.roleName === "super-admin" ||
+          user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL),
+        userBranchIds: user.branchIds,
+        today: new Date().toLocaleDateString("en-CA", {
+          timeZone: "Asia/Jakarta",
+        }),
+      }),
+    });
+  },
+);
 
 expensesRoute.get(
   "/feed",
