@@ -27,6 +27,38 @@ Content-Type: application/json
 GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{token}}
 
+### Request password-change code (authenticated; registered email required; 60-second cooldown)
+POST {{baseUrl}}/api/auth/password-change/request
+Authorization: Bearer {{token}}
+
+### Confirm password change (code from email; clears the current refresh cookie)
+POST {{baseUrl}}/api/auth/password-change/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "code": "123456",
+  "newPassword": "new-password-123"
+}
+
+### Request password recovery (public; identical response for unknown or duplicate emails)
+POST {{baseUrl}}/api/auth/password-recovery/request
+Content-Type: application/json
+
+{
+  "email": "user@example.com"
+}
+
+### Confirm password recovery (public; code from email)
+POST {{baseUrl}}/api/auth/password-recovery/confirm
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "code": "123456",
+  "newPassword": "new-password-123"
+}
+
 ### Branches - List
 GET {{baseUrl}}/api/branches
 Authorization: Bearer {{token}}
@@ -95,6 +127,7 @@ Content-Type: application/json
   "name": "Andi Mekanik",
   "username": "andi",
   "phone": "081299988877",
+  "email": "andi@example.com",
   "password": "password123",
   "roleId": 3,
   "branchIds": [1],

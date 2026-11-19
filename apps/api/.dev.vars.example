@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local development; never commit actual credentials.
+# JWT_SECRET must be set here if .dev.vars replaces the local vars.
+JWT_SECRET=replace-with-a-long-random-secret
+EMAIL_PROVIDER=resend
+EMAIL_FROM=KM-System <no-reply@example.com>
+RESEND_API_KEY=replace-with-your-resend-api-key

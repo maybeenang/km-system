@@ -17,6 +17,8 @@ import { WorkOrderDetailPage } from "./pages/work-order-detail-page";
 import { ExpensesPage } from "./pages/expenses-page";
 import { ClosingDetailPage } from "./pages/closing-detail-page";
 import { ProfilePage } from "./pages/profile-page";
+import { ChangePasswordPage } from "./pages/change-password-page";
+import { ForgotPasswordPage } from "./pages/forgot-password-page";
 import { SettingsPage } from "./pages/settings-page";
 import { CmsPage } from "./pages/cms-page";
 import { BranchesPage } from "./pages/branches-page";
@@ -96,6 +98,7 @@ export function App() {
       <LocationTracker />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route
           path="/"
           element={
@@ -158,6 +161,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/change-password"
+          element={
+            <ProtectedRoute>
+              <ChangePasswordPage />
             </ProtectedRoute>
           }
         />

@@ -9,6 +9,8 @@ import { mergeClientGroups } from "../../../web/src/lib/receivables";
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
   CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT, showroom_name TEXT);
+  CREATE TABLE users (id INTEGER PRIMARY KEY, is_active INTEGER NOT NULL, token_version INTEGER NOT NULL DEFAULT 0);
+  INSERT INTO users (id, is_active) VALUES (1, 1);
   CREATE TABLE work_orders (
     id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, branch_id INTEGER NOT NULL,
     plate_number TEXT NOT NULL, vehicle_info TEXT, payment_status TEXT NOT NULL,
@@ -59,6 +61,8 @@ const JWT_SECRET = "integration-test-secret";
 async function token(permissions: string[], branchIds = [1]) {
   return new SignJWT({
     sub: "1",
+    type: "access",
+    tokenVersion: 0,
     username: "test",
     name: "Test",
     roleId: 1,

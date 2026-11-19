@@ -24,10 +24,17 @@ function createChain(result: unknown) {
 }
 
 const mockDb = {
-  select: () => createChain(mockQueue.shift() ?? []),
+  select: (fields?: Record<string, unknown>) =>
+    fields &&
+    Object.keys(fields).length === 2 &&
+    "isActive" in fields &&
+    "tokenVersion" in fields
+      ? createChain([{ isActive: true, tokenVersion: 0 }])
+      : createChain(mockQueue.shift() ?? []),
   insert: () => createChain(mockQueue.shift() ?? []),
   update: () => createChain(mockQueue.shift() ?? []),
   delete: () => createChain(mockQueue.shift() ?? []),
+  all: async () => mockQueue.shift() ?? [],
 };
 
 vi.mock("drizzle-orm/d1", () => ({
@@ -62,6 +69,8 @@ async function makeToken(
   const secret = new TextEncoder().encode(ENV.JWT_SECRET);
   return new SignJWT({
     sub: "1",
+    type: "access",
+    tokenVersion: 0,
     username: "superadmin",
     name: "Super Admin",
     roleId: 1,
@@ -112,6 +121,7 @@ describe("Auth Routes", () => {
           name: "Super Admin",
           username: "superadmin",
           phone: "0812",
+          tokenVersion: 0,
           roleId: 1,
           roleName: "super-admin",
           isActive: true,
@@ -150,6 +160,7 @@ describe("Auth Routes", () => {
           name: "Super Admin",
           username: "superadmin",
           phone: "0812",
+          tokenVersion: 0,
           roleId: 1,
           roleName: "super-admin",
           isActive: true,
@@ -347,11 +358,11 @@ describe("Clients Routes", () => {
     expect(
       (await req("/api/clients/abc", { method: "DELETE" }, token)).status,
     ).toBe(400);
-    mockQueue.push([]);
+    mockQueue.push([], []);
     expect(
       (await req("/api/clients/99", { method: "DELETE" }, token)).status,
     ).toBe(404);
-    mockQueue.push([{ id: 2 }]);
+    mockQueue.push([], [{ id: 2 }]);
     expect(
       (await req("/api/clients/2", { method: "DELETE" }, token)).status,
     ).toBe(200);
@@ -989,6 +1000,7 @@ describe("Work Orders Routes", () => {
     // accept: wo in PENDING assigned to current user (id 1)
     mockQueue.push(
       [{ id: 1, assignedTo: 1, workStatus: "PENDING" }],
+      [{ id: 1, assignedTo: 1, workStatus: "PENDING" }],
       [{ id: 1, workStatus: "DOING" }],
       [],
     );
@@ -998,7 +1010,10 @@ describe("Work Orders Routes", () => {
     ).toBe(200);
 
     // reject: wo not in PENDING -> 400
-    mockQueue.push([{ id: 1, assignedTo: 1, workStatus: "DONE" }]);
+    mockQueue.push(
+      [{ id: 1, assignedTo: 1, workStatus: "DONE" }],
+      [{ id: 1, assignedTo: 1, workStatus: "DONE" }],
+    );
     expect(
       (
         await req(
@@ -1010,7 +1025,10 @@ describe("Work Orders Routes", () => {
     ).toBe(400);
 
     // reject: assigned to someone else -> 403
-    mockQueue.push([{ id: 1, assignedTo: 2, workStatus: "PENDING" }]);
+    mockQueue.push(
+      [{ id: 1, assignedTo: 2, workStatus: "PENDING" }],
+      [{ id: 1, assignedTo: 2, workStatus: "PENDING" }],
+    );
     expect(
       (
         await req(
@@ -1267,10 +1285,7 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(400);
 
-    mockQueue.push(
-      [{ id: 1, status: "CHECKED_IN" }],
-      [{ id: 10, lat: "-6.2", lng: "106.8" }],
-    );
+    mockQueue.push([{ id: 10 }]);
     expect(
       (
         await req(
@@ -1284,18 +1299,15 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(201);
 
-    mockQueue.push(
-      [
-        {
-          attendanceId: 1,
-          userId: 1,
-          userName: "SA",
-          branchId: 1,
-          status: "CHECKED_IN",
-        },
-      ],
-      [{ attendanceId: 1, lat: "-6.2", lng: "106.8" }],
-    );
+    mockQueue.push([
+      {
+        attendanceId: 1,
+        userId: 1,
+        userName: "SA",
+        branchId: 1,
+        status: "CHECKED_IN",
+      },
+    ]);
     expect((await req("/api/locations", {}, token)).status).toBe(200);
   });
 

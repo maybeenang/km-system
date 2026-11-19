@@ -71,6 +71,34 @@
       "when": 1794998924265,
       "tag": "0009_location_view_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795060791651,
+      "tag": "0010_skinny_butterfly",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795061037384,
+      "tag": "0011_aberrant_crusher_hogan",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795061135718,
+      "tag": "0012_slippery_nocturne",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795075056980,
+      "tag": "0013_aberrant_star_brand",
+      "breakpoints": true
     }
   ]
 }

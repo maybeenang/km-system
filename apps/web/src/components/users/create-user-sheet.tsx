@@ -11,7 +11,11 @@ import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -22,6 +26,7 @@ const createUserSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi"),
   username: z.string().min(3, "Username minimal 3 karakter"),
   phone: z.string().optional(),
+  email: z.union([z.string().trim().email("Email tidak valid"), z.literal("")]),
   password: z.string().min(6, "Sandi minimal 6 karakter"),
   roleId: z.coerce.number().int().positive("Role wajib dipilih"),
   branchIds: z.array(z.number().int()),
@@ -47,6 +52,7 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
       name: "",
       username: "",
       phone: "",
+      email: "",
       password: "",
       roleId: 3,
       branchIds: [],
@@ -85,6 +91,7 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
           mutation.mutate({
             ...v,
             phone: v.phone?.trim() ? v.phone.trim() : null,
+            email: v.email.trim() || null,
           }),
         )}
       >
@@ -114,6 +121,13 @@ export function CreateUserSheet({ open, onOpenChange }: CreateUserSheetProps) {
             name="phone"
             label="Nomor HP"
             placeholder="081234567890"
+          />
+          <FormField
+            control={form.control}
+            name="email"
+            label="Email"
+            type="email"
+            placeholder="nama@contoh.com"
           />
           <FormField
             control={form.control}

@@ -6,6 +6,9 @@ import { authMiddleware, requirePermission } from "./auth";
 import type { AppEnv } from "../types/env";
 
 const JWT_SECRET = "test-secret-key-for-vitest";
+const DB = {
+  prepare: () => ({ bind: () => ({ raw: async () => [[1, 0]] }) }),
+} as unknown as D1Database;
 
 function createTestApp() {
   const app = new Hono<AppEnv>();
@@ -16,7 +19,7 @@ function createTestApp() {
     "/admin-only",
     authMiddleware,
     requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS),
-    (c) => c.json({ ok: true })
+    (c) => c.json({ ok: true }),
   );
   return app;
 }
@@ -25,6 +28,8 @@ async function signTestToken(permissions: string[], roleName = "karyawan") {
   const secret = new TextEncoder().encode(JWT_SECRET);
   return new SignJWT({
     sub: "1",
+    type: "access",
+    tokenVersion: 0,
     username: "superadmin",
     name: "Super Admin",
     roleId: 1,
@@ -41,7 +46,11 @@ async function signTestToken(permissions: string[], roleName = "karyawan") {
 describe("authMiddleware & requirePermission", () => {
   it("returns 401 when Authorization header is missing", async () => {
     const app = createTestApp();
-    const res = await app.request("/protected", {}, { JWT_SECRET, DB: {} as D1Database });
+    const res = await app.request(
+      "/protected",
+      {},
+      { JWT_SECRET, DB: {} as D1Database },
+    );
     expect(res.status).toBe(401);
   });
 
@@ -50,7 +59,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/protected",
       { headers: { Authorization: "Bearer invalid.token.here" } },
-      { JWT_SECRET, DB: {} as D1Database }
+      { JWT_SECRET, DB },
     );
     expect(res.status).toBe(401);
   });
@@ -61,7 +70,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/protected",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB: {} as D1Database }
+      { JWT_SECRET, DB },
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { user: { username: string } };
@@ -74,7 +83,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/admin-only",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB: {} as D1Database }
+      { JWT_SECRET, DB },
     );
     expect(res.status).toBe(403);
   });
@@ -85,7 +94,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/admin-only",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB: {} as D1Database }
+      { JWT_SECRET, DB },
     );
     expect(res.status).toBe(200);
   });

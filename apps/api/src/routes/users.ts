@@ -11,6 +11,7 @@ const createUserSchema = z.object({
   name: z.string().min(1),
   username: z.string().min(3),
   phone: z.string().optional().nullable(),
+  email: z.string().trim().email().max(254).optional().nullable(),
   password: z.string().min(6),
   roleId: z.number().int(),
   isActive: z.boolean().optional(),
@@ -21,6 +22,7 @@ const createUserSchema = z.object({
 const updateUserSchema = z.object({
   name: z.string().min(1).optional(),
   phone: z.string().optional().nullable(),
+  email: z.string().trim().email().max(254).optional().nullable(),
   password: z.string().min(6).optional(),
   roleId: z.number().int().optional(),
   isActive: z.boolean().optional(),
@@ -30,7 +32,11 @@ const updateUserSchema = z.object({
 
 const usersRoute = new Hono<AppEnv>();
 
-usersRoute.use("*", authMiddleware, requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS));
+usersRoute.use(
+  "*",
+  authMiddleware,
+  requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS),
+);
 
 usersRoute.get("/", zValidator("query", paginationQuerySchema), async (c) => {
   const query = c.req.valid("query");

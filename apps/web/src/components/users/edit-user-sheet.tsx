@@ -13,7 +13,11 @@ import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui/bottom-sheet";
+import {
+  BottomSheet,
+  BottomSheetForm,
+  BottomSheetSubmit,
+} from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   NativeSelect,
@@ -23,6 +27,7 @@ import {
 const editUserSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi"),
   phone: z.string().optional(),
+  email: z.union([z.string().trim().email("Email tidak valid"), z.literal("")]),
   password: z
     .string()
     .refine((v) => v === "" || v.length >= 6, "Sandi minimal 6 karakter"),
@@ -50,6 +55,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
     defaultValues: {
       name: "",
       phone: "",
+      email: "",
       password: "",
       roleId: 3,
       isActive: true,
@@ -68,6 +74,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
       form.reset({
         name: user.name,
         phone: user.phone ?? "",
+        email: user.email ?? "",
         password: "",
         roleId: user.roleId,
         isActive: user.isActive,
@@ -109,6 +116,7 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
               payload: {
                 name: v.name,
                 phone: v.phone?.trim() ? v.phone.trim() : null,
+                email: v.email.trim() || null,
                 ...(v.password ? { password: v.password } : {}),
                 roleId: v.roleId,
                 isActive: v.isActive,
@@ -138,6 +146,13 @@ export function EditUserSheet({ user, onClose }: EditUserSheetProps) {
               name="phone"
               label="Nomor HP"
               placeholder="081234567890"
+            />
+            <FormField
+              control={form.control}
+              name="email"
+              label="Email"
+              type="email"
+              placeholder="nama@contoh.com"
             />
             <FormField
               control={form.control}

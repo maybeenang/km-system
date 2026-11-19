@@ -4,6 +4,21 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
 import { jwtVerify } from "jose";
+import {
+  passwordChangeConfirmSchema,
+  passwordRecoveryRequestSchema,
+  passwordRecoveryConfirmSchema,
+} from "@bengkel/shared";
+import {
+  allowPasswordRecovery,
+  requestPasswordRecovery,
+  confirmPasswordRecovery,
+} from "../services/password-recovery-service";
+import { createEmailSender } from "../lib/email/create-email-sender";
+import {
+  confirmPasswordChange,
+  requestPasswordChange,
+} from "../services/password-change-service";
 import { authMiddleware } from "../middlewares/auth";
 import {
   authenticateUser,
@@ -23,7 +38,7 @@ const loginSchema = z.object({
 function setRefreshCookie(
   c: Parameters<typeof setCookie>[0],
   token: string,
-  rememberMe: boolean
+  rememberMe: boolean,
 ) {
   const isHttps = c.req.url.startsWith("https://");
   setCookie(c, REFRESH_COOKIE_NAME, token, {
@@ -37,6 +52,78 @@ function setRefreshCookie(
 
 const auth = new Hono<AppEnv>();
 
+auth.post(
+  "/password-recovery/request",
+  zValidator("json", passwordRecoveryRequestSchema),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (
+      !(await allowPasswordRecovery(
+        c.env.DB,
+        c.env.JWT_SECRET,
+        c.req.header("CF-Connecting-IP") ?? "unknown",
+        "request",
+      ))
+    )
+      return c.json(
+        { error: "Terlalu banyak permintaan. Coba lagi nanti." },
+        429,
+      );
+    let sender;
+    try {
+      sender = createEmailSender(c.env);
+    } catch {
+      return c.json({ error: "Layanan email belum dikonfigurasi" }, 503);
+    }
+    const { email } = c.req.valid("json");
+    c.executionCtx.waitUntil(
+      requestPasswordRecovery(c.env.DB, sender, c.env.JWT_SECRET, email).catch(
+        () => {
+          console.error("Password recovery request failed");
+        },
+      ),
+    );
+    return c.json({ ok: true });
+  },
+);
+
+auth.post(
+  "/password-recovery/confirm",
+  zValidator("json", passwordRecoveryConfirmSchema),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (
+      !(await allowPasswordRecovery(
+        c.env.DB,
+        c.env.JWT_SECRET,
+        c.req.header("CF-Connecting-IP") ?? "unknown",
+        "confirm",
+      ))
+    )
+      return c.json(
+        { error: "Terlalu banyak percobaan. Coba lagi nanti." },
+        429,
+      );
+    const { email, code, newPassword } = c.req.valid("json");
+    const updated = await confirmPasswordRecovery(
+      c.env.DB,
+      c.env.JWT_SECRET,
+      email,
+      code,
+      newPassword,
+    );
+    if (!updated)
+      return c.json(
+        {
+          error:
+            "Email atau kode tidak valid, kedaluwarsa, atau batas percobaan telah habis.",
+        },
+        400,
+      );
+    return c.json({ ok: true });
+  },
+);
+
 auth.post("/login", zValidator("json", loginSchema), async (c) => {
   const { username, password, rememberMe } = c.req.valid("json");
   const db = drizzle(c.env.DB);
@@ -49,7 +136,7 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   const { accessToken, refreshToken } = await signTokens(
     c.env.JWT_SECRET,
     user,
-    rememberMe
+    rememberMe,
   );
   setRefreshCookie(c, refreshToken, rememberMe);
 
@@ -84,6 +171,9 @@ auth.post("/refresh", async (c) => {
     if (!user) {
       return c.json({ error: "User inactive or not found" }, 401);
     }
+    if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
+      return c.json({ error: "Session expired" }, 401);
+    }
 
     const rememberMe = Boolean(payload.rememberMe);
     const tokens = await signTokens(c.env.JWT_SECRET, user, rememberMe);
@@ -104,5 +194,64 @@ auth.get("/me", authMiddleware, (c) => {
   const user = c.get("user");
   return c.json({ user });
 });
+
+auth.post("/password-change/request", authMiddleware, async (c) => {
+  let sender;
+  try {
+    sender = createEmailSender(c.env);
+  } catch {
+    return c.json({ error: "Layanan email belum dikonfigurasi" }, 503);
+  }
+  const result = await requestPasswordChange(
+    c.env.DB,
+    sender,
+    c.env.JWT_SECRET,
+    Number(c.get("user").sub),
+  );
+  if (result.status === "no_email")
+    return c.json(
+      {
+        error:
+          "Email belum terdaftar. Hubungi admin untuk menambahkan email akun.",
+      },
+      400,
+    );
+  if (result.status === "cooldown")
+    return c.json({ error: "Tunggu 60 detik sebelum meminta kode lagi." }, 429);
+  if (result.status === "delivery_failed")
+    return c.json({ error: "Gagal mengirim kode. Coba lagi." }, 503);
+  return c.json({ data: { destination: result.destination } });
+});
+
+auth.post(
+  "/password-change/confirm",
+  authMiddleware,
+  zValidator("json", passwordChangeConfirmSchema),
+  async (c) => {
+    const { code, newPassword } = c.req.valid("json");
+    const updated = await confirmPasswordChange(
+      c.env.DB,
+      c.env.JWT_SECRET,
+      Number(c.get("user").sub),
+      code,
+      newPassword,
+    );
+    if (!updated)
+      return c.json(
+        {
+          error:
+            "Kode tidak valid, kedaluwarsa, atau batas percobaan telah habis.",
+        },
+        400,
+      );
+    deleteCookie(c, REFRESH_COOKIE_NAME, {
+      httpOnly: true,
+      secure: c.req.url.startsWith("https://"),
+      sameSite: "Lax",
+      path: "/api/auth",
+    });
+    return c.json({ ok: true });
+  },
+);
 
 export default auth;

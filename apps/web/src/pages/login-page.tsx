@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, Info, LogIn } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 import { cn } from "../lib/utils";
 import { authService } from "../services/auth-service";
 import { getApiErrorMessage } from "../lib/error";
@@ -23,6 +23,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const setSession = useAuthStore((s) => s.setSession);
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function LoginPage() {
       navigate("/", { replace: true });
     } catch (err: unknown) {
       setServerError(
-        getApiErrorMessage(err, "Gagal masuk. Periksa kembali akunmu.")
+        getApiErrorMessage(err, "Gagal masuk. Periksa kembali akunmu."),
       );
     }
   };
@@ -81,6 +82,13 @@ export function LoginPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          {location.state?.passwordChanged && (
+            <Alert>
+              <AlertDescription>
+                Sandi berhasil diubah. Silakan masuk kembali.
+              </AlertDescription>
+            </Alert>
+          )}
           {serverError && (
             <Alert variant="destructive">
               <AlertDescription>{serverError}</AlertDescription>
@@ -117,7 +125,9 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Sembunyikan sandi" : "Lihat sandi"}
+                    aria-label={
+                      showPassword ? "Sembunyikan sandi" : "Lihat sandi"
+                    }
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     {showPassword ? (
@@ -131,19 +141,26 @@ export function LoginPage() {
             />
           </FieldGroup>
 
-          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={isSubmitting}
+          >
             <LogIn className="h-5 w-5" />
             <span>{isSubmitting ? "Memproses..." : "Masuk"}</span>
           </Button>
         </form>
 
-        {/* Info Note */}
-        <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            Lupa sandi? Hubungi admin cabangmu untuk dibuatkan sandi sementara.
-          </p>
-        </div>
+        <p className="text-center text-sm text-muted-foreground">
+          Lupa sandi?{" "}
+          <Link
+            to="/forgot-password"
+            className="font-semibold text-foreground underline underline-offset-4"
+          >
+            Atur ulang sandi
+          </Link>
+        </p>
       </div>
     </div>
   );

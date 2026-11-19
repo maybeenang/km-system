@@ -18,6 +18,7 @@ export async function buildUserSession(db: DrizzleD1Database, userId: number) {
       name: users.name,
       username: users.username,
       phone: users.phone,
+      tokenVersion: users.tokenVersion,
       roleId: users.roleId,
       roleName: roles.name,
       isActive: users.isActive,
@@ -50,7 +51,7 @@ export async function buildUserSession(db: DrizzleD1Database, userId: number) {
     new Set([
       ...rolePermRows.map((p) => p.slug),
       ...directPermRows.map((p) => p.slug),
-    ])
+    ]),
   );
 
   return {
@@ -58,6 +59,7 @@ export async function buildUserSession(db: DrizzleD1Database, userId: number) {
     name: userRow.name,
     username: userRow.username,
     phone: userRow.phone,
+    tokenVersion: userRow.tokenVersion,
     roleId: userRow.roleId,
     roleName: userRow.roleName,
     permissions: mergedPermissions,
@@ -68,7 +70,7 @@ export async function buildUserSession(db: DrizzleD1Database, userId: number) {
 export async function signTokens(
   secretStr: string,
   user: NonNullable<Awaited<ReturnType<typeof buildUserSession>>>,
-  rememberMe: boolean
+  rememberMe: boolean,
 ) {
   const secret = new TextEncoder().encode(secretStr);
 
@@ -80,6 +82,7 @@ export async function signTokens(
     roleName: user.roleName,
     permissions: user.permissions,
     branchIds: user.branchIds,
+    tokenVersion: user.tokenVersion,
     type: "access",
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -90,6 +93,7 @@ export async function signTokens(
   const refreshToken = await new SignJWT({
     sub: String(user.id),
     rememberMe,
+    tokenVersion: user.tokenVersion,
     type: "refresh",
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -103,7 +107,7 @@ export async function signTokens(
 export async function authenticateUser(
   db: DrizzleD1Database,
   username: string,
-  password: string
+  password: string,
 ) {
   const [userRow] = await db
     .select({

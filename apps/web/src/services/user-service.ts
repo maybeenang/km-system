@@ -6,6 +6,7 @@ export type UserItem = {
   name: string;
   username: string;
   phone: string | null;
+  email: string | null;
   roleId: number;
   roleName: string;
   isActive: boolean;
@@ -31,6 +32,7 @@ export type CreateUserPayload = {
   name: string;
   username: string;
   phone?: string | null;
+  email?: string | null;
   password: string;
   roleId: number;
   isActive?: boolean;
@@ -41,6 +43,7 @@ export type CreateUserPayload = {
 export type UpdateUserPayload = {
   name?: string;
   phone?: string | null;
+  email?: string | null;
   password?: string;
   roleId?: number;
   isActive?: boolean;
@@ -56,7 +59,9 @@ export const userService = {
       })
       .then((r) => r.data),
   create: (payload: CreateUserPayload) =>
-    api.post<{ data: UserItem }>("/api/users", payload).then((r) => r.data.data),
+    api
+      .post<{ data: UserItem }>("/api/users", payload)
+      .then((r) => r.data.data),
   update: (id: number, payload: UpdateUserPayload) =>
     api
       .patch<{ data: UserItem }>(`/api/users/${id}`, payload)

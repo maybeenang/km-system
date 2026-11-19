@@ -10,7 +10,9 @@ import {
 export const branches = sqliteTable("branches", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const clients = sqliteTable("clients", {
@@ -19,7 +21,9 @@ export const clients = sqliteTable("clients", {
   showroomName: text("showroom_name"),
   phone: text("phone"),
   address: text("address"),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const roles = sqliteTable("roles", {
@@ -44,7 +48,7 @@ export const rolePermissions = sqliteTable(
       .notNull()
       .references(() => permissions.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })]
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
 );
 
 export const users = sqliteTable("users", {
@@ -53,12 +57,40 @@ export const users = sqliteTable("users", {
   username: text("username").notNull().unique(),
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
+  email: text("email"),
+  tokenVersion: integer("token_version").notNull().default(0),
   roleId: integer("role_id")
     .notNull()
     .references(() => roles.id),
   isActive: integer("is_active", { mode: "boolean" }).default(true).notNull(),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
+
+export const passwordChangeChallenges = sqliteTable(
+  "password_change_challenges",
+  {
+    userId: integer("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    passwordHashAtIssue: text("password_hash_at_issue"),
+    expiresAt: integer("expires_at").notNull(),
+    sentAt: integer("sent_at").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+  },
+);
+
+export const passwordRecoveryRateLimits = sqliteTable(
+  "password_recovery_rate_limits",
+  {
+    key: text("key").primaryKey(),
+    windowStart: integer("window_start").notNull(),
+    attempts: integer("attempts").notNull(),
+  },
+);
 
 export const userPermissions = sqliteTable(
   "user_permissions",
@@ -70,7 +102,7 @@ export const userPermissions = sqliteTable(
       .notNull()
       .references(() => permissions.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.permissionId] })]
+  (t) => [primaryKey({ columns: [t.userId, t.permissionId] })],
 );
 
 export const userBranches = sqliteTable(
@@ -83,7 +115,7 @@ export const userBranches = sqliteTable(
       .notNull()
       .references(() => branches.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.branchId] })]
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
 export const workOrders = sqliteTable("work_orders", {
@@ -117,8 +149,12 @@ export const workOrders = sqliteTable("work_orders", {
     .notNull(),
   rejectReason: text("reject_reason"),
   completedAt: text("completed_at"),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+  updatedAt: text("updated_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const storageBlobs = sqliteTable("storage_blobs", {
@@ -126,7 +162,9 @@ export const storageBlobs = sqliteTable("storage_blobs", {
   mimeType: text("mime_type").notNull(),
   data: text("data").notNull(), // base64
   sizeBytes: integer("size_bytes").default(0).notNull(),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const workOrderPhotos = sqliteTable("work_order_photos", {
@@ -141,7 +179,9 @@ export const workOrderPhotos = sqliteTable("work_order_photos", {
   uploadedBy: integer("uploaded_by").references(() => users.id, {
     onDelete: "set null",
   }),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const expenses = sqliteTable("expenses", {
@@ -167,7 +207,9 @@ export const expenses = sqliteTable("expenses", {
   category: text("category"),
   transactionDate: text("transaction_date"),
   receiptKey: text("receipt_key"),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const settingKeys = sqliteTable("setting_keys", {
@@ -198,14 +240,13 @@ export const settingValues = sqliteTable(
     updatedBy: integer("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+    updatedAt: text("updated_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
   },
   (t) => [
-    uniqueIndex("setting_values_key_branch_idx").on(
-      t.settingKeyId,
-      t.branchId
-    ),
-  ]
+    uniqueIndex("setting_values_key_branch_idx").on(t.settingKeyId, t.branchId),
+  ],
 );
 
 export const monthlyClosings = sqliteTable("monthly_closings", {
@@ -221,7 +262,9 @@ export const monthlyClosings = sqliteTable("monthly_closings", {
   closedBy: integer("closed_by")
     .notNull()
     .references(() => users.id),
-  closedAt: text("closed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  closedAt: text("closed_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const attendances = sqliteTable("attendances", {
@@ -237,7 +280,9 @@ export const attendances = sqliteTable("attendances", {
   })
     .default("CHECKED_IN")
     .notNull(),
-  checkedInAt: text("checked_in_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  checkedInAt: text("checked_in_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
   checkedOutAt: text("checked_out_at"),
 });
 
@@ -251,7 +296,9 @@ export const locationLogs = sqliteTable("location_logs", {
     .references(() => attendances.id, { onDelete: "cascade" }),
   lat: text("lat").notNull(),
   lng: text("lng").notNull(),
-  recordedAt: text("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  recordedAt: text("recorded_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });
 
 export const auditLogs = sqliteTable("audit_logs", {
@@ -261,5 +308,7 @@ export const auditLogs = sqliteTable("audit_logs", {
   entity: text("entity").notNull(),
   entityId: integer("entity_id"),
   payload: text("payload"),
-  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: text("created_at")
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
 });

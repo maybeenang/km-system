@@ -1,0 +1,1 @@
+ALTER TABLE `password_change_challenges` ADD `password_hash_at_issue` text;

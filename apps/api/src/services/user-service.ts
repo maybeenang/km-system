@@ -1,4 +1,4 @@
-import { desc, eq, lt } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import bcrypt from "bcryptjs";
 import { buildPaginatedResponse } from "@bengkel/shared";
@@ -7,7 +7,7 @@ import { logAudit } from "../lib/audit";
 
 export async function listUsers(
   db: DrizzleD1Database,
-  params: { cursor?: number; limit: number }
+  params: { cursor?: number; limit: number },
 ) {
   const [userRows, ubRows, upRows] = await Promise.all([
     db
@@ -16,6 +16,7 @@ export async function listUsers(
         name: users.name,
         username: users.username,
         phone: users.phone,
+        email: users.email,
         roleId: users.roleId,
         roleName: roles.name,
         isActive: users.isActive,
@@ -48,12 +49,13 @@ export async function createUser(
     name: string;
     username: string;
     phone?: string | null;
+    email?: string | null;
     password: string;
     roleId: number;
     isActive?: boolean;
     branchIds?: number[];
     permissionIds?: number[];
-  }
+  },
 ) {
   const [existing] = await db
     .select({ id: users.id })
@@ -71,6 +73,7 @@ export async function createUser(
       name: body.name,
       username: body.username,
       phone: body.phone ?? null,
+      email: body.email?.toLowerCase() ?? null,
       passwordHash,
       roleId: body.roleId,
       isActive: body.isActive ?? true,
@@ -80,6 +83,7 @@ export async function createUser(
       name: users.name,
       username: users.username,
       phone: users.phone,
+      email: users.email,
       roleId: users.roleId,
       isActive: users.isActive,
       createdAt: users.createdAt,
@@ -88,7 +92,9 @@ export async function createUser(
   if (body.branchIds && body.branchIds.length > 0) {
     await db
       .insert(userBranches)
-      .values(body.branchIds.map((branchId) => ({ userId: created.id, branchId })));
+      .values(
+        body.branchIds.map((branchId) => ({ userId: created.id, branchId })),
+      );
   }
 
   if (body.permissionIds && body.permissionIds.length > 0) {
@@ -96,7 +102,7 @@ export async function createUser(
       body.permissionIds.map((permissionId) => ({
         userId: created.id,
         permissionId,
-      }))
+      })),
     );
   }
 
@@ -109,6 +115,7 @@ export async function createUser(
       name: body.name,
       username: body.username,
       roleId: body.roleId,
+      email: body.email ?? null,
       branchIds: body.branchIds ?? [],
       permissionIds: body.permissionIds ?? [],
     },
@@ -131,20 +138,24 @@ export async function updateUser(
   body: {
     name?: string;
     phone?: string | null;
+    email?: string | null;
     password?: string;
     roleId?: number;
     isActive?: boolean;
     branchIds?: number[];
     permissionIds?: number[];
-  }
+  },
 ) {
   const updateFields: Record<string, unknown> = {};
   if (body.name !== undefined) updateFields.name = body.name;
   if (body.phone !== undefined) updateFields.phone = body.phone;
+  if (body.email !== undefined)
+    updateFields.email = body.email?.toLowerCase() ?? null;
   if (body.roleId !== undefined) updateFields.roleId = body.roleId;
   if (body.isActive !== undefined) updateFields.isActive = body.isActive;
   if (body.password !== undefined) {
     updateFields.passwordHash = bcrypt.hashSync(body.password, 10);
+    updateFields.tokenVersion = sql`${users.tokenVersion} + 1`;
   }
 
   const [updated] =
@@ -158,6 +169,7 @@ export async function updateUser(
             name: users.name,
             username: users.username,
             phone: users.phone,
+            email: users.email,
             roleId: users.roleId,
             isActive: users.isActive,
             createdAt: users.createdAt,
@@ -168,6 +180,7 @@ export async function updateUser(
             name: users.name,
             username: users.username,
             phone: users.phone,
+            email: users.email,
             roleId: users.roleId,
             isActive: users.isActive,
             createdAt: users.createdAt,
@@ -194,7 +207,7 @@ export async function updateUser(
         body.permissionIds.map((permissionId) => ({
           userId: id,
           permissionId,
-        }))
+        })),
       );
     }
   }
@@ -207,6 +220,7 @@ export async function updateUser(
     payload: {
       name: body.name,
       phone: body.phone,
+      email: body.email,
       roleId: body.roleId,
       isActive: body.isActive,
       branchIds: body.branchIds,
