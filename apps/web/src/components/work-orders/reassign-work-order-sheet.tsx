@@ -16,10 +16,7 @@ import {
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
 import { FormField } from "@/components/ui/form-field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { AssigneeInput } from "@/components/work-orders/assignee-input";
 import { woClientTitle } from "@/lib/format";
 
 type Props = {
@@ -124,24 +121,22 @@ export function ReassignWorkOrderSheet({
           name="assignedTo"
           label="Tugaskan ke"
           required
-          renderInput={({ field, isInvalid, id }) => (
-            <NativeSelect
-              id={id}
-              value={field.value || ""}
+          renderInput={({ field, isInvalid }) => (
+            <AssigneeInput
+              members={candidates}
+              value={field.value ? String(field.value) : ""}
               onBlur={field.onBlur}
-              onChange={(event) => field.onChange(Number(event.target.value))}
-              aria-invalid={isInvalid}
+              invalid={isInvalid}
+              onChange={(value) => field.onChange(Number(value))}
               disabled={isLoading || isError || candidates.length === 0}
-            >
-              <NativeSelectOption value="" disabled>
-                {isLoading ? "Memuat karyawan..." : "Pilih karyawan"}
-              </NativeSelectOption>
-              {candidates.map((member) => (
-                <NativeSelectOption key={member.id} value={member.id}>
-                  {member.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              emptyMessage={
+                isLoading
+                  ? "Memuat karyawan..."
+                  : isError
+                    ? "Data karyawan belum tersedia."
+                    : undefined
+              }
+            />
           )}
         />
       </BottomSheetForm>

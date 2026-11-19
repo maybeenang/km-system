@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { branches, userBranches, users } from "../db/schema";
@@ -11,7 +11,7 @@ export async function listBranches(
     userBranchIds: number[];
     cursor?: number;
     limit: number;
-  }
+  },
 ) {
   if (!params.canViewAll && params.userBranchIds.length === 0) {
     return { data: [], nextCursor: null, hasMore: false };
@@ -33,9 +33,20 @@ export async function listBranches(
   return buildPaginatedResponse(rows, params.limit);
 }
 
-export async function listBranchMembers(db: DrizzleD1Database, branchId: number) {
+export async function listBranchMembers(
+  db: DrizzleD1Database,
+  branchId: number,
+) {
   const rows = await db
-    .select({ id: users.id, name: users.name, username: users.username })
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      isCheckedIn:
+        sql<boolean>`exists (select 1 from attendances a where a.user_id = ${users.id} and a.branch_id = ${branchId} and a.status in ('CHECKED_IN', 'PAUSED'))`.mapWith(
+          Boolean,
+        ),
+    })
     .from(userBranches)
     .innerJoin(users, eq(userBranches.userId, users.id))
     .where(and(eq(userBranches.branchId, branchId), eq(users.isActive, true)));
@@ -46,7 +57,7 @@ export async function listBranchMembers(db: DrizzleD1Database, branchId: number)
 export async function createBranch(
   db: DrizzleD1Database,
   userId: number,
-  name: string
+  name: string,
 ) {
   const [created] = await db.insert(branches).values({ name }).returning();
   await logAudit(db, {
@@ -63,7 +74,7 @@ export async function updateBranch(
   db: DrizzleD1Database,
   id: number,
   userId: number,
-  name: string
+  name: string,
 ) {
   const [updated] = await db
     .update(branches)
@@ -85,7 +96,7 @@ export async function updateBranch(
 export async function deleteBranch(
   db: DrizzleD1Database,
   id: number,
-  userId: number
+  userId: number,
 ) {
   const [deleted] = await db
     .delete(branches)

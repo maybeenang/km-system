@@ -24,10 +24,7 @@ import {
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { PaymentStatusInput } from "@/components/work-orders/payment-status-input";
 import {
   PaymentStatusBadge,
   WorkStatusBadge,
@@ -99,19 +96,6 @@ export function EditWorkOrderSheet({
   const updateMutation = useUpdateWorkOrderMutation(onClose);
   const deleteMutation = useDeleteWorkOrderMutation(onClose);
   const uploadMutation = useUploadWorkOrderPhotoMutation();
-
-  const paymentOptions = [
-    { value: "NA" as const, label: "N/A" },
-    ...(canStatusHutang ? [{ value: "HUTANG" as const, label: "Hutang" }] : []),
-    ...(canStatusLunas ? [{ value: "LUNAS" as const, label: "Lunas" }] : []),
-  ];
-  if (!paymentOptions.some((o) => o.value === form.watch("paymentStatus"))) {
-    // current value not selectable anymore; keep it visible so the form stays valid
-    paymentOptions.push({
-      value: form.watch("paymentStatus") as "NA" | "HUTANG" | "LUNAS",
-      label: form.watch("paymentStatus"),
-    });
-  }
 
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
   const afterPhotos = photos.filter((p) => p.type === "AFTER");
@@ -239,18 +223,14 @@ export function EditWorkOrderSheet({
                   name="paymentStatus"
                   label="Status pembayaran"
                   description="Menandai Lunas otomatis mencatat transaksi masuk ke keuangan."
-                  renderInput={({ field, id }) => (
-                    <NativeSelect
-                      id={id}
+                  renderInput={({ field }) => (
+                    <PaymentStatusInput
                       value={field.value}
-                      onChange={(e) => field.onChange(e.target.value)}
-                    >
-                      {paymentOptions.map((o) => (
-                        <NativeSelectOption key={o.value} value={o.value}>
-                          {o.label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      canHutang={canStatusHutang}
+                      canLunas={canStatusLunas}
+                    />
                   )}
                 />
               )}

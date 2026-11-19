@@ -300,9 +300,7 @@ export function ExpensesPage() {
                     <div className="flex items-center gap-3 py-4 text-sm">
                       <Clock3 className="size-5 text-warning" />
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-foreground">
-                          Piutang / N/A
-                        </p>
+                        <p className="font-semibold text-foreground">Piutang</p>
                         <p className="text-xs text-muted-foreground">
                           {receivables.isError
                             ? "Gagal memuat piutang"

@@ -34,6 +34,7 @@ export function useBranchMembersQuery(branchId: number | undefined) {
     queryKey: ["branches", branchId, "members"],
     queryFn: () => branchService.members(branchId as number),
     enabled: branchId !== undefined,
+    refetchOnMount: "always",
   });
 }
 

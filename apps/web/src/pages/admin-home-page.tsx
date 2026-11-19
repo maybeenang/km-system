@@ -132,7 +132,7 @@ export function AdminHomePage() {
             {canViewReceivables && (
               <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <div className="min-w-0">
-                  <p className="text-card/80">Piutang / N/A</p>
+                  <p className="text-card/80">Piutang</p>
                   <p className="text-xs text-card/60">
                     {receivables.isError
                       ? "Gagal memuat piutang"

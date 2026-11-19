@@ -272,7 +272,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/files/work-orders/1/after-1700000000-abc123.jpg
 Authorization: Bearer {{token}}
 
-### Branches - Members for assignment dropdown (requires wo-assign)
+### Branches - Active members and isCheckedIn for assignment (requires wo-assign and branch access)
 GET {{baseUrl}}/api/branches/1/members
 Authorization: Bearer {{token}}
 

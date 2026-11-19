@@ -9,7 +9,7 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
 import { useClosingDetail } from "@/hooks/use-closings";
 import { formatDateTime, formatMonth, formatRupiah } from "@/lib/format";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
@@ -37,6 +37,14 @@ export function ClosingDetailPage() {
     0,
     ...(closing?.expenseCategories.map((category) => category.total) ?? []),
   );
+  const expenseCount =
+    closing?.expenseCategories.reduce(
+      (total, category) => total + category.count,
+      0,
+    ) ?? 0;
+  const [year, month] = closing?.period.split("-").map(Number) ?? [];
+  const lastDay =
+    year && month ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
   return (
     <main className="min-h-screen bg-background px-5 pt-6 pb-12">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
@@ -78,13 +86,16 @@ export function ClosingDetailPage() {
                 {formatMonth(closing.period)}
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
+                1 – {lastDay} {formatMonth(closing.period)} ·{" "}
                 {closing.branchName ?? `Cabang #${closing.branchId}`}
               </p>
             </div>
             <Alert>
               <LockKeyhole />
+              <AlertTitle>Snapshot terkunci</AlertTitle>
               <AlertDescription>
-                Ringkasan periode ini tersimpan saat buku ditutup.
+                Ringkasan pemasukan, pengeluaran, dan jumlah pekerjaan tersimpan
+                saat buku ditutup.
               </AlertDescription>
             </Alert>
             <div>
@@ -104,9 +115,14 @@ export function ClosingDetailPage() {
               netProfit={closing.netProfit}
             />
             <section className="flex flex-col gap-3">
-              <h3 className="font-display text-2xl font-bold">
-                Pengeluaran per kategori
-              </h3>
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="font-display text-2xl font-bold">
+                  Pengeluaran per kategori
+                </h3>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {expenseCount} catatan
+                </span>
+              </div>
               {closing.expenseCategories.length ? (
                 <SurfaceCard className="divide-y divide-border px-4">
                   {closing.expenseCategories.map((category) => (
@@ -127,7 +143,7 @@ export function ClosingDetailPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
                           <div
                             className="h-full rounded-full bg-foreground"
                             style={{

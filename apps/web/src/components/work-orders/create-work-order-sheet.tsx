@@ -39,6 +39,8 @@ import {
 } from "@/components/ui/combobox";
 import { PhotoInput } from "@/components/work-orders/photo-input";
 import { CreateClientSheet } from "@/components/clients/create-client-sheet";
+import { AssigneeInput } from "@/components/work-orders/assignee-input";
+import { PaymentStatusInput } from "@/components/work-orders/payment-status-input";
 
 const createWorkOrderSchema = z.object({
   branchId: z.coerce.number().int().positive("Cabang wajib dipilih"),
@@ -112,8 +114,12 @@ export function CreateWorkOrderSheet({
   const branchId = form.watch("branchId");
 
   const effectiveBranchId = singleBranchId ?? branchId;
-  const { data: members = [] } = useBranchMembersQuery(
-    canAssign && effectiveBranchId ? effectiveBranchId : undefined,
+  const {
+    data: members = [],
+    isLoading: membersLoading,
+    isError: membersError,
+  } = useBranchMembersQuery(
+    open && canAssign && effectiveBranchId ? effectiveBranchId : undefined,
   );
 
   useEffect(() => {
@@ -314,36 +320,45 @@ export function CreateWorkOrderSheet({
             </label>
 
             {isAssignFlow && (
-              <FormField
-                control={form.control}
-                name="assignedTo"
-                label="Tugaskan ke"
-                required
-                description="Karyawan harus menerima tugas sebelum mengerjakan."
-                renderInput={({ field, isInvalid, id }) => (
-                  <NativeSelect
-                    id={id}
-                    aria-invalid={isInvalid}
-                    value={field.value === undefined ? "" : String(field.value)}
-                    onChange={(e) =>
-                      field.onChange(
-                        e.target.value === "" ? "" : Number(e.target.value),
-                      )
-                    }
-                  >
-                    <option value="" disabled>
-                      Pilih karyawan
-                    </option>
-                    {members
-                      .filter((m) => m.id !== userId)
-                      .map((m) => (
-                        <NativeSelectOption key={m.id} value={String(m.id)}>
-                          {m.name}
-                        </NativeSelectOption>
-                      ))}
-                  </NativeSelect>
+              <>
+                {membersError && (
+                  <Alert variant="destructive">
+                    <AlertDescription>
+                      Gagal memuat karyawan cabang.
+                    </AlertDescription>
+                  </Alert>
                 )}
-              />
+                <FormField
+                  control={form.control}
+                  name="assignedTo"
+                  label="Tugaskan ke"
+                  required
+                  description="Karyawan harus menerima tugas sebelum mengerjakan."
+                  renderInput={({ field, isInvalid }) => (
+                    <AssigneeInput
+                      members={members.filter((member) => member.id !== userId)}
+                      value={
+                        field.value === undefined ? "" : String(field.value)
+                      }
+                      onChange={(value) => field.onChange(Number(value))}
+                      onBlur={field.onBlur}
+                      invalid={isInvalid}
+                      disabled={
+                        membersLoading || membersError || !effectiveBranchId
+                      }
+                      emptyMessage={
+                        !effectiveBranchId
+                          ? "Pilih cabang terlebih dahulu."
+                          : membersLoading
+                            ? "Memuat karyawan..."
+                            : membersError
+                              ? "Data karyawan belum tersedia."
+                              : undefined
+                      }
+                    />
+                  )}
+                />
+              </>
             )}
           </>
         )}
@@ -387,22 +402,14 @@ export function CreateWorkOrderSheet({
               name="paymentStatus"
               label="Status pembayaran"
               description="Menandai Lunas otomatis mencatat transaksi masuk ke keuangan."
-              renderInput={({ field, id }) => (
-                <NativeSelect
-                  id={id}
+              renderInput={({ field }) => (
+                <PaymentStatusInput
                   value={field.value}
-                  onChange={(event) => field.onChange(event.target.value)}
-                >
-                  <NativeSelectOption value="NA">N/A</NativeSelectOption>
-                  {canStatusHutang && (
-                    <NativeSelectOption value="HUTANG">
-                      Hutang
-                    </NativeSelectOption>
-                  )}
-                  {canStatusLunas && (
-                    <NativeSelectOption value="LUNAS">Lunas</NativeSelectOption>
-                  )}
-                </NativeSelect>
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  canHutang={canStatusHutang}
+                  canLunas={canStatusLunas}
+                />
               )}
             />
           )}

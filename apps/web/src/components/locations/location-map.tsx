@@ -100,7 +100,7 @@ export function LocationMap({
       ref={element}
       role="region"
       aria-label={showRoute ? "Peta riwayat lokasi" : "Peta lokasi karyawan"}
-      className="h-72 w-full overflow-hidden rounded-[22px] border border-border"
+      className="isolate h-72 w-full overflow-hidden rounded-[22px] border border-border"
     />
   );
 }
