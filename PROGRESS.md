@@ -1,5 +1,16 @@
 # PROGRESS.md — bengkel-erp
 
+## Rencana — alokasi harian per cabang
+
+- **Status: perencanaan; belum diimplementasikan.** Rincian pekerjaan, keputusan, urutan implementasi, dan pemeriksaan tersedia di [TODO-alokasi-harian.md](TODO-alokasi-harian.md).
+- Dasar nominal alokasi harian adalah pemasukan pelunasan WO pada tanggal status berubah menjadi `LUNAS` ditambah pemasukan manual pada tanggal transaksinya. Dasar jumlah pekerjaan adalah jumlah WO yang menjadi `DONE` pada hari tersebut, tanpa memandang status pembayaran. Semua tanggal memakai waktu Jakarta.
+- Setiap cabang mengatur kolom, rumus, dan kantong secara dinamis. Nominal tetap dihitung setiap hari, hasil negatif tidak dibawa ke hari berikutnya, dan total bulanan merupakan jumlah hasil harian. Hasil setiap kolom dibulatkan ke rupiah terdekat; kantong hanya mengelompokkan kolom dan satu kolom tidak boleh berada pada beberapa kantong.
+- Perubahan konfigurasi menghitung ulang seluruh bulan kalender berjalan, mulai tanggal 1. Konfigurasi bulan sebelumnya yang penutupannya tertunda dipertahankan terpisah; tutup buku menyimpan snapshot yang tidak berubah. Alokasi dan pengeluaran aktual tetap terpisah.
+- Hilangkan pilihan semua cabang di seluruh aplikasi dan gunakan konteks satu cabang untuk tampilan/data yang relevan. **Pengecualian: check-in karyawan tetap satu aksi tanpa memilih cabang dan tetap mencatat seluruh cabang yang terkait.** Akses cabang tetap ditegakkan di API.
+- WO yang belum `DONE` tidak boleh ditetapkan `HUTANG`/`LUNAS`; penyelesaian dapat sekaligus menetapkan `LUNAS`. Pembatalan pelunasan pada periode terbuka membatalkan pemasukan sebelumnya; pelunasan ulang memakai tanggal baru. Penyesuaian harus menjaga arsip tertutup dan mendukung pelunasan piutang lintas bulan.
+
+Commit terakhir: `aad7772` — snapshot tutup buku, retry transaksi, permission, dan PWA. Catatan ini diperbarui setelah commit sesuai aturan proyek.
+
 ## Lanjutan — 21 November 2026
 
 - Tutup buku baru menyimpan snapshot setiap pekerjaan dan menampilkan jumlah/nilai status pembayaran serta hutang saat ditutup, dengan jumlah yang sudah dilunasi sebagai keadaan terkini. Arsip versi lama tidak memiliki snapshot pekerjaan lengkap dan tidak direkonstruksi.
@@ -7,7 +18,7 @@
 - Manifest PWA menyertakan ikon Android, maskable, dan Apple touch. Saat perangkat offline, UI menampilkan kondisi koneksi dan menolak perubahan; data hanya tersedia jika masih berada di memori, tidak ada antrean transaksi offline.
 - Migrasi `0018` dan `0019` diterapkan pada D1 lokal; pemeriksaan foreign key tidak menemukan pelanggaran. Migrasi database lain, perilaku runtime, instalasi PWA, dan perangkat belum diverifikasi. Typecheck API/web/shared lulus.
 
-Commit terakhir: `06bd729` — penguatan sesi, akses, keandalan pembuatan WO, dan pembaruan UI. Perubahan tersebut baru diverifikasi dengan typecheck dan inspeksi route, belum runtime.
+Commit sebelumnya: `06bd729` — penguatan sesi, akses, keandalan pembuatan WO, dan pembaruan UI. Perubahan tersebut baru diverifikasi dengan typecheck dan inspeksi route, belum runtime.
 
 ## Lanjutan setelah commit `06bd729`
 
