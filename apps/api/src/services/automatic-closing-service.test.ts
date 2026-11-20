@@ -56,6 +56,36 @@ beforeEach(() => {
       "utf8",
     ),
   );
+  sqlite.exec(`ALTER TABLE branches ADD COLUMN name TEXT;
+    UPDATE branches SET name = 'Cabang ' || id;
+    CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT NOT NULL, showroom_name TEXT);
+    INSERT INTO clients VALUES (1, 'Client', NULL);
+    ALTER TABLE work_orders ADD COLUMN client_id INTEGER DEFAULT 1;
+    ALTER TABLE work_orders ADD COLUMN plate_number TEXT DEFAULT '';
+    ALTER TABLE work_orders ADD COLUMN vehicle_info TEXT;
+    ALTER TABLE work_orders ADD COLUMN description TEXT;
+    ALTER TABLE work_orders ADD COLUMN total_amount INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE work_orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'NA';
+    ALTER TABLE expenses ADD COLUMN work_order_id INTEGER;
+    ALTER TABLE expenses ADD COLUMN created_by INTEGER;`);
+  sqlite.exec(
+    readFileSync(
+      new URL("../../drizzle/0017_silky_vision.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  sqlite.exec(
+    readFileSync(
+      new URL("../../drizzle/0018_yellow_spectrum.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  sqlite.exec(
+    readFileSync(
+      new URL("../../drizzle/0019_tense_marvel_apes.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   sqlite.exec("UPDATE automatic_closing_config SET start_period = '2026-01'");
   db = {
     prepare: (query: string) => statement(query),
@@ -98,7 +128,7 @@ describe("automatic monthly closing", () => {
   });
   it("closes every branch once, links records and audits as the system", async () => {
     sqlite.exec(
-      "INSERT INTO work_orders VALUES (2, 1, NULL, 'DONE', '2026-01-31 16:59:00', '2026-01-01'); INSERT INTO expenses VALUES (2, 1, NULL, 'INCOME', 200, '2026-01-15', '2026-01-15');",
+      "INSERT INTO work_orders (id, branch_id, closing_id, work_status, completed_at, created_at) VALUES (2, 1, NULL, 'DONE', '2026-01-31 16:59:00', '2026-01-01'); INSERT INTO expenses (id, branch_id, closing_id, type, amount, transaction_date, created_at) VALUES (2, 1, NULL, 'INCOME', 200, '2026-01-15', '2026-01-15');",
     );
     await runAutomaticClosings(db, scheduled);
     await runAutomaticClosings(db, scheduled);
@@ -135,10 +165,61 @@ describe("automatic monthly closing", () => {
         .get(row?.id)?.user_id,
     ).toBeNull();
   });
+  it("keeps closing details unchanged when client and payment data change later", async () => {
+    sqlite.exec(`UPDATE clients SET name = 'Nama awal', showroom_name = 'Showroom awal' WHERE id = 1;
+      INSERT INTO work_orders (id, branch_id, work_status, completed_at, created_at, client_id, plate_number, vehicle_info, payment_status)
+      VALUES (2, 1, 'DONE', '2026-01-15', '2026-01-15', 1, 'B 1234 AA', 'Mobil awal', 'HUTANG');
+      INSERT INTO expenses (id, branch_id, type, amount, transaction_date, created_at, work_order_id)
+      VALUES (2, 1, 'INCOME', 200, '2026-01-15', '2026-01-15', 2);`);
+    await runAutomaticClosings(db, scheduled);
+    sqlite.exec(
+      "UPDATE clients SET name = 'Nama baru', showroom_name = 'Showroom baru' WHERE id = 1; UPDATE work_orders SET payment_status = 'LUNAS', plate_number = 'B 9999 ZZ', vehicle_info = 'Mobil baru' WHERE id = 2; UPDATE branches SET name = 'Cabang baru' WHERE id = 1;",
+    );
+    expect(
+      sqlite
+        .prepare(
+          "SELECT branch_name_snapshot, detail_snapshot_version FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
+        )
+        .get(),
+    ).toMatchObject({
+      branch_name_snapshot: "Cabang 1",
+      detail_snapshot_version: 2,
+    });
+    expect(
+      sqlite
+        .prepare(
+          "SELECT closing_client_name, closing_showroom_name, closing_plate_number, closing_vehicle_info FROM expenses WHERE id = 2",
+        )
+        .get(),
+    ).toMatchObject({
+      closing_client_name: "Nama awal",
+      closing_showroom_name: "Showroom awal",
+      closing_plate_number: "B 1234 AA",
+      closing_vehicle_info: "Mobil awal",
+    });
+    expect(
+      sqlite
+        .prepare("SELECT closing_payment_status FROM work_orders WHERE id = 2")
+        .get(),
+    ).toMatchObject({ closing_payment_status: "HUTANG" });
+    expect(
+      sqlite
+        .prepare(
+          "SELECT client_name, showroom_name, plate_number, vehicle_info, payment_status FROM closing_work_order_snapshots WHERE work_order_id = 2",
+        )
+        .get(),
+    ).toMatchObject({
+      client_name: "Nama awal",
+      showroom_name: "Showroom awal",
+      plate_number: "B 1234 AA",
+      vehicle_info: "Mobil awal",
+      payment_status: "HUTANG",
+    });
+  });
   it("retries a blocked branch while allowing another branch to close", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     sqlite.exec(
-      "INSERT INTO work_orders VALUES (2, 1, NULL, 'DONE', NULL, '2026-01-01')",
+      "INSERT INTO work_orders (id, branch_id, closing_id, work_status, completed_at, created_at) VALUES (2, 1, NULL, 'DONE', NULL, '2026-01-01')",
     );
     await runAutomaticClosings(db, scheduled);
     expect(
@@ -181,7 +262,7 @@ describe("automatic monthly closing", () => {
     const preview = await closingPreview(db, 1, "2026-01");
     expect(preview).not.toBeNull();
     sqlite.exec(
-      "INSERT INTO expenses VALUES (2, 1, NULL, 'INCOME', 300, '2026-01-15', '2026-01-15')",
+      "INSERT INTO expenses (id, branch_id, closing_id, type, amount, transaction_date, created_at) VALUES (2, 1, NULL, 'INCOME', 300, '2026-01-15', '2026-01-15')",
     );
     expect(
       await closeMonthlyPeriod(db, {

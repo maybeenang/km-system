@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   PERMISSIONS,
   paginationQuerySchema,
@@ -11,7 +11,7 @@ import {
   expenseInputSchema,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
-import { expenses, monthlyClosings } from "../db/schema";
+import { expenses } from "../db/schema";
 import { getStorageProvider } from "../lib/storage";
 import {
   createExpense,
@@ -118,23 +118,31 @@ expensesRoute.post(
     }
     const db = drizzle(c.env.DB);
 
-    const date =
-      body.transactionDate ??
-      new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-    const [closed] = await db
-      .select({ id: monthlyClosings.id })
-      .from(monthlyClosings)
-      .where(
-        and(
-          eq(monthlyClosings.branchId, body.branchId),
-          eq(monthlyClosings.period, date.slice(0, 7)),
-        ),
-      )
-      .limit(1);
-    if (closed)
-      return c.json({ error: "Periode transaksi sudah ditutup" }, 409);
-
-    const created = await createExpense(c.env.DB, Number(user.sub), body);
+    const key = c.req.header("Idempotency-Key");
+    if (key && !z.string().uuid().safeParse(key).success)
+      return c.json({ error: "Idempotency-Key harus berupa UUID" }, 400);
+    const hash = key
+      ? Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              "SHA-256",
+              new TextEncoder().encode(JSON.stringify(body)),
+            ),
+          ),
+          (b) => b.toString(16).padStart(2, "0"),
+        ).join("")
+      : undefined;
+    const created = await createExpense(
+      c.env.DB,
+      Number(user.sub),
+      body,
+      key && hash ? { key, hash } : undefined,
+    );
+    if (created && "conflict" in created)
+      return c.json(
+        { error: "Kunci permintaan sudah dipakai untuk data berbeda" },
+        409,
+      );
     if (!created)
       return c.json({ error: "Periode transaksi sudah ditutup" }, 409);
     const [expense] = await db
@@ -142,7 +150,10 @@ expensesRoute.post(
       .from(expenses)
       .where(eq(expenses.id, created.id))
       .limit(1);
-    return c.json({ data: expense }, 201);
+    return c.json(
+      { data: expense },
+      "replayed" in created && created.replayed ? 200 : 201,
+    );
   },
 );
 

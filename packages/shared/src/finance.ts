@@ -137,6 +137,24 @@ export type ClosingDetail = {
   id: number;
   branchId: number;
   branchName: string | null;
+  detailSnapshotVersion: number;
+  paymentSummary:
+    | {
+        paymentStatus: "NA" | "HUTANG" | "LUNAS";
+        count: number;
+        total: number;
+      }[]
+    | null;
+  closingDebts:
+    | {
+        clientId: number;
+        clientName: string;
+        showroomName: string | null;
+        count: number;
+        total: number;
+        settledCount: number;
+      }[]
+    | null;
   period: string;
   totalJobs: number;
   totalIncome: number;

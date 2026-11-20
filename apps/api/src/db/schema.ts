@@ -154,6 +154,9 @@ export const workOrders = sqliteTable(
     paymentStatus: text("payment_status", { enum: ["NA", "HUTANG", "LUNAS"] })
       .default("NA")
       .notNull(),
+    closingPaymentStatus: text("closing_payment_status", {
+      enum: ["NA", "HUTANG", "LUNAS"],
+    }),
     workStatus: text("work_status", {
       enum: ["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"],
     })
@@ -186,6 +189,29 @@ export const storageBlobs = sqliteTable("storage_blobs", {
     .notNull(),
 });
 
+export const closingWorkOrderSnapshots = sqliteTable(
+  "closing_work_order_snapshots",
+  {
+    workOrderId: integer("work_order_id")
+      .primaryKey()
+      .references(() => workOrders.id),
+    closingId: integer("closing_id")
+      .notNull()
+      .references(() => monthlyClosings.id),
+    clientId: integer("client_id").notNull(),
+    clientName: text("client_name").notNull(),
+    showroomName: text("showroom_name"),
+    plateNumber: text("plate_number").notNull(),
+    vehicleInfo: text("vehicle_info"),
+    description: text("description"),
+    completedAt: text("completed_at"),
+    amount: integer("amount").notNull(),
+    paymentStatus: text("payment_status", {
+      enum: ["NA", "HUTANG", "LUNAS"],
+    }).notNull(),
+  },
+);
+
 export const workOrderPhotos = sqliteTable("work_order_photos", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   workOrderId: integer("work_order_id")
@@ -203,33 +229,48 @@ export const workOrderPhotos = sqliteTable("work_order_photos", {
     .notNull(),
 });
 
-export const expenses = sqliteTable("expenses", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  branchId: integer("branch_id")
-    .notNull()
-    .references(() => branches.id),
-  createdBy: integer("created_by")
-    .notNull()
-    .references(() => users.id),
-  workOrderId: integer("work_order_id").references(() => workOrders.id, {
-    onDelete: "set null",
-  }),
-  closingId: integer("closing_id").references(() => monthlyClosings.id, {
-    onDelete: "set null",
-  }),
-  type: text("type", { enum: ["INCOME", "EXPENSE"] })
-    .default("EXPENSE")
-    .notNull(),
-  title: text("title").notNull(),
-  amount: integer("amount").notNull(),
-  notes: text("notes"),
-  category: text("category"),
-  transactionDate: text("transaction_date"),
-  receiptKey: text("receipt_key"),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-});
+export const expenses = sqliteTable(
+  "expenses",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    requestKey: text("request_key"),
+    requestHash: text("request_hash"),
+    workOrderId: integer("work_order_id").references(() => workOrders.id, {
+      onDelete: "set null",
+    }),
+    closingId: integer("closing_id").references(() => monthlyClosings.id, {
+      onDelete: "set null",
+    }),
+    type: text("type", { enum: ["INCOME", "EXPENSE"] })
+      .default("EXPENSE")
+      .notNull(),
+    title: text("title").notNull(),
+    amount: integer("amount").notNull(),
+    notes: text("notes"),
+    category: text("category"),
+    transactionDate: text("transaction_date"),
+    receiptKey: text("receipt_key"),
+    closingClientName: text("closing_client_name"),
+    closingShowroomName: text("closing_showroom_name"),
+    closingPlateNumber: text("closing_plate_number"),
+    closingVehicleInfo: text("closing_vehicle_info"),
+    createdAt: text("created_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("expenses_creator_request_key_idx").on(
+      t.createdBy,
+      t.requestKey,
+    ),
+  ],
+);
 
 export const settingKeys = sqliteTable("setting_keys", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -275,6 +316,10 @@ export const monthlyClosings = sqliteTable(
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
+    branchNameSnapshot: text("branch_name_snapshot"),
+    detailSnapshotVersion: integer("detail_snapshot_version")
+      .notNull()
+      .default(0),
     period: text("period").notNull(),
     totalJobs: integer("total_jobs").default(0).notNull(),
     totalIncome: integer("total_income").default(0).notNull(),

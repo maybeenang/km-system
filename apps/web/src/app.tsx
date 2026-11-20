@@ -32,6 +32,9 @@ import { AuditLogsPage } from "./pages/audit-logs-page";
 import { AccessDenied } from "./components/layout/access-denied";
 import { LocationTracker } from "./components/layout/location-tracker";
 import { LocationsPage } from "./pages/locations-page";
+import { useSyncSession } from "./hooks/use-sync-session";
+import { useOnlineStatus } from "./hooks/use-online-status";
+import { OfflineNotice } from "./components/layout/offline-notice";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -85,16 +88,31 @@ function FinanceRoute() {
 }
 
 export function App() {
+  useSyncSession();
   const isInitialized = useAuthStore((s) => s.isInitialized);
+  const online = useOnlineStatus();
+  const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    if (!isInitialized) {
+    if (!isInitialized && online) {
       refreshAccessToken();
     }
-  }, [isInitialized]);
+  }, [isInitialized, online]);
+
+  if (!online && !user)
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-md items-center px-5">
+        <OfflineNotice />
+      </main>
+    );
 
   return (
     <BrowserRouter>
+      {!online && (
+        <div className="mx-auto w-full max-w-md px-5 pt-4">
+          <OfflineNotice />
+        </div>
+      )}
       <LocationTracker />
       <Routes>
         <Route path="/login" element={<LoginPage />} />

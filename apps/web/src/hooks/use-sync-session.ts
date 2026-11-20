@@ -1,0 +1,55 @@
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { authService } from "@/services/auth-service";
+import { useAuthStore } from "@/stores/auth-store";
+
+export function useSyncSession() {
+  const userId = useAuthStore((state) => state.user?.id);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!userId) return;
+    let stopped = false;
+    let pending = false;
+    const sync = async () => {
+      if (stopped || pending || document.visibilityState !== "visible") return;
+      const token = useAuthStore.getState().accessToken;
+      if (!token) return;
+      pending = true;
+      try {
+        const user = await authService.getMe();
+        const current = useAuthStore.getState();
+        if (
+          stopped ||
+          current.accessToken !== token ||
+          current.user?.id !== user.id
+        )
+          return;
+        const accessChanged =
+          current.user.roleId !== user.roleId ||
+          current.user.roleName !== user.roleName ||
+          JSON.stringify([...current.user.permissions].sort()) !==
+            JSON.stringify([...user.permissions].sort()) ||
+          JSON.stringify([...current.user.branchIds].sort()) !==
+            JSON.stringify([...user.branchIds].sort());
+        if (accessChanged) queryClient.clear();
+        if (JSON.stringify(current.user) !== JSON.stringify(user))
+          current.setSession(token, user);
+      } catch {
+        // Existing API handling covers expired sessions; transient failures keep the last UI state.
+      } finally {
+        pending = false;
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void sync();
+    };
+    const timer = setInterval(sync, 60_000);
+    document.addEventListener("visibilitychange", onVisibility);
+    void sync();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [userId, queryClient]);
+}

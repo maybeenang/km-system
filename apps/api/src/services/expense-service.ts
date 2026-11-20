@@ -138,7 +138,22 @@ export async function createExpense(
     transactionDate?: string | null;
     receiptKey?: string | null;
   },
+  request?: { key: string; hash: string },
 ) {
+  const findExisting = async () =>
+    request
+      ? db
+          .prepare(
+            "SELECT id, request_hash AS requestHash FROM expenses WHERE created_by = ? AND request_key = ?",
+          )
+          .bind(userId, request.key)
+          .first<{ id: number; requestHash: string }>()
+      : null;
+  const existing = await findExisting();
+  if (existing)
+    return existing.requestHash === request?.hash
+      ? { id: existing.id, replayed: true }
+      : { conflict: true };
   const date =
     body.transactionDate ??
     new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
@@ -152,8 +167,8 @@ export async function createExpense(
         .bind(userId, body.branchId, date.slice(0, 7), JSON.stringify(body)),
       db
         .prepare(
-          `INSERT INTO expenses (branch_id, created_by, type, title, amount, notes, category, transaction_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          `INSERT INTO expenses (branch_id, created_by, type, title, amount, notes, category, transaction_date, request_key, request_hash)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         )
         .bind(
           body.branchId,
@@ -164,6 +179,8 @@ export async function createExpense(
           body.notes ?? null,
           body.category ?? null,
           body.transactionDate ?? null,
+          request?.key ?? null,
+          request?.hash ?? null,
         ),
       db
         .prepare(
@@ -173,6 +190,11 @@ export async function createExpense(
     ]);
     return (results[1].results[0] as { id: number } | undefined) ?? null;
   } catch (error) {
+    const replay = await findExisting();
+    if (replay)
+      return replay.requestHash === request?.hash
+        ? { id: replay.id, replayed: true }
+        : { conflict: true };
     if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
       return null;
     throw error;

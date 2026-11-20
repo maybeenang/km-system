@@ -75,6 +75,19 @@ export const rbacService = {
     api
       .get<{ data: PermissionItem[] }>("/api/rbac/permissions")
       .then((r) => r.data.data),
+  createPermission: (payload: { slug: string; description: string | null }) =>
+    api
+      .post<{ data: PermissionItem }>("/api/rbac/permissions", payload)
+      .then((r) => r.data.data),
+  updatePermission: (
+    id: number,
+    payload: { slug: string; description: string | null },
+  ) =>
+    api
+      .patch<{ data: PermissionItem }>(`/api/rbac/permissions/${id}`, payload)
+      .then((r) => r.data.data),
+  deletePermission: (id: number) =>
+    api.delete(`/api/rbac/permissions/${id}`).then((r) => r.data),
   createRole: (payload: {
     name: string;
     description?: string | null;

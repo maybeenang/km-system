@@ -9,6 +9,49 @@ import type {
 } from "@bengkel/shared";
 import { api } from "@/lib/api";
 import { compressImage } from "@/lib/image";
+import { useAuthStore } from "@/stores/auth-store";
+
+async function creationKey(
+  payload: WorkOrderCreatePayload,
+  files?: { before?: File; after?: File },
+) {
+  const digest = async (data: ArrayBuffer) =>
+    Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+  const photos = await Promise.all(
+    [files?.before, files?.after].map(async (file) =>
+      file ? await digest(await file.arrayBuffer()) : null,
+    ),
+  );
+  const fingerprint = await digest(
+    new TextEncoder().encode(JSON.stringify({ payload, photos }))
+      .buffer as ArrayBuffer,
+  );
+  const storageKey = `work-order-request:${useAuthStore.getState().user?.id}:${fingerprint}`;
+  const fallback = crypto.randomUUID();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as {
+      key: string;
+      createdAt: number;
+    } | null;
+    const key =
+      saved && Date.now() - saved.createdAt < 7 * 86400_000
+        ? saved.key
+        : fallback;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        key,
+        createdAt: saved?.key === key ? saved.createdAt : Date.now(),
+      }),
+    );
+    return { key, storageKey };
+  } catch {
+    return { key: fallback, storageKey: null };
+  }
+}
 
 export type WorkOrderItem = {
   id: number;
@@ -123,8 +166,9 @@ export const workOrderService = {
   create: async (
     payload: WorkOrderCreatePayload,
     files?: { before?: File; after?: File },
-    requestKey?: string,
   ) => {
+    const request = await creationKey(payload, files);
+    let response;
     if (files?.before || files?.after) {
       const form = new FormData();
       form.append("branchId", String(payload.branchId));
@@ -143,20 +187,28 @@ export const workOrderService = {
       if (files.after) form.append("after", await compressImage(files.after));
       // Override the instance default `application/json`: axios would otherwise
       // serialize the FormData into JSON and drop the File blobs.
-      return api
+      response = await api
         .post<{ data: WorkOrderItem }>("/api/work-orders", form, {
           headers: {
             "Content-Type": "multipart/form-data",
-            "Idempotency-Key": requestKey,
+            "Idempotency-Key": request.key,
           },
         })
         .then((r) => r.data.data);
+    } else
+      response = await api
+        .post<{ data: WorkOrderItem }>("/api/work-orders", payload, {
+          headers: { "Idempotency-Key": request.key },
+        })
+        .then((r) => r.data.data);
+    if (request.storageKey) {
+      try {
+        localStorage.removeItem(request.storageKey);
+      } catch {
+        /* Storage may be unavailable. */
+      }
     }
-    return api
-      .post<{ data: WorkOrderItem }>("/api/work-orders", payload, {
-        headers: { "Idempotency-Key": requestKey },
-      })
-      .then((r) => r.data.data);
+    return response;
   },
 
   update: (id: number, payload: WorkOrderUpdatePayload) =>

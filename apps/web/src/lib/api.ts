@@ -1,5 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore, type AuthUser } from "../stores/auth-store";
+import { queryClient } from "./queryClient";
 
 const baseURL = import.meta.env.VITE_API_URL || "http://localhost:8787";
 
@@ -12,6 +13,18 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (
+    !navigator.onLine &&
+    !["get", "head", "options"].includes((config.method ?? "get").toLowerCase())
+  ) {
+    return Promise.reject(
+      new axios.AxiosError(
+        "Tidak ada koneksi. Perubahan belum disimpan.",
+        "ERR_NETWORK",
+        config,
+      ),
+    );
+  }
   const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -32,6 +45,7 @@ export async function refreshAccessToken(): Promise<string | null> {
     return res.data.accessToken;
   } catch {
     useAuthStore.getState().clearSession();
+    queryClient.clear();
     return null;
   }
 }
@@ -69,5 +83,5 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error);
-  }
+  },
 );

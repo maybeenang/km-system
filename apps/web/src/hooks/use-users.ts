@@ -72,6 +72,40 @@ export function usePermissionsQuery() {
   });
 }
 
+export function useSavePermissionMutation(onSuccess?: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...payload
+    }: {
+      id?: number;
+      slug: string;
+      description: string | null;
+    }) =>
+      id
+        ? rbacService.updatePermission(id, payload)
+        : rbacService.createPermission(payload),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["rbac"] });
+      client.invalidateQueries({ queryKey: ["users"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useDeletePermissionMutation(onSuccess?: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: rbacService.deletePermission,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["rbac"] });
+      client.invalidateQueries({ queryKey: ["users"] });
+      onSuccess?.();
+    },
+  });
+}
+
 export function useCreateRoleMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({

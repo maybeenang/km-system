@@ -1,13 +1,7 @@
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
-import {
-  branches,
-  clients,
-  expenses,
-  monthlyClosings,
-  workOrders,
-} from "../db/schema";
+import { expenses, monthlyClosings } from "../db/schema";
 
 export async function listClosingTransactions(
   db: DrizzleD1Database,
@@ -39,14 +33,12 @@ export async function listClosingTransactions(
       transactionDate,
       createdAt: expenses.createdAt,
       sortTime,
-      clientName: clients.name,
-      showroomName: clients.showroomName,
-      plateNumber: workOrders.plateNumber,
-      vehicleInfo: workOrders.vehicleInfo,
+      clientName: expenses.closingClientName,
+      showroomName: expenses.closingShowroomName,
+      plateNumber: expenses.closingPlateNumber,
+      vehicleInfo: expenses.closingVehicleInfo,
     })
     .from(expenses)
-    .leftJoin(workOrders, eq(expenses.workOrderId, workOrders.id))
-    .leftJoin(clients, eq(workOrders.clientId, clients.id))
     .where(and(...conditions))
     .orderBy(desc(transactionDate), desc(sortTime), desc(expenses.id))
     .limit(limit + 1);
@@ -74,12 +66,41 @@ export async function getClosingDetail(
   if (!canViewAll)
     conditions.push(inArray(monthlyClosings.branchId, userBranchIds));
   const [result] = await db
-    .select({ closing: monthlyClosings, branchName: branches.name })
+    .select({
+      closing: monthlyClosings,
+      branchName: monthlyClosings.branchNameSnapshot,
+    })
     .from(monthlyClosings)
-    .leftJoin(branches, eq(monthlyClosings.branchId, branches.id))
     .where(and(...conditions))
     .limit(1);
   if (!result) return null;
+  const paymentSummary =
+    result.closing.detailSnapshotVersion >= 2
+      ? await db.all<{
+          paymentStatus: "NA" | "HUTANG" | "LUNAS";
+          count: number;
+          total: number;
+        }>(sql`
+      SELECT payment_status AS paymentStatus, count(*) AS count, coalesce(sum(amount), 0) AS total
+      FROM closing_work_order_snapshots WHERE closing_id = ${id} GROUP BY payment_status`)
+      : null;
+  const closingDebts =
+    result.closing.detailSnapshotVersion >= 2
+      ? await db.all<{
+          clientId: number;
+          clientName: string;
+          showroomName: string | null;
+          count: number;
+          total: number;
+          settledCount: number;
+        }>(sql`
+      SELECT s.client_id AS clientId, s.client_name AS clientName, s.showroom_name AS showroomName,
+        count(*) AS count, sum(s.amount) AS total,
+        sum(CASE WHEN w.payment_status = 'LUNAS' THEN 1 ELSE 0 END) AS settledCount
+      FROM closing_work_order_snapshots s JOIN work_orders w ON w.id = s.work_order_id
+      WHERE s.closing_id = ${id} AND s.payment_status = 'HUTANG'
+      GROUP BY s.client_id, s.client_name, s.showroom_name ORDER BY s.client_name, s.client_id`)
+      : null;
   const expenseCategories = await db
     .select({
       category: expenses.category,
@@ -100,6 +121,8 @@ export async function getClosingDetail(
     ...result.closing,
     branchName: result.branchName,
     expenseCategories,
+    paymentSummary,
+    closingDebts,
   };
 }
 
@@ -211,26 +234,61 @@ export async function closeMonthlyPeriod(
       ),
     db
       .prepare(
-        `INSERT INTO monthly_closings (branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by)
-      SELECT ?, ?, (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?),
+        `INSERT INTO monthly_closings (branch_id, period, branch_name_snapshot, detail_snapshot_version, total_jobs, total_income, total_expense, net_profit, closed_by)
+      SELECT ?, ?, (SELECT name FROM branches WHERE id = ?), 2, (SELECT count(*) FROM work_orders WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?),
       coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0),
       coalesce(sum(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0),
       coalesce(sum(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0), ?
       FROM expenses WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
       )
-      .bind(branchId, period, branchId, period, userId, branchId, period),
+      .bind(
+        branchId,
+        period,
+        branchId,
+        branchId,
+        period,
+        userId,
+        branchId,
+        period,
+      ),
     db
       .prepare(
-        `UPDATE work_orders SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
+        `UPDATE work_orders SET closing_payment_status = payment_status, closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
       WHERE branch_id = ? AND closing_id IS NULL AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?`,
       )
       .bind(branchId, period, branchId, period),
+    db
+      .prepare(
+        `INSERT INTO closing_work_order_snapshots
+      (work_order_id, closing_id, client_id, client_name, showroom_name, plate_number, vehicle_info, description, completed_at, amount, payment_status)
+      SELECT w.id, w.closing_id, w.client_id, c.name, c.showroom_name, w.plate_number, w.vehicle_info, w.description, w.completed_at, w.total_amount, w.closing_payment_status
+      FROM work_orders w JOIN clients c ON c.id = w.client_id
+      WHERE w.closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ?)`,
+      )
+      .bind(branchId, period),
+    db
+      .prepare(
+        `INSERT INTO audit_logs (user_id, action, entity, payload)
+      SELECT NULL, CASE WHEN (SELECT count(*) FROM closing_work_order_snapshots s WHERE s.closing_id = c.id) = c.total_jobs THEN 'SNAPSHOT_GUARD' ELSE NULL END, 'monthly_closings', ?
+      FROM monthly_closings c WHERE c.branch_id = ? AND c.period = ?`,
+      )
+      .bind(JSON.stringify({ branchId, period }), branchId, period),
     db
       .prepare(
         `UPDATE expenses SET closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)
       WHERE branch_id = ? AND closing_id IS NULL AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
       )
       .bind(branchId, period, branchId, period),
+    db
+      .prepare(
+        `UPDATE expenses SET
+      closing_client_name = (SELECT c.name FROM work_orders w JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
+      closing_showroom_name = (SELECT c.showroom_name FROM work_orders w JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
+      closing_plate_number = (SELECT w.plate_number FROM work_orders w WHERE w.id = expenses.work_order_id),
+      closing_vehicle_info = (SELECT w.vehicle_info FROM work_orders w WHERE w.id = expenses.work_order_id)
+      WHERE closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ?)`,
+      )
+      .bind(branchId, period),
     db
       .prepare(
         `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)

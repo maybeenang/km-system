@@ -117,6 +117,24 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/rbac/permissions
 Authorization: Bearer {{token}}
 
+### RBAC - Create a custom permission (requires cms-manage_access)
+POST {{baseUrl}}/api/rbac/permissions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "slug": "report-export", "description": "Ekspor laporan" }
+
+### RBAC - Update a permission (system slugs are immutable)
+PATCH {{baseUrl}}/api/rbac/permissions/15
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "slug": "report-export", "description": "Ekspor laporan" }
+
+### RBAC - Delete a custom permission and its assignments
+DELETE {{baseUrl}}/api/rbac/permissions/15
+Authorization: Bearer {{token}}
+
 ### RBAC - Update a custom role (system roles cannot be renamed)
 PATCH {{baseUrl}}/api/rbac/roles/4
 Authorization: Bearer {{token}}
@@ -346,8 +364,9 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/expenses/feed?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Expenses - Create
+### Expenses - Create; reuse the UUID for identical retries (200 replay, 409 for a different body)
 POST {{baseUrl}}/api/expenses
+Idempotency-Key: 1d93e060-23de-4e18-9cba-ebae1885722e
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -444,11 +463,11 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/closings?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
-### Closings - Detail with scoped archived expense categories
+### Closings - Detail with archived expense categories, payment summary and debts (version 2 = full WO snapshot; older archives lack this detail)
 GET {{baseUrl}}/api/closings/1
 Authorization: Bearer {{token}}
 
-### Closings - Paginated income and expenses, newest transaction date first
+### Closings - Paginated income and expenses, with frozen client and vehicle details, newest transaction date first
 ### Use the returned nextCursor to request the next page.
 GET {{baseUrl}}/api/closings/1/transactions?limit=20
 Authorization: Bearer {{token}}

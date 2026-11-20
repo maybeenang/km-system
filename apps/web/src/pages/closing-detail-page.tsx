@@ -98,6 +98,16 @@ export function ClosingDetailPage() {
                 saat buku ditutup.
               </AlertDescription>
             </Alert>
+            {closing.detailSnapshotVersion === 0 && (
+              <Alert>
+                <AlertTitle>Arsip lama</AlertTitle>
+                <AlertDescription>
+                  Detail client, kendaraan, dan nama cabang disalin dari data
+                  yang tersedia saat pembaruan sistem, karena data saat
+                  penutupan tidak tersimpan.
+                </AlertDescription>
+              </Alert>
+            )}
             <div>
               <p className="text-sm font-semibold">Kas bersih</p>
               <p className="mt-2 font-display text-[40px] leading-none font-bold tabular-nums">
@@ -114,6 +124,82 @@ export function ClosingDetailPage() {
               totalExpense={closing.totalExpense}
               netProfit={closing.netProfit}
             />
+            {closing.paymentSummary && (
+              <section className="flex flex-col gap-3">
+                <h3 className="font-display text-2xl font-bold">
+                  Status pembayaran saat ditutup
+                </h3>
+                <SurfaceCard className="divide-y divide-border px-4">
+                  {(
+                    [
+                      ["LUNAS", "Lunas"],
+                      ["HUTANG", "Hutang"],
+                      ["NA", "N/A"],
+                    ] as const
+                  ).map(([status, label]) => {
+                    const item = closing.paymentSummary?.find(
+                      (entry) => entry.paymentStatus === status,
+                    );
+                    return (
+                      <div
+                        key={status}
+                        className="flex justify-between gap-3 py-3 text-sm"
+                      >
+                        <span>
+                          {label} · {item?.count ?? 0} pekerjaan
+                        </span>
+                        <strong>{formatRupiah(item?.total ?? 0)}</strong>
+                      </div>
+                    );
+                  })}
+                </SurfaceCard>
+              </section>
+            )}
+            {closing.closingDebts && (
+              <section className="flex flex-col gap-3">
+                <h3 className="font-display text-2xl font-bold">
+                  Hutang saat ditutup
+                </h3>
+                {closing.closingDebts.length === 0 ? (
+                  <SurfaceCard className="p-4 text-sm text-muted-foreground">
+                    Tidak ada hutang saat buku ditutup.
+                  </SurfaceCard>
+                ) : (
+                  <SurfaceCard className="divide-y divide-border px-4">
+                    {closing.closingDebts.map((debt) => (
+                      <div
+                        key={`${debt.clientId}-${debt.clientName}-${debt.showroomName}`}
+                        className="flex justify-between gap-3 py-3"
+                      >
+                        <div>
+                          <p className="text-sm font-bold">{debt.clientName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {debt.showroomName ? `${debt.showroomName} · ` : ""}
+                            {debt.count} pekerjaan · {debt.settledCount} sudah
+                            dilunasi
+                          </p>
+                        </div>
+                        <strong className="shrink-0">
+                          {formatRupiah(debt.total)}
+                        </strong>
+                      </div>
+                    ))}
+                  </SurfaceCard>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Jumlah adalah hutang saat ditutup; pelunasan dicatat pada
+                  periode pembayaran.
+                </p>
+              </section>
+            )}
+            {closing.detailSnapshotVersion === 1 && (
+              <Alert>
+                <AlertDescription>
+                  Rincian status pembayaran dan hutang belum disimpan untuk
+                  arsip ini.
+                </AlertDescription>
+              </Alert>
+            )}
             <section className="flex flex-col gap-3">
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold">

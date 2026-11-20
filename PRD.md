@@ -30,10 +30,10 @@
 - `refreshToken` (1 hari / 30 hari jika `rememberMe`) disimpan di `HttpOnly` cookie dengan sliding expiration saat ada aktivitas.
 
 ### 3.2 Absensi & Tracking Lokasi Real-time
-- **Check-in**: karyawan mulai bertugas → tracking lokasi real-time menyala.
+- **Check-in**: karyawan mulai bertugas → lokasi dikirim berkala saat PWA terbuka dan terlihat.
 - **Pause**: karyawan jeda istirahat → tracking lokasi dijeda.
 - **Check-out**: karyawan selesai bertugas → tracking lokasi mati.
-- Owner/Admin dapat memantau lokasi & rute karyawan secara real-time (sesuai permission).
+- Owner/Admin dapat memantau lokasi terakhir dan riwayat titik karyawan sesuai permission. Pengiriman berhenti saat PWA di background; tampilan menunjukkan waktu lokasi terakhir.
 
 ### 3.3 Work Order (Perbaikan Spidometer Mobil)
 - Mencatat data **Customer** (`clients`: nama, nama showroom, nomor HP, alamat — bisa dibuat langsung inline dari form WO) dan **Kendaraan** (`plateNumber`, `vehicleInfo`, `description` kerusakan).
@@ -52,6 +52,7 @@
 - **Pemasukan Otomatis**: saat Owner/Admin mengubah `paymentStatus` Work Order menjadi `LUNAS`, sistem otomatis mencatat transaksi `INCOME` ke tabel `expenses` (`workOrderId` terisi).
 - **Pemasukan Non-WO & Pengeluaran**: Owner dapat mencatat pengeluaran operasional (`EXPENSE`) maupun pemasukan di luar WO (`INCOME`, `workOrderId = null`).
 - **Perhitungan Profit**: `netProfit = totalIncome - totalExpense`.
+- Pembuatan WO dan transaksi non-WO mendukung kunci idempotensi untuk percobaan ulang dengan data yang sama; key yang sama dengan data berbeda ditolak.
 
 ### 3.5 Visualisasi Data (Chart)
 - Dashboard menampilkan chart interaktif yang mudah dipahami (pemasukan vs pengeluaran, tren pekerjaan, performa karyawan).
@@ -60,10 +61,12 @@
 - Setiap akhir bulan dilakukan **Tutup Buku** (rekap total pekerjaan, pemasukan, pengeluaran, dan profit bulan tersebut).
 - Awal bulan baru dimulai lagi dari `0` (periode aktif baru).
 - Seluruh hasil rekapan bulan-bulan sebelumnya tetap tersimpan permanen dan dapat dilihat kembali kapan saja.
+- Data buku baru dikunci sebagai snapshot saat ditutup, termasuk rincian pekerjaan dan status pembayarannya. Hutang masih boleh dilunasi pada bulan berikutnya; pemasukan dicatat di bulan pembayaran tanpa mengubah snapshot lama. Arsip lama yang tidak memiliki detail historis diberi penanda.
 
 ### 3.7 CMS & Kontrol Sistem (Super Admin)
 - **CMS (`setting_keys` & `setting_values`)**: seluruh konfigurasi dinamis (`base_price`, kategori kerusakan, interval tracking, dll) diatur dari CMS tanpa ubah source code.
 - **Manajemen Cabang, User, Role, Permission**: CRUD lengkap dengan isolasi data per cabang (`user_branches`).
+- Admin dapat mengelola permission tambahan; kode permission sistem dilindungi. Permission tambahan hanya memengaruhi fitur yang secara eksplisit memeriksa kode tersebut. Data client dapat dilihat lintas cabang; perubahan dibatasi ke user berizin.
 - **Audit Log**: mencatat seluruh aktivitas mutasi di backend secara permanen, dapat difilter berdasarkan rentang tanggal.
 
 ---
@@ -72,4 +75,5 @@
 - **Monorepo**: `pnpm` workspaces (`apps/api`, `apps/web`, `packages/shared`).
 - **Backend (`apps/api`)**: Cloudflare Workers, Hono, Drizzle ORM (D1 SQLite), Zod, `jose`, `bcryptjs`, Vitest (>95% coverage), cursor-based pagination.
 - **Frontend (`apps/web`)**: React 19, Vite PWA, Tailwind CSS v4, shadcn/ui (`Plus Jakarta Sans`), Zustand, Axios, TanStack Query (`useInfiniteQuery`), React Hook Form + Zod.
+- **Offline**: PWA menampilkan status koneksi dan data yang masih tersedia di memori; perubahan tidak diantrekan atau disimpan saat offline.
 - **Referensi Desain**: folder `designs/` digunakan sebagai referensi visual.

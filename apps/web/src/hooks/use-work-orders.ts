@@ -110,12 +110,10 @@ export function useCreateWorkOrderMutation(onSuccess?: () => void) {
     mutationFn: ({
       payload,
       files,
-      requestKey,
     }: {
       payload: WorkOrderCreatePayload;
       files?: { before?: File; after?: File };
-      requestKey?: string;
-    }) => workOrderService.create(payload, files, requestKey),
+    }) => workOrderService.create(payload, files),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses"] });

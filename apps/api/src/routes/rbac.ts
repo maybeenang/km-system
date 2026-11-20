@@ -12,6 +12,7 @@ import {
   listPermissions,
   listRolesWithPermissions,
   updateRolePermissions,
+  mutatePermission,
 } from "../services/rbac-service";
 import type { AppEnv } from "../types/env";
 
@@ -38,6 +39,72 @@ rbacRoute.get("/permissions", async (c) => {
   const db = drizzle(c.env.DB);
   return c.json({ data: await listPermissions(db) });
 });
+
+const permissionSchema = z.object({
+  slug: accessIdentifierSchema.max(80),
+  description: z.string().trim().max(500).nullable().optional(),
+});
+const permissionIdSchema = z.object({ id: z.coerce.number().int().positive() });
+
+rbacRoute.post(
+  "/permissions",
+  zValidator("json", permissionSchema),
+  async (c) => {
+    const result = await mutatePermission(
+      c.env.DB,
+      Number(c.get("user").sub),
+      "create",
+      c.req.valid("json"),
+    );
+    if (result.status === "duplicate")
+      return c.json({ error: "Kode permission sudah digunakan" }, 409);
+    if (result.status !== "ok")
+      return c.json({ error: "Permission tidak dapat dibuat" }, 400);
+    return c.json({ data: result.data }, 201);
+  },
+);
+
+rbacRoute.patch(
+  "/permissions/:id",
+  zValidator("param", permissionIdSchema),
+  zValidator("json", permissionSchema),
+  async (c) => {
+    const result = await mutatePermission(
+      c.env.DB,
+      Number(c.get("user").sub),
+      "update",
+      { id: c.req.valid("param").id, ...c.req.valid("json") },
+    );
+    if (result.status === "not_found")
+      return c.json({ error: "Permission tidak ditemukan" }, 404);
+    if (result.status === "protected")
+      return c.json(
+        { error: "Kode permission sistem tidak dapat diubah" },
+        403,
+      );
+    if (result.status === "duplicate")
+      return c.json({ error: "Kode permission sudah digunakan" }, 409);
+    return c.json({ data: result.data });
+  },
+);
+
+rbacRoute.delete(
+  "/permissions/:id",
+  zValidator("param", permissionIdSchema),
+  async (c) => {
+    const result = await mutatePermission(
+      c.env.DB,
+      Number(c.get("user").sub),
+      "delete",
+      { id: c.req.valid("param").id },
+    );
+    if (result.status === "not_found")
+      return c.json({ error: "Permission tidak ditemukan" }, 404);
+    if (result.status === "protected")
+      return c.json({ error: "Permission sistem tidak dapat dihapus" }, 403);
+    return c.json({ ok: true });
+  },
+);
 
 rbacRoute.post(
   "/roles",
