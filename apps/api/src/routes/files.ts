@@ -58,6 +58,8 @@ filesRoute.get("/*", async (c) => {
     headers: {
       "content-type": file.mimeType,
       "cache-control": "private, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox; default-src 'none'",
     },
   });
 });

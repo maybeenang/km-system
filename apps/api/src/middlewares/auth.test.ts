@@ -1,13 +1,31 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { Hono } from "hono";
 import { SignJWT } from "jose";
 import { PERMISSIONS, buildPaginatedResponse } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "./auth";
 import type { AppEnv } from "../types/env";
 
+const sessionData = vi.hoisted(() => ({
+  permissions: [] as string[],
+  roleName: "karyawan",
+}));
+vi.mock("../services/auth-service", () => ({
+  buildUserSession: async () => ({
+    id: 1,
+    username: "superadmin",
+    name: "Super Admin",
+    phone: null,
+    tokenVersion: 0,
+    roleId: 1,
+    roleName: sessionData.roleName,
+    permissions: sessionData.permissions,
+    branchIds: [1],
+  }),
+}));
+
 const JWT_SECRET = "test-secret-key-for-vitest";
 const DB = {
-  prepare: () => ({ bind: () => ({ raw: async () => [[1, 0]] }) }),
+  prepare: () => ({ bind: () => ({ first: async () => ({ id: "session" }) }) }),
 } as unknown as D1Database;
 
 function createTestApp() {
@@ -25,10 +43,13 @@ function createTestApp() {
 }
 
 async function signTestToken(permissions: string[], roleName = "karyawan") {
+  sessionData.permissions = permissions;
+  sessionData.roleName = roleName;
   const secret = new TextEncoder().encode(JWT_SECRET);
   return new SignJWT({
     sub: "1",
     type: "access",
+    sid: "session",
     tokenVersion: 0,
     username: "superadmin",
     name: "Super Admin",
@@ -60,6 +81,20 @@ describe("authMiddleware & requirePermission", () => {
       "/protected",
       { headers: { Authorization: "Bearer invalid.token.here" } },
       { JWT_SECRET, DB },
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects an otherwise valid token when its session is revoked", async () => {
+    const app = createTestApp();
+    const token = await signTestToken([PERMISSIONS.WO_CREATE]);
+    const revokedDb = {
+      prepare: () => ({ bind: () => ({ first: async () => null }) }),
+    } as unknown as D1Database;
+    const res = await app.request(
+      "/protected",
+      { headers: { Authorization: `Bearer ${token}` } },
+      { JWT_SECRET, DB: revokedDb },
     );
     expect(res.status).toBe(401);
   });

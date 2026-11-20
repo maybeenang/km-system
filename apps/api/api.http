@@ -14,13 +14,14 @@ Content-Type: application/json
   "rememberMe": true
 }
 
-### Refresh Token
+### Refresh Token (uses the HttpOnly refresh cookie from login)
 POST {{baseUrl}}/api/auth/refresh
 Content-Type: application/json
 
-{
-  "refreshToken": "{{login.response.body.refreshToken}}"
-}
+{}
+
+### Logout (revokes this device's refresh and access tokens)
+POST {{baseUrl}}/api/auth/logout
 
 ### Get Current User
 @token = {{login.response.body.accessToken}}
@@ -84,6 +85,15 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/clients/1
 Authorization: Bearer {{token}}
 
+### Clients - Update (wo-assign or cms-manage_access)
+PATCH {{baseUrl}}/api/clients/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Budi"
+}
+
 ### Clients - Delete (cms-manage_access; 409 if referenced by a work order)
 DELETE {{baseUrl}}/api/clients/1
 Authorization: Bearer {{token}}
@@ -105,6 +115,17 @@ Authorization: Bearer {{token}}
 
 ### RBAC - List Permissions
 GET {{baseUrl}}/api/rbac/permissions
+Authorization: Bearer {{token}}
+
+### RBAC - Update a custom role (system roles cannot be renamed)
+PATCH {{baseUrl}}/api/rbac/roles/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "supervisor", "description": "Kepala tim" }
+
+### RBAC - Delete an unused custom role (409 if assigned to a user)
+DELETE {{baseUrl}}/api/rbac/roles/4
 Authorization: Bearer {{token}}
 
 ### RBAC - Create Role (name: lowercase letters, digits, - and _ only)
@@ -207,8 +228,10 @@ GET {{baseUrl}}/api/work-orders?branchId=1&receivable=true&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Assign to another active employee in accessible branch (requires wo-assign) -> PENDING
+# Reuse the same UUID only when retrying this exact request. A replay returns 200; a changed payload returns 409.
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
+Idempotency-Key: 565a15d3-5758-4298-8524-9d5ac18f17f9
 Content-Type: application/json
 
 {
@@ -224,6 +247,7 @@ Content-Type: application/json
 ### Work Orders - Self report (multipart, assignedTo omitted = self) -> DONE; after photo required, paymentStatus requires the corresponding permission
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}
+Idempotency-Key: cc880aa5-2450-4e82-b38a-854139cfc246
 Content-Type: multipart/form-data; boundary=WebAppBoundary
 
 --WebAppBoundary

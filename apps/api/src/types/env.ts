@@ -12,6 +12,8 @@ export type JwtUserPayload = {
 export type Bindings = {
   DB: D1Database;
   JWT_SECRET: string;
+  /** Comma-separated browser origins permitted to call the API. */
+  ALLOWED_ORIGINS?: string;
   EMAIL_PROVIDER?: string;
   EMAIL_FROM?: string;
   RESEND_API_KEY?: string;

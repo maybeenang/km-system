@@ -99,3 +99,32 @@ export function useUpdateRolePermissionsMutation(onSuccess?: () => void) {
     },
   });
 }
+
+export function useUpdateRoleMutation(onSuccess?: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      roleId,
+      payload,
+    }: {
+      roleId: number;
+      payload: { name: string; description: string | null };
+    }) => rbacService.updateRole(roleId, payload),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["rbac", "roles"] });
+      client.invalidateQueries({ queryKey: ["users"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useDeleteRoleMutation(onSuccess?: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: rbacService.deleteRole,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["rbac", "roles"] });
+      onSuccess?.();
+    },
+  });
+}

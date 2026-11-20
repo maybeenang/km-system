@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { permissions, rolePermissions, roles } from "../db/schema";
 import { logAudit } from "../lib/audit";
@@ -36,19 +36,24 @@ export async function createRole(
 
   if (existing) return { conflict: true as const, data: null };
 
-  const [created] = await db
+  const insertRole = db
     .insert(roles)
     .values({ name: body.name, description: body.description ?? null })
     .returning();
 
-  if (body.permissionIds && body.permissionIds.length > 0) {
-    await db.insert(rolePermissions).values(
-      body.permissionIds.map((permissionId) => ({
-        roleId: created.id,
-        permissionId,
-      })),
-    );
-  }
+  const [created] = body.permissionIds?.length
+    ? (
+        await db.batch([
+          insertRole,
+          db.insert(rolePermissions).values(
+            body.permissionIds.map((permissionId) => ({
+              roleId: sql`(SELECT id FROM roles WHERE name = ${body.name})`,
+              permissionId,
+            })),
+          ),
+        ])
+      )[0]
+    : await insertRole;
 
   await logAudit(db, {
     userId: actorId,
@@ -77,12 +82,17 @@ export async function updateRolePermissions(
     .limit(1);
   if (!role || role.name === "system-automatic-closing") return null;
 
-  await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-
   if (permissionIds.length > 0) {
-    await db
-      .insert(rolePermissions)
-      .values(permissionIds.map((permissionId) => ({ roleId, permissionId })));
+    await db.batch([
+      db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId)),
+      db
+        .insert(rolePermissions)
+        .values(
+          permissionIds.map((permissionId) => ({ roleId, permissionId })),
+        ),
+    ]);
+  } else {
+    await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
   }
 
   await logAudit(db, {

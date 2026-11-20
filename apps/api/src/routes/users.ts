@@ -7,6 +7,10 @@ import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { createUser, listUsers, updateUser } from "../services/user-service";
 import type { AppEnv } from "../types/env";
 
+const idList = z
+  .array(z.number().int().positive())
+  .refine((ids) => new Set(ids).size === ids.length, "ID tidak boleh berulang");
+
 const createUserSchema = z.object({
   name: z.string().min(1),
   username: z.string().min(3),
@@ -15,8 +19,8 @@ const createUserSchema = z.object({
   password: z.string().min(6),
   roleId: z.number().int(),
   isActive: z.boolean().optional(),
-  branchIds: z.array(z.number().int()).optional(),
-  permissionIds: z.array(z.number().int()).optional(),
+  branchIds: idList.optional(),
+  permissionIds: idList.optional(),
 });
 
 const updateUserSchema = z.object({
@@ -26,8 +30,8 @@ const updateUserSchema = z.object({
   password: z.string().min(6).optional(),
   roleId: z.number().int().optional(),
   isActive: z.boolean().optional(),
-  branchIds: z.array(z.number().int()).optional(),
-  permissionIds: z.array(z.number().int()).optional(),
+  branchIds: idList.optional(),
+  permissionIds: idList.optional(),
 });
 
 const usersRoute = new Hono<AppEnv>();
@@ -47,9 +51,7 @@ usersRoute.get("/", zValidator("query", paginationQuerySchema), async (c) => {
 usersRoute.post("/", zValidator("json", createUserSchema), async (c) => {
   const body = c.req.valid("json");
   const actor = c.get("user");
-  const db = drizzle(c.env.DB);
-
-  const res = await createUser(db, Number(actor.sub), body);
+  const res = await createUser(c.env.DB, Number(actor.sub), body);
   if (res.conflict) return c.json({ error: "Username sudah digunakan" }, 409);
   return c.json({ data: res.data }, 201);
 });
@@ -60,9 +62,7 @@ usersRoute.patch("/:id", zValidator("json", updateUserSchema), async (c) => {
 
   const body = c.req.valid("json");
   const actor = c.get("user");
-  const db = drizzle(c.env.DB);
-
-  const updated = await updateUser(db, id, Number(actor.sub), body);
+  const updated = await updateUser(c.env.DB, id, Number(actor.sub), body);
   if (!updated) return c.json({ error: "User not found" }, 404);
   return c.json({ data: updated });
 });

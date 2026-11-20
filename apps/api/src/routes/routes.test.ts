@@ -4,6 +4,33 @@ import { SignJWT } from "jose";
 import { PERMISSIONS } from "@bengkel/shared";
 
 const mockQueue: unknown[] = [];
+const routeUser = vi.hoisted(() => ({
+  current: null as null | {
+    id: number;
+    username: string;
+    name: string;
+    phone: string | null;
+    roleId: number;
+    roleName: string;
+    permissions: string[];
+    branchIds: number[];
+    tokenVersion: number;
+  },
+}));
+
+vi.mock("../services/auth-service", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../services/auth-service")>();
+  return {
+    ...original,
+    buildUserSession: (
+      ...args: Parameters<typeof original.buildUserSession>
+    ) =>
+      routeUser.current
+        ? Promise.resolve(routeUser.current)
+        : original.buildUserSession(...args),
+  };
+});
 
 function createChain(result: unknown) {
   const chain: Record<string, unknown> = {
@@ -35,6 +62,7 @@ const mockDb = {
   update: () => createChain(mockQueue.shift() ?? []),
   delete: () => createChain(mockQueue.shift() ?? []),
   all: async () => mockQueue.shift() ?? [],
+  batch: async (statements: PromiseLike<unknown>[]) => Promise.all(statements),
 };
 
 vi.mock("drizzle-orm/d1", () => ({
@@ -46,18 +74,29 @@ import { app } from "../index";
 const ENV = {
   JWT_SECRET: "test-secret-key-for-vitest",
   DB: {
-    prepare: () => ({
+    prepare: (query: string) => ({
       bind: () => ({
+        query,
         first: async () => {
+          if (query.includes("INSERT INTO password_recovery_rate_limits"))
+            return { key: "test" };
+          if (query.includes("auth_sessions")) return { id: "test-session" };
           const result = mockQueue.shift();
           return Array.isArray(result) ? (result[0] ?? null) : (result ?? null);
         },
+        run: async () => ({}),
       }),
     }),
-    batch: async (statements: unknown[]) =>
-      statements.map((_, index) => ({
+    batch: async (statements: { query?: string }[]) => {
+      const userMutation = /^(INSERT INTO users|UPDATE users SET)/.test(
+        statements[0]?.query ?? "",
+      );
+      if (userMutation)
+        return statements.map(() => ({ results: mockQueue.shift() ?? [] }));
+      return statements.map((_, index) => ({
         results: index === 1 ? [{ id: 2 }] : [],
-      })),
+      }));
+    },
   } as unknown as D1Database,
 };
 
@@ -70,6 +109,7 @@ async function makeToken(
   return new SignJWT({
     sub: "1",
     type: "access",
+    sid: "test-session",
     tokenVersion: 0,
     username: "superadmin",
     name: "Super Admin",
@@ -85,6 +125,20 @@ async function makeToken(
 }
 
 function req(path: string, init: RequestInit = {}, token?: string) {
+  routeUser.current = null;
+  if (token) {
+    const claims = JSON.parse(
+      atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    ) as {
+      username: string;
+      name: string;
+      roleId: number;
+      roleName: string;
+      permissions: string[];
+      branchIds: number[];
+    };
+    routeUser.current = { ...claims, id: 1, phone: null, tokenVersion: 0 };
+  }
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !headers.has("Content-Type")) {
@@ -303,6 +357,19 @@ describe("Branches Routes", () => {
 });
 
 describe("Clients Routes", () => {
+  it("rejects client edits without assignment or access management permission", async () => {
+    const token = await makeToken([], [1], "karyawan");
+    const response = await req(
+      "/api/clients/1",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Changed" }),
+      },
+      token,
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("GET/POST/PATCH/DELETE /api/clients", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 

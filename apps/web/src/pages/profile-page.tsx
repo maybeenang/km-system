@@ -19,18 +19,28 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { InfoRow } from "@/components/ui/info-row";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useQueryClient } from "@tanstack/react-query";
 
 export function ProfilePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const clearSession = useAuthStore((s) => s.clearSession);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [logoutError, setLogoutError] = useState(false);
 
   const handleLogout = async () => {
-    await authService.logout();
-    clearSession();
-    navigate("/login", { replace: true });
+    setLogoutError(false);
+    try {
+      await authService.logout();
+      clearSession();
+      queryClient.clear();
+      navigate("/login", { replace: true });
+    } catch {
+      setLogoutError(true);
+    }
   };
 
   if (!user) return null;
@@ -45,6 +55,13 @@ export function ProfilePage() {
     <div className="min-h-screen bg-background px-5 pt-4 pb-10">
       <div className="mx-auto w-full max-w-md space-y-4">
         <PageHeader title="Profil" backTo="/" />
+        {logoutError && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Gagal keluar. Periksa koneksi dan coba lagi.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Profile Card */}
         <SurfaceCard className="p-5 space-y-5">

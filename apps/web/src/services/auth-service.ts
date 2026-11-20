@@ -36,7 +36,7 @@ export const authService = {
     api.post("/api/auth/password-change/confirm", payload).then((r) => r.data),
   login: (payload: LoginPayload) =>
     api.post<LoginResponse>("/api/auth/login", payload).then((r) => r.data),
-  logout: () => api.post("/api/auth/logout").catch(() => {}),
+  logout: () => api.post("/api/auth/logout"),
   getMe: () =>
     api.get<{ user: AuthUser }>("/api/auth/me").then((r) => r.data.user),
 };

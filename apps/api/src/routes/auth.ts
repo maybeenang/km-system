@@ -125,6 +125,15 @@ auth.post(
 );
 
 auth.post("/login", zValidator("json", loginSchema), async (c) => {
+  if (
+    !(await allowPasswordRecovery(
+      c.env.DB,
+      c.env.JWT_SECRET,
+      c.req.header("CF-Connecting-IP") ?? "unknown",
+      "login",
+    ))
+  )
+    return c.json({ error: "Terlalu banyak percobaan. Coba lagi nanti." }, 429);
   const { username, password, rememberMe } = c.req.valid("json");
   const db = drizzle(c.env.DB);
 
@@ -133,10 +142,22 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
     return c.json({ error: "Akun atau sandi salah" }, 401);
   }
 
+  const sessionId = crypto.randomUUID();
+  const expiresAt =
+    Math.floor(Date.now() / 1000) + (rememberMe ? 30 : 1) * 86400;
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(
+      Math.floor(Date.now() / 1000),
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+    ).bind(sessionId, user.id, expiresAt),
+  ]);
   const { accessToken, refreshToken } = await signTokens(
     c.env.JWT_SECRET,
     user,
     rememberMe,
+    sessionId,
   );
   setRefreshCookie(c, refreshToken, rememberMe);
 
@@ -158,34 +179,82 @@ auth.post("/refresh", async (c) => {
     return c.json({ error: "Missing refresh token" }, 401);
   }
 
-  try {
-    const secret = new TextEncoder().encode(c.env.JWT_SECRET);
-    const { payload } = await jwtVerify(refreshToken, secret);
-
-    if (payload.type !== "refresh" || !payload.sub) {
-      return c.json({ error: "Invalid refresh token" }, 401);
-    }
-
-    const db = drizzle(c.env.DB);
-    const user = await buildUserSession(db, Number(payload.sub));
-    if (!user) {
-      return c.json({ error: "User inactive or not found" }, 401);
-    }
-    if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
-      return c.json({ error: "Session expired" }, 401);
-    }
-
-    const rememberMe = Boolean(payload.rememberMe);
-    const tokens = await signTokens(c.env.JWT_SECRET, user, rememberMe);
-    setRefreshCookie(c, tokens.refreshToken, rememberMe);
-
-    return c.json({ accessToken: tokens.accessToken, user });
-  } catch {
+  const secret = new TextEncoder().encode(c.env.JWT_SECRET);
+  const verified = await jwtVerify(refreshToken, secret, {
+    algorithms: ["HS256"],
+  }).catch(() => null);
+  if (!verified)
     return c.json({ error: "Invalid or expired refresh token" }, 401);
+  const { payload } = verified;
+
+  if (
+    payload.type !== "refresh" ||
+    !payload.sub ||
+    typeof payload.sid !== "string"
+  ) {
+    return c.json({ error: "Invalid refresh token" }, 401);
   }
+
+  const db = drizzle(c.env.DB);
+  const user = await buildUserSession(db, Number(payload.sub));
+  if (!user) {
+    return c.json({ error: "User inactive or not found" }, 401);
+  }
+  if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
+    return c.json({ error: "Session expired" }, 401);
+  }
+
+  const rememberMe = Boolean(payload.rememberMe);
+  const now = Math.floor(Date.now() / 1000);
+  const session = await c.env.DB.prepare(
+    "UPDATE auth_sessions SET expires_at = ? WHERE id = ? AND user_id = ? AND expires_at > ? RETURNING id",
+  )
+    .bind(now + (rememberMe ? 30 : 1) * 86400, payload.sid, user.id, now)
+    .first();
+  if (!session) return c.json({ error: "Session expired" }, 401);
+  const tokens = await signTokens(
+    c.env.JWT_SECRET,
+    user,
+    rememberMe,
+    payload.sid,
+  );
+  setRefreshCookie(c, tokens.refreshToken, rememberMe);
+
+  return c.json({ accessToken: tokens.accessToken, user });
 });
 
-auth.post("/logout", (c) => {
+auth.post("/logout", async (c) => {
+  let token = getCookie(c, REFRESH_COOKIE_NAME);
+  if (!token) {
+    const body = await c.req
+      .json<{ refreshToken?: string }>()
+      .catch(() => null);
+    token = body?.refreshToken;
+  }
+  if (token) {
+    let session: { sid: string; userId: number } | undefined;
+    try {
+      const { payload } = await jwtVerify(
+        token,
+        new TextEncoder().encode(c.env.JWT_SECRET),
+        { algorithms: ["HS256"] },
+      );
+      if (
+        payload.type === "refresh" &&
+        typeof payload.sid === "string" &&
+        payload.sub
+      )
+        session = { sid: payload.sid, userId: Number(payload.sub) };
+    } catch {
+      // Expired or invalid cookies can still be cleared.
+    }
+    if (session)
+      await c.env.DB.prepare(
+        "DELETE FROM auth_sessions WHERE id = ? AND user_id = ?",
+      )
+        .bind(session.sid, session.userId)
+        .run();
+  }
   deleteCookie(c, REFRESH_COOKIE_NAME, { path: "/api/auth" });
   return c.json({ ok: true });
 });

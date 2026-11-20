@@ -1,5 +1,5 @@
 import { clientLabel } from "@/lib/format";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -83,6 +83,12 @@ export function CreateWorkOrderSheet({
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
+  const pendingRequest = useRef<{
+    key: string;
+    payload: string;
+    before: File | null;
+    after: File | null;
+  } | null>(null);
   const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
   const [selfReport, setSelfReport] = useState(true);
   const [showCreateClient, setShowCreateClient] = useState(false);
@@ -148,6 +154,7 @@ export function CreateWorkOrderSheet({
 
   const mutation = useCreateWorkOrderMutation(() => {
     form.reset();
+    pendingRequest.current = null;
     onOpenChange(false);
   });
 
@@ -173,20 +180,37 @@ export function CreateWorkOrderSheet({
       return;
     }
     setAfterPhotoError(null);
+    const payload = {
+      branchId: effectiveBranchId ?? v.branchId,
+      clientId: v.clientId,
+      plateNumber: v.plateNumber.trim(),
+      vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
+      description: v.description?.trim() ? v.description.trim() : null,
+      totalAmount: canViewPrice && canEditPrice ? v.totalAmount : undefined,
+      paymentStatus: !isAssignFlow ? v.paymentStatus : undefined,
+      assignedTo:
+        isAssignFlow && typeof v.assignedTo === "number"
+          ? v.assignedTo
+          : undefined,
+    };
+    const currentAfter = isAssignFlow ? null : afterFile;
+    const serialized = JSON.stringify(payload);
+    if (
+      !pendingRequest.current ||
+      pendingRequest.current.payload !== serialized ||
+      pendingRequest.current.before !== beforeFile ||
+      pendingRequest.current.after !== currentAfter
+    ) {
+      pendingRequest.current = {
+        key: crypto.randomUUID(),
+        payload: serialized,
+        before: beforeFile,
+        after: currentAfter,
+      };
+    }
     mutation.mutate({
-      payload: {
-        branchId: effectiveBranchId ?? v.branchId,
-        clientId: v.clientId,
-        plateNumber: v.plateNumber.trim(),
-        vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
-        description: v.description?.trim() ? v.description.trim() : null,
-        totalAmount: canViewPrice && canEditPrice ? v.totalAmount : undefined,
-        paymentStatus: !isAssignFlow ? v.paymentStatus : undefined,
-        assignedTo:
-          isAssignFlow && typeof v.assignedTo === "number"
-            ? v.assignedTo
-            : undefined,
-      },
+      payload,
+      requestKey: pendingRequest.current.key,
       files: {
         before: beforeFile ?? undefined,
         // Self report flow requires an after photo; assign flow skips it.

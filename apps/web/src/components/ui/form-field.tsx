@@ -6,7 +6,13 @@ import {
   type FieldPath,
   type FieldValues,
 } from "react-hook-form";
-import { Field, FieldDescription, FieldError, FieldLabel } from "./field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "./field";
 import { Input } from "./input";
 
 type FormFieldProps<
@@ -18,6 +24,7 @@ type FormFieldProps<
   label: string;
   description?: string;
   forceInvalid?: boolean;
+  orientation?: "vertical" | "horizontal";
   /** Displays the required indicator; validation is handled by Zod. */
   required?: boolean;
   renderInput?: (params: {
@@ -39,6 +46,7 @@ export function FormField<
   label,
   description,
   forceInvalid = false,
+  orientation = "vertical",
   required = false,
   renderInput,
   id,
@@ -52,6 +60,38 @@ export function FormField<
       control={control}
       render={({ field, fieldState }) => {
         const isInvalid = fieldState.invalid || forceInvalid;
+        const input = renderInput ? (
+          renderInput({ field, isInvalid, id: fieldId })
+        ) : (
+          <Input
+            {...field}
+            {...inputProps}
+            id={fieldId}
+            aria-invalid={isInvalid}
+          />
+        );
+        const labelContent = (
+          <>
+            <FieldLabel htmlFor={fieldId}>
+              {label}
+              {required && <span className="text-destructive">wajib</span>}
+            </FieldLabel>
+            {description && <FieldDescription>{description}</FieldDescription>}
+            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+          </>
+        );
+
+        if (orientation === "horizontal") {
+          return (
+            <Field
+              orientation="horizontal"
+              data-invalid={isInvalid || undefined}
+            >
+              {input}
+              <FieldContent>{labelContent}</FieldContent>
+            </Field>
+          );
+        }
 
         return (
           <Field data-invalid={isInvalid || undefined}>
@@ -59,16 +99,7 @@ export function FormField<
               {label}
               {required && <span className="text-destructive">wajib</span>}
             </FieldLabel>
-            {renderInput ? (
-              renderInput({ field, isInvalid, id: fieldId })
-            ) : (
-              <Input
-                {...field}
-                {...inputProps}
-                id={fieldId}
-                aria-invalid={isInvalid}
-              />
-            )}
+            {input}
             {description && <FieldDescription>{description}</FieldDescription>}
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>

@@ -1,8 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { jwtVerify } from "jose";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
-import { users } from "../db/schema";
+import { buildUserSession } from "../services/auth-service";
 import type { PermissionSlug } from "@bengkel/shared";
 import type { AppEnv, JwtUserPayload } from "../types/env";
 
@@ -17,30 +16,37 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  try {
-    const secret = new TextEncoder().encode(c.env.JWT_SECRET);
-    const { payload } = await jwtVerify(token, secret);
-    if (payload.type !== "access" || typeof payload.sub !== "string")
-      return c.json({ error: "Invalid token" }, 401);
-    const user = payload as unknown as JwtUserPayload;
-    const [account] = await drizzle(c.env.DB)
-      .select({ isActive: users.isActive, tokenVersion: users.tokenVersion })
-      .from(users)
-      .where(eq(users.id, Number(user.sub)))
-      .limit(1);
-    if (!account?.isActive || (user.tokenVersion ?? 0) !== account.tokenVersion)
-      return c.json({ error: "Session expired" }, 401);
-    c.set("user", {
-      ...user,
-      roleName: user.roleName === "Owner" ? "owner" : user.roleName,
-      permissions: user.permissions.map((permission) =>
-        permission.replace(".", "-"),
-      ),
-    });
-    await next();
-  } catch {
-    return c.json({ error: "Invalid or expired token" }, 401);
-  }
+  const secret = new TextEncoder().encode(c.env.JWT_SECRET);
+  const verified = await jwtVerify(token, secret, {
+    algorithms: ["HS256"],
+  }).catch(() => null);
+  if (!verified) return c.json({ error: "Invalid or expired token" }, 401);
+  const { payload } = verified;
+  if (
+    payload.type !== "access" ||
+    typeof payload.sub !== "string" ||
+    typeof payload.sid !== "string"
+  )
+    return c.json({ error: "Invalid token" }, 401);
+  const user = payload as unknown as JwtUserPayload;
+  const session = await c.env.DB.prepare(
+    "SELECT id FROM auth_sessions WHERE id = ? AND user_id = ? AND expires_at > ?",
+  )
+    .bind(payload.sid, Number(user.sub), Math.floor(Date.now() / 1000))
+    .first();
+  const account =
+    session && (await buildUserSession(drizzle(c.env.DB), Number(user.sub)));
+  if (!account || (user.tokenVersion ?? 0) !== account.tokenVersion)
+    return c.json({ error: "Session expired" }, 401);
+  c.set("user", {
+    ...account,
+    sub: String(account.id),
+    roleName: account.roleName === "Owner" ? "owner" : account.roleName,
+    permissions: account.permissions.map((permission) =>
+      permission.replace(".", "-"),
+    ),
+  });
+  await next();
 });
 
 export function requirePermission(permission: PermissionSlug) {

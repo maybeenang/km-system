@@ -13,10 +13,12 @@ import { Input } from "../components/ui/input";
 import { FieldGroup } from "../components/ui/field";
 import { FormField } from "../components/ui/form-field";
 import { Alert, AlertDescription } from "../components/ui/alert";
+import { Checkbox } from "../components/ui/checkbox";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Email, username, atau nomor HP wajib diisi"),
   password: z.string().min(1, "Sandi wajib diisi"),
+  rememberMe: z.boolean(),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -37,6 +39,7 @@ export function LoginPage() {
     defaultValues: {
       username: "",
       password: "",
+      rememberMe: true,
     },
   });
 
@@ -46,7 +49,7 @@ export function LoginPage() {
       const data = await authService.login({
         username: values.username,
         password: values.password,
-        rememberMe: true,
+        rememberMe: values.rememberMe,
       });
       setSession(data.accessToken, data.user);
       navigate("/", { replace: true });
@@ -137,6 +140,21 @@ export function LoginPage() {
                     )}
                   </button>
                 </div>
+              )}
+            />
+            <FormField
+              control={control}
+              name="rememberMe"
+              label="Remember me"
+              orientation="horizontal"
+              renderInput={({ field, id }) => (
+                <Checkbox
+                  id={id}
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                />
               )}
             />
           </FieldGroup>

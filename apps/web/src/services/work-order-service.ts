@@ -123,6 +123,7 @@ export const workOrderService = {
   create: async (
     payload: WorkOrderCreatePayload,
     files?: { before?: File; after?: File },
+    requestKey?: string,
   ) => {
     if (files?.before || files?.after) {
       const form = new FormData();
@@ -144,12 +145,17 @@ export const workOrderService = {
       // serialize the FormData into JSON and drop the File blobs.
       return api
         .post<{ data: WorkOrderItem }>("/api/work-orders", form, {
-          headers: { "Content-Type": "multipart/form-data" },
+          headers: {
+            "Content-Type": "multipart/form-data",
+            "Idempotency-Key": requestKey,
+          },
         })
         .then((r) => r.data.data);
     }
     return api
-      .post<{ data: WorkOrderItem }>("/api/work-orders", payload)
+      .post<{ data: WorkOrderItem }>("/api/work-orders", payload, {
+        headers: { "Idempotency-Key": requestKey },
+      })
       .then((r) => r.data.data);
   },
 

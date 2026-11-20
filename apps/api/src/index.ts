@@ -22,7 +22,16 @@ export const app = new Hono<AppEnv>();
 app.use(
   "*",
   cors({
-    origin: (origin) => origin || "http://localhost:5173",
+    origin: (origin, c) => {
+      const configured = (c.env as AppEnv["Bindings"]).ALLOWED_ORIGINS;
+      const allowed = configured
+        ? configured
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean)
+        : ["http://localhost:5173"];
+      return allowed.includes(origin) ? origin : null;
+    },
     credentials: true,
   }),
 );

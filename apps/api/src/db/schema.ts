@@ -83,6 +83,14 @@ export const passwordChangeChallenges = sqliteTable(
   },
 );
 
+export const authSessions = sqliteTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at").notNull(),
+});
+
 export const passwordRecoveryRateLimits = sqliteTable(
   "password_recovery_rate_limits",
   {
@@ -118,44 +126,55 @@ export const userBranches = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
-export const workOrders = sqliteTable("work_orders", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  branchId: integer("branch_id")
-    .notNull()
-    .references(() => branches.id),
-  clientId: integer("client_id")
-    .notNull()
-    .references(() => clients.id),
-  createdBy: integer("created_by")
-    .notNull()
-    .references(() => users.id),
-  assignedTo: integer("assigned_to").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  closingId: integer("closing_id").references(() => monthlyClosings.id, {
-    onDelete: "set null",
-  }),
-  plateNumber: text("plate_number").notNull(),
-  vehicleInfo: text("vehicle_info"),
-  description: text("description"),
-  totalAmount: integer("total_amount").default(0).notNull(),
-  paymentStatus: text("payment_status", { enum: ["NA", "HUTANG", "LUNAS"] })
-    .default("NA")
-    .notNull(),
-  workStatus: text("work_status", {
-    enum: ["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"],
-  })
-    .default("PENDING")
-    .notNull(),
-  rejectReason: text("reject_reason"),
-  completedAt: text("completed_at"),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-  updatedAt: text("updated_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-});
+export const workOrders = sqliteTable(
+  "work_orders",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    clientId: integer("client_id")
+      .notNull()
+      .references(() => clients.id),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    requestKey: text("request_key"),
+    requestHash: text("request_hash"),
+    assignedTo: integer("assigned_to").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    closingId: integer("closing_id").references(() => monthlyClosings.id, {
+      onDelete: "set null",
+    }),
+    plateNumber: text("plate_number").notNull(),
+    vehicleInfo: text("vehicle_info"),
+    description: text("description"),
+    totalAmount: integer("total_amount").default(0).notNull(),
+    paymentStatus: text("payment_status", { enum: ["NA", "HUTANG", "LUNAS"] })
+      .default("NA")
+      .notNull(),
+    workStatus: text("work_status", {
+      enum: ["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"],
+    })
+      .default("PENDING")
+      .notNull(),
+    rejectReason: text("reject_reason"),
+    completedAt: text("completed_at"),
+    createdAt: text("created_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    updatedAt: text("updated_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("work_orders_creator_request_key_idx").on(
+      t.createdBy,
+      t.requestKey,
+    ),
+  ],
+);
 
 export const storageBlobs = sqliteTable("storage_blobs", {
   key: text("key").primaryKey(),

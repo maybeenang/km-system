@@ -46,9 +46,13 @@ export function RolesPage() {
                     <p className="text-sm font-bold text-foreground">
                       {role.name}
                     </p>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                      Sistem
-                    </span>
+                    {["super-admin", "owner", "karyawan"].includes(
+                      role.name,
+                    ) && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                        Sistem
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs font-medium text-foreground">
                     {role.permissionIds.length} dari {permissions.length}{" "}
@@ -79,8 +83,8 @@ export function RolesPage() {
         <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Role sistem tidak bisa dihapus. Klik role untuk mengatur permission
-            bawaannya.
+            Role sistem tidak bisa dihapus. Role buatan sendiri dapat dihapus
+            jika tidak digunakan user.
           </p>
         </div>
 

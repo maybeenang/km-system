@@ -1,9 +1,8 @@
-import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, lt, ne } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import bcrypt from "bcryptjs";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { users, roles, userBranches, userPermissions } from "../db/schema";
-import { logAudit } from "../lib/audit";
 
 export async function listUsers(
   db: DrizzleD1Database,
@@ -48,7 +47,7 @@ export async function listUsers(
 }
 
 export async function createUser(
-  db: DrizzleD1Database,
+  rawDb: D1Database,
   actorId: number,
   body: {
     name: string;
@@ -62,74 +61,78 @@ export async function createUser(
     permissionIds?: number[];
   },
 ) {
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.username, body.username))
-    .limit(1);
-
+  const existing = await rawDb
+    .prepare("SELECT id FROM users WHERE username = ?")
+    .bind(body.username)
+    .first();
   if (existing) return { conflict: true as const, data: null };
-
-  const passwordHash = bcrypt.hashSync(body.password, 10);
-
-  const [created] = await db
-    .insert(users)
-    .values({
-      name: body.name,
-      username: body.username,
-      phone: body.phone ?? null,
-      email: body.email?.toLowerCase() ?? null,
-      passwordHash,
-      roleId: body.roleId,
-      isActive: body.isActive ?? true,
-    })
-    .returning({
-      id: users.id,
-      name: users.name,
-      username: users.username,
-      phone: users.phone,
-      email: users.email,
-      roleId: users.roleId,
-      isActive: users.isActive,
-      createdAt: users.createdAt,
-    });
-
-  if (body.branchIds && body.branchIds.length > 0) {
-    await db
-      .insert(userBranches)
-      .values(
-        body.branchIds.map((branchId) => ({ userId: created.id, branchId })),
-      );
-  }
-
-  if (body.permissionIds && body.permissionIds.length > 0) {
-    await db.insert(userPermissions).values(
-      body.permissionIds.map((permissionId) => ({
-        userId: created.id,
-        permissionId,
-      })),
+  const statements = [
+    rawDb
+      .prepare(
+        `INSERT INTO users (name, username, phone, email, password_hash, role_id, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     RETURNING id, name, username, phone, email, role_id AS roleId, is_active AS isActive, created_at AS createdAt`,
+      )
+      .bind(
+        body.name,
+        body.username,
+        body.phone ?? null,
+        body.email?.toLowerCase() ?? null,
+        bcrypt.hashSync(body.password, 10),
+        body.roleId,
+        body.isActive === false ? 0 : 1,
+      ),
+  ];
+  if (body.branchIds?.length)
+    statements.push(
+      rawDb
+        .prepare(
+          "INSERT INTO user_branches (user_id, branch_id) SELECT (SELECT id FROM users WHERE username = ?), value FROM json_each(?)",
+        )
+        .bind(body.username, JSON.stringify(body.branchIds)),
     );
-  }
-
-  await logAudit(db, {
-    userId: actorId,
-    action: "CREATE",
-    entity: "users",
-    entityId: created.id,
-    payload: {
-      name: body.name,
-      username: body.username,
-      roleId: body.roleId,
-      email: body.email ?? null,
-      branchIds: body.branchIds ?? [],
-      permissionIds: body.permissionIds ?? [],
-    },
-  });
-
+  if (body.permissionIds?.length)
+    statements.push(
+      rawDb
+        .prepare(
+          "INSERT INTO user_permissions (user_id, permission_id) SELECT (SELECT id FROM users WHERE username = ?), value FROM json_each(?)",
+        )
+        .bind(body.username, JSON.stringify(body.permissionIds)),
+    );
+  statements.push(
+    rawDb
+      .prepare(
+        "INSERT INTO audit_logs (user_id, action, entity, entity_id, payload) SELECT ?, 'CREATE', 'users', id, ? FROM users WHERE username = ?",
+      )
+      .bind(
+        actorId,
+        JSON.stringify({
+          name: body.name,
+          username: body.username,
+          roleId: body.roleId,
+          email: body.email ?? null,
+          branchIds: body.branchIds ?? [],
+          permissionIds: body.permissionIds ?? [],
+        }),
+        body.username,
+      ),
+  );
+  const [result] = await rawDb.batch<{
+    id: number;
+    name: string;
+    username: string;
+    phone: string | null;
+    email: string | null;
+    roleId: number;
+    isActive: number;
+    createdAt: string;
+  }>(statements);
+  const created = result.results[0];
   return {
     conflict: false as const,
     data: {
       ...created,
+      isActive: Boolean(created.isActive),
       branchIds: body.branchIds ?? [],
       directPermissionIds: body.permissionIds ?? [],
     },
@@ -137,7 +140,7 @@ export async function createUser(
 }
 
 export async function updateUser(
-  db: DrizzleD1Database,
+  rawDb: D1Database,
   id: number,
   actorId: number,
   body: {
@@ -151,94 +154,93 @@ export async function updateUser(
     permissionIds?: number[];
   },
 ) {
-  const [target] = await db
-    .select({ username: users.username })
-    .from(users)
-    .where(eq(users.id, id))
-    .limit(1);
-  if (!target || target.username === "__system_automatic_closing__")
-    return null;
-  const updateFields: Record<string, unknown> = {};
-  if (body.name !== undefined) updateFields.name = body.name;
-  if (body.phone !== undefined) updateFields.phone = body.phone;
-  if (body.email !== undefined)
-    updateFields.email = body.email?.toLowerCase() ?? null;
-  if (body.roleId !== undefined) updateFields.roleId = body.roleId;
-  if (body.isActive !== undefined) updateFields.isActive = body.isActive;
+  const target = await rawDb
+    .prepare(
+      "SELECT id FROM users WHERE id = ? AND username != '__system_automatic_closing__'",
+    )
+    .bind(id)
+    .first();
+  if (!target) return null;
+
+  const assignments = ["id = id"];
+  const values: (string | number | null)[] = [];
+  const add = (column: string, value: string | number | null) => {
+    assignments.push(`${column} = ?`);
+    values.push(value);
+  };
+  if (body.name !== undefined) add("name", body.name);
+  if (body.phone !== undefined) add("phone", body.phone);
+  if (body.email !== undefined) add("email", body.email?.toLowerCase() ?? null);
+  if (body.roleId !== undefined) add("role_id", body.roleId);
+  if (body.isActive !== undefined) add("is_active", body.isActive ? 1 : 0);
   if (body.password !== undefined) {
-    updateFields.passwordHash = bcrypt.hashSync(body.password, 10);
-    updateFields.tokenVersion = sql`${users.tokenVersion} + 1`;
+    add("password_hash", bcrypt.hashSync(body.password, 10));
+    assignments.push("token_version = token_version + 1");
   }
 
-  const [updated] =
-    Object.keys(updateFields).length > 0
-      ? await db
-          .update(users)
-          .set(updateFields)
-          .where(eq(users.id, id))
-          .returning({
-            id: users.id,
-            name: users.name,
-            username: users.username,
-            phone: users.phone,
-            email: users.email,
-            roleId: users.roleId,
-            isActive: users.isActive,
-            createdAt: users.createdAt,
-          })
-      : await db
-          .select({
-            id: users.id,
-            name: users.name,
-            username: users.username,
-            phone: users.phone,
-            email: users.email,
-            roleId: users.roleId,
-            isActive: users.isActive,
-            createdAt: users.createdAt,
-          })
-          .from(users)
-          .where(eq(users.id, id))
-          .limit(1);
-
-  if (!updated) return null;
-
+  const statements = [
+    rawDb
+      .prepare(
+        `UPDATE users SET ${assignments.join(", ")} WHERE id = ? AND username != '__system_automatic_closing__'
+     RETURNING id, name, username, phone, email, role_id AS roleId, is_active AS isActive, created_at AS createdAt`,
+      )
+      .bind(...values, id),
+  ];
   if (body.branchIds !== undefined) {
-    await db.delete(userBranches).where(eq(userBranches.userId, id));
-    if (body.branchIds.length > 0) {
-      await db
-        .insert(userBranches)
-        .values(body.branchIds.map((branchId) => ({ userId: id, branchId })));
-    }
-  }
-
-  if (body.permissionIds !== undefined) {
-    await db.delete(userPermissions).where(eq(userPermissions.userId, id));
-    if (body.permissionIds.length > 0) {
-      await db.insert(userPermissions).values(
-        body.permissionIds.map((permissionId) => ({
-          userId: id,
-          permissionId,
-        })),
+    statements.push(
+      rawDb.prepare("DELETE FROM user_branches WHERE user_id = ?").bind(id),
+    );
+    if (body.branchIds.length)
+      statements.push(
+        rawDb
+          .prepare(
+            "INSERT INTO user_branches (user_id, branch_id) SELECT ?, value FROM json_each(?)",
+          )
+          .bind(id, JSON.stringify(body.branchIds)),
       );
-    }
   }
-
-  await logAudit(db, {
-    userId: actorId,
-    action: "UPDATE",
-    entity: "users",
-    entityId: id,
-    payload: {
-      name: body.name,
-      phone: body.phone,
-      email: body.email,
-      roleId: body.roleId,
-      isActive: body.isActive,
-      branchIds: body.branchIds,
-      permissionIds: body.permissionIds,
-    },
-  });
-
-  return updated;
+  if (body.permissionIds !== undefined) {
+    statements.push(
+      rawDb.prepare("DELETE FROM user_permissions WHERE user_id = ?").bind(id),
+    );
+    if (body.permissionIds.length)
+      statements.push(
+        rawDb
+          .prepare(
+            "INSERT INTO user_permissions (user_id, permission_id) SELECT ?, value FROM json_each(?)",
+          )
+          .bind(id, JSON.stringify(body.permissionIds)),
+      );
+  }
+  statements.push(
+    rawDb
+      .prepare(
+        "INSERT INTO audit_logs (user_id, action, entity, entity_id, payload) VALUES (?, 'UPDATE', 'users', ?, ?)",
+      )
+      .bind(
+        actorId,
+        id,
+        JSON.stringify({
+          name: body.name,
+          phone: body.phone,
+          email: body.email,
+          roleId: body.roleId,
+          isActive: body.isActive,
+          branchIds: body.branchIds,
+          permissionIds: body.permissionIds,
+        }),
+      ),
+  );
+  const [result] = await rawDb.batch<{
+    id: number;
+    name: string;
+    username: string;
+    phone: string | null;
+    email: string | null;
+    roleId: number;
+    isActive: number;
+    createdAt: string;
+  }>(statements);
+  const updated = result.results[0];
+  return updated ? { ...updated, isActive: Boolean(updated.isActive) } : null;
 }

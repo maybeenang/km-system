@@ -23,6 +23,7 @@ import {
 } from "@bengkel/shared";
 import {
   clients,
+  auditLogs,
   expenses,
   users,
   userBranches,
@@ -54,6 +55,8 @@ export type WorkOrderCreateContext = {
   canAssign: boolean;
   canViewPrice: boolean;
   canEditPrice: boolean;
+  requestKey?: string;
+  requestHash?: string;
 };
 
 export async function countMyCompletedThisMonth(
@@ -363,6 +366,26 @@ export async function createWorkOrder(
     return { missingAfterPhoto: true as const, data: null };
   }
 
+  const findExisting = async () => {
+    if (!ctx.requestKey) return undefined;
+    const [row] = await db
+      .select()
+      .from(workOrders)
+      .where(
+        and(
+          eq(workOrders.createdBy, ctx.userId),
+          eq(workOrders.requestKey, ctx.requestKey),
+        ),
+      )
+      .limit(1);
+    return row;
+  };
+  const existing = await findExisting();
+  if (existing)
+    return existing.requestHash === ctx.requestHash
+      ? { data: existing, replayed: true as const }
+      : { requestConflict: true as const, data: null };
+
   // Price: users without wo-view_price never send prices — fill from CMS
   // base_price (branch override aware). Stored as a plain number snapshot.
   const basePrice = await getBasePrice(db, input.branchId);
@@ -377,6 +400,8 @@ export async function createWorkOrder(
       branchId: input.branchId,
       clientId: input.clientId,
       createdBy: ctx.userId,
+      requestKey: ctx.requestKey ?? null,
+      requestHash: ctx.requestHash ?? null,
       assignedTo,
       plateNumber: input.plateNumber,
       vehicleInfo: input.vehicleInfo ?? null,
@@ -388,52 +413,124 @@ export async function createWorkOrder(
     })
     .returning();
 
-  const [created] =
-    isSelfReport && input.paymentStatus === "LUNAS"
-      ? (
-          await db.batch([
-            insert,
-            db.insert(expenses).values({
-              branchId: input.branchId,
-              createdBy: ctx.userId,
-              workOrderId: sql`last_insert_rowid()`,
-              type: "INCOME",
-              title: sql`'Pembayaran WO #' || last_insert_rowid() || ' (' || ${input.plateNumber} || ')'`,
-              amount: totalAmount,
-            }),
-          ])
-        )[0]
-      : await insert;
-
-  if (files?.before) {
-    await savePhoto(
-      db,
-      storage,
-      created.id,
-      "BEFORE",
-      files.before,
-      ctx.userId,
-    );
-  }
-  if (files?.after) {
-    await savePhoto(db, storage, created.id, "AFTER", files.after, ctx.userId);
+  const staged: {
+    type: "BEFORE" | "AFTER";
+    key: string;
+    mimeType: string;
+    sizeBytes: number;
+  }[] = [];
+  try {
+    for (const [type, file] of [
+      ["BEFORE", files?.before],
+      ["AFTER", files?.after],
+    ] as const) {
+      if (!file) continue;
+      const mimeType = file.type || "image/jpeg";
+      const key = buildPhotoKey(0, type, mimeType);
+      // Record the key before upload so a failed upload is also cleaned up.
+      staged.push({ type, key, mimeType, sizeBytes: file.size });
+      await storage.put(key, await file.arrayBuffer(), mimeType);
+    }
+  } catch (error) {
+    await Promise.allSettled(staged.map(({ key }) => storage.delete(key)));
+    throw error;
   }
 
-  await logAudit(db, {
-    userId: ctx.userId,
-    action: "CREATE",
-    entity: "work_orders",
-    entityId: created.id,
-    payload: {
-      branchId: input.branchId,
-      clientId: input.clientId,
-      plateNumber: input.plateNumber,
-      assignedTo,
-      workStatus: created.workStatus,
-      totalAmount,
-      paymentStatus: created.paymentStatus,
-    },
+  const auditPayload = JSON.stringify({
+    branchId: input.branchId,
+    clientId: input.clientId,
+    plateNumber: input.plateNumber,
+    assignedTo,
+    workStatus: isSelfReport ? "DONE" : "PENDING",
+    totalAmount,
+    paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
   });
+  // Resolve the WO by the first photo key after the first metadata insert,
+  // because later inserts change SQLite's last_insert_rowid().
+  const audit = (workOrderId: ReturnType<typeof sql>) =>
+    db.insert(auditLogs).values({
+      userId: ctx.userId,
+      action: "CREATE",
+      entity: "work_orders",
+      entityId: workOrderId,
+      payload: auditPayload,
+    });
+  let created: typeof workOrders.$inferSelect;
+  try {
+    if (staged.length) {
+      const first = staged[0];
+      const firstPhoto = db.insert(workOrderPhotos).values({
+        workOrderId: sql`last_insert_rowid()`,
+        type: first.type,
+        storageKey: first.key,
+        mimeType: first.mimeType,
+        sizeBytes: first.sizeBytes,
+        uploadedBy: ctx.userId,
+      });
+      const woId = sql`(SELECT work_order_id FROM work_order_photos WHERE storage_key = ${staged[0].key} LIMIT 1)`;
+      const second = staged[1];
+      const secondPhoto =
+        second &&
+        db.insert(workOrderPhotos).values({
+          workOrderId: woId,
+          type: second.type,
+          storageKey: second.key,
+          mimeType: second.mimeType,
+          sizeBytes: second.sizeBytes,
+          uploadedBy: ctx.userId,
+        });
+      if (isSelfReport && input.paymentStatus === "LUNAS") {
+        const income = db.insert(expenses).values({
+          branchId: input.branchId,
+          createdBy: ctx.userId,
+          workOrderId: woId,
+          type: "INCOME",
+          title: sql`'Pembayaran WO #' || ${woId} || ' (' || ${input.plateNumber} || ')'`,
+          amount: totalAmount,
+        });
+        [created] = secondPhoto
+          ? (
+              await db.batch([
+                insert,
+                firstPhoto,
+                secondPhoto,
+                income,
+                audit(woId),
+              ])
+            )[0]
+          : (await db.batch([insert, firstPhoto, income, audit(woId)]))[0];
+      } else {
+        [created] = secondPhoto
+          ? (await db.batch([insert, firstPhoto, secondPhoto, audit(woId)]))[0]
+          : (await db.batch([insert, firstPhoto, audit(woId)]))[0];
+      }
+    } else {
+      [created] = (
+        await db.batch([insert, audit(sql`last_insert_rowid()`)])
+      )[0];
+    }
+  } catch (error) {
+    // A batch response can be lost after commit. Only delete staged objects
+    // once a fresh query confirms no committed photo references them.
+    try {
+      for (const photo of staged) {
+        const [linked] = await db
+          .select({ id: workOrderPhotos.id })
+          .from(workOrderPhotos)
+          .where(eq(workOrderPhotos.storageKey, photo.key))
+          .limit(1);
+        if (!linked) await storage.delete(photo.key);
+      }
+      const replay = await findExisting();
+      if (replay)
+        return replay.requestHash === ctx.requestHash
+          ? { data: replay, replayed: true as const }
+          : { requestConflict: true as const, data: null };
+    } catch {
+      // Keep staged objects if the database or storage cannot be reached.
+    }
+    throw error;
+  }
 
   return {
     forbidden: false as const,

@@ -18,7 +18,7 @@ export async function allowPasswordRecovery(
   db: D1Database,
   secret: string,
   ip: string,
-  action: "request" | "confirm",
+  action: "request" | "confirm" | "login",
 ) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(

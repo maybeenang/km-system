@@ -274,6 +274,20 @@ woRoute.post("/", async (c) => {
     return c.json({ error: "Forbidden: wo-create required" }, 403);
   }
 
+  for (const file of [files?.before, files?.after]) {
+    if (
+      file &&
+      (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size > 10 * 1024 * 1024)
+    )
+      return c.json(
+        {
+          error: "Foto harus JPEG, PNG, atau WebP dengan ukuran maksimal 10 MB",
+        },
+        400,
+      );
+  }
+
   const access = workOrderAccess(user);
   if (input.paymentStatus && input.paymentStatus !== "NA") {
     if (input.assignedTo && input.assignedTo !== access.userId)
@@ -317,10 +331,41 @@ woRoute.post("/", async (c) => {
       );
   }
 
+  const requestKey = c.req.header("Idempotency-Key");
+  if (requestKey && !z.string().uuid().safeParse(requestKey).success)
+    return c.json({ error: "Idempotency-Key harus berupa UUID" }, 400);
+  let requestHash: string | undefined;
+  if (requestKey) {
+    const hash = async (data: ArrayBuffer) =>
+      Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+    const photoHashes = await Promise.all(
+      [files?.before, files?.after].map(async (file) =>
+        file
+          ? { type: file.type, hash: await hash(await file.arrayBuffer()) }
+          : null,
+      ),
+    );
+    requestHash = await hash(
+      new TextEncoder().encode(JSON.stringify({ input, photoHashes }))
+        .buffer as ArrayBuffer,
+    );
+  }
+
   const res = await createWorkOrder(db, storage, input, files, {
     userId: Number(user.sub),
     ...getWoUserFlags(user),
+    requestKey,
+    requestHash,
   });
+
+  if (res.requestConflict)
+    return c.json(
+      { error: "Kunci permintaan sudah dipakai untuk data berbeda" },
+      409,
+    );
 
   if (res.forbidden) {
     return c.json({ error: "Forbidden: wo-assign required" }, 403);
@@ -331,7 +376,7 @@ woRoute.post("/", async (c) => {
       400,
     );
   }
-  return c.json({ data: res.data }, 201);
+  return c.json({ data: res.data }, res.replayed ? 200 : 201);
 });
 
 woRoute.post(
@@ -653,8 +698,16 @@ woRoute.post(
     if (!(file instanceof File) || file.size === 0) {
       return c.json({ error: "Foto wajib diunggah" }, 400);
     }
-    if (!file.type.startsWith("image/")) {
-      return c.json({ error: "File harus berupa gambar" }, 400);
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      file.size > 10 * 1024 * 1024
+    ) {
+      return c.json(
+        {
+          error: "Foto harus JPEG, PNG, atau WebP dengan ukuran maksimal 10 MB",
+        },
+        400,
+      );
     }
 
     const user = c.get("user");

@@ -64,6 +64,16 @@ clientsRoute.post("/", zValidator("json", createClientSchema), async (c) => {
 
 clientsRoute.patch(
   "/:id",
+  async (c, next) => {
+    const user = c.get("user");
+    if (
+      user.roleName !== "super-admin" &&
+      !user.permissions.includes(PERMISSIONS.WO_ASSIGN) &&
+      !user.permissions.includes(PERMISSIONS.CMS_MANAGE_ACCESS)
+    )
+      return c.json({ error: "Forbidden" }, 403);
+    await next();
+  },
   zValidator("json", updateClientSchema),
   async (c) => {
     const id = Number(c.req.param("id"));

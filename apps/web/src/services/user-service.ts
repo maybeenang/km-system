@@ -87,4 +87,10 @@ export const rbacService = {
     api
       .put(`/api/rbac/roles/${roleId}/permissions`, { permissionIds })
       .then((r) => r.data),
+  updateRole: (
+    roleId: number,
+    payload: { name: string; description: string | null },
+  ) => api.patch(`/api/rbac/roles/${roleId}`, payload).then((r) => r.data),
+  deleteRole: (roleId: number) =>
+    api.delete(`/api/rbac/roles/${roleId}`).then((r) => r.data),
 };

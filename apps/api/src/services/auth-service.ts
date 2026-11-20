@@ -71,6 +71,7 @@ export async function signTokens(
   secretStr: string,
   user: NonNullable<Awaited<ReturnType<typeof buildUserSession>>>,
   rememberMe: boolean,
+  sessionId: string,
 ) {
   const secret = new TextEncoder().encode(secretStr);
 
@@ -83,6 +84,7 @@ export async function signTokens(
     permissions: user.permissions,
     branchIds: user.branchIds,
     tokenVersion: user.tokenVersion,
+    sid: sessionId,
     type: "access",
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -94,6 +96,7 @@ export async function signTokens(
     sub: String(user.id),
     rememberMe,
     tokenVersion: user.tokenVersion,
+    sid: sessionId,
     type: "refresh",
   })
     .setProtectedHeader({ alg: "HS256" })
