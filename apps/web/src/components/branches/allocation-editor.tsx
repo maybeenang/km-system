@@ -20,6 +20,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
   NativeSelect,
+  NativeSelectOptGroup,
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { SurfaceCard } from "@/components/ui/surface-card";
@@ -62,15 +63,27 @@ function ExpressionEditor({
     <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
       <NativeSelect
         aria-label="Jenis rumus"
-        value={value.type}
-        onChange={(event) =>
-          onChange(fresh(event.target.value as AllocationExpression["type"]))
-        }
+        value={value.type === "column" && !selected ? `column:${value.id}` : value.type}
+        onChange={(event) => {
+          const choice = event.target.value;
+          onChange(choice.startsWith("column:")
+            ? { type: "column", id: choice.slice("column:".length) }
+            : fresh(choice as AllocationExpression["type"]));
+        }}
       >
         <NativeSelectOption value="income">Total pemasukan</NativeSelectOption>
         <NativeSelectOption value="jobs">Jumlah WO selesai</NativeSelectOption>
         <NativeSelectOption value="fixed">Nominal tetap</NativeSelectOption>
         <NativeSelectOption value="column">Hasil kolom lain</NativeSelectOption>
+        {columns.some((column) => column.id !== owner) && (
+          <NativeSelectOptGroup label="Kolom yang tersedia">
+            {columns.filter((column) => column.id !== owner).map((column) => (
+              <NativeSelectOption key={column.id} value={`column:${column.id}`}>
+                {column.name || "Kolom tanpa nama"}
+              </NativeSelectOption>
+            ))}
+          </NativeSelectOptGroup>
+        )}
         {depth < 12 && (
           <>
             <NativeSelectOption value="add">Penjumlahan</NativeSelectOption>

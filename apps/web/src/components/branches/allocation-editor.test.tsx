@@ -18,6 +18,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("allocation editor", () => {
+  it("offers saved columns directly as references in a new formula", async () => {
+    fixture.data = { period: "2026-11", revision: 2, configuration: { columns: [
+      { id: "zakat", name: "zakat", expression: { type: "fixed", value: 10 } },
+    ], pockets: [] } };
+    render(<AllocationEditor branchId={1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah kolom" }));
+    fireEvent.change(screen.getAllByLabelText("Nama kolom")[1], { target: { value: "Investasi" } });
+    const selects = screen.getAllByLabelText("Jenis rumus");
+    expect(within(selects[1]).getByRole("option", { name: "zakat" })).toBeTruthy();
+    fireEvent.change(selects[1], { target: { value: "column:zakat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fixture.save).toHaveBeenCalledOnce());
+    expect((fixture.save.mock.calls[0][0].configuration as AllocationConfiguration).columns[1].expression).toEqual({ type: "column", id: "zakat" });
+  });
   it("builds, simulates and saves a fixed daily column for one branch", async () => {
     render(<AllocationEditor branchId={1} />);
     fireEvent.click(screen.getByRole("button", { name: "Tambah kolom" }));
