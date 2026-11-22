@@ -481,7 +481,6 @@ describe("RBAC Routes", () => {
       ).status,
     ).toBe(200);
 
-    mockQueue.push([{ id: 1 }]);
     expect(
       (
         await req(
@@ -624,7 +623,7 @@ describe("Settings Routes", () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
     mockQueue.push([]);
-    expect((await req("/api/settings?group=none", {}, token)).status).toBe(200);
+    expect((await req("/api/settings?branchId=1&group=none", {}, token)).status).toBe(200);
 
     mockQueue.push(
       [
@@ -660,7 +659,7 @@ describe("Settings Routes", () => {
     ).toBe(200);
 
     mockQueue.push([]);
-    expect((await req("/api/settings/missing", {}, token)).status).toBe(404);
+    expect((await req("/api/settings/missing?branchId=1", {}, token)).status).toBe(404);
 
     mockQueue.push(
       [
@@ -762,7 +761,7 @@ describe("Work Orders Routes", () => {
     const request = (token: string, ids: number[]) =>
       req(
         "/api/work-orders/bulk-settle",
-        { method: "POST", body: JSON.stringify({ ids }) },
+        { method: "POST", body: JSON.stringify({ ids, branchId: 1 }) },
         token,
       );
     expect((await request(noPermission, [1])).status).toBe(403);
@@ -886,8 +885,8 @@ describe("Work Orders Routes", () => {
       ).status,
     ).toBe(200);
 
-    const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], []);
-    expect((await req("/api/work-orders", {}, noBranchToken)).status).toBe(200);
+    const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], [], "karyawan");
+    expect((await req("/api/work-orders?branchId=1", {}, noBranchToken)).status).toBe(403);
 
     // POST without wo-create -> 403
     const basicToken = await makeToken([], [1], "karyawan");
@@ -1006,7 +1005,16 @@ describe("Work Orders Routes", () => {
 
     // LUNAS -> insert INCOME
     mockQueue.push(
-      [{ branchId: 1, closingId: null }],
+      [
+        {
+          branchId: 1,
+          closingId: null,
+          workStatus: "DONE",
+          paymentStatus: "HUTANG",
+          assignedTo: 1,
+          createdBy: 1,
+        },
+      ],
       [{ completedAt: null }],
       [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 100000 }],
     );
@@ -1022,7 +1030,16 @@ describe("Work Orders Routes", () => {
 
     // LUNAS -> update existing INCOME
     mockQueue.push(
-      [{ branchId: 1, closingId: null }],
+      [
+        {
+          branchId: 1,
+          closingId: null,
+          workStatus: "DONE",
+          paymentStatus: "LUNAS",
+          assignedTo: 1,
+          createdBy: 1,
+        },
+      ],
       [{ completedAt: null }],
       [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }],
     );
@@ -1044,7 +1061,16 @@ describe("Work Orders Routes", () => {
 
     // HUTANG -> delete INCOME
     mockQueue.push(
-      [{ branchId: 1, closingId: null }],
+      [
+        {
+          branchId: 1,
+          closingId: null,
+          workStatus: "DONE",
+          paymentStatus: "LUNAS",
+          assignedTo: 1,
+          createdBy: 1,
+        },
+      ],
       [{ completedAt: null }],
       [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }],
     );
@@ -1140,12 +1166,12 @@ describe("Expenses Routes", () => {
     ).toBe(200);
 
     const noBranchToken = await makeToken([PERMISSIONS.REPORT_VIEW_PROFIT], []);
-    expect((await req("/api/expenses", {}, noBranchToken)).status).toBe(200);
+    expect((await req("/api/expenses", {}, noBranchToken)).status).toBe(400);
     expect((await req("/api/expenses/profit", {}, noBranchToken)).status).toBe(
-      200,
+      400,
     );
 
-    mockQueue.push([], [{ id: 2, type: "EXPENSE", amount: 25000 }]);
+    mockQueue.push([{ id: 2, type: "EXPENSE", amount: 25000 }]);
     expect(
       (
         await req(
@@ -1391,7 +1417,7 @@ describe("Attendances, Locations & Closings Routes", () => {
         status: "CHECKED_IN",
       },
     ]);
-    expect((await req("/api/locations", {}, token)).status).toBe(200);
+    expect((await req("/api/locations?branchId=1", {}, token)).status).toBe(200);
   });
 
   it("lists closings and rejects manual closing", async () => {

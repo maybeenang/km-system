@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, Lock, Plus, Search } from "lucide-react";
 import type { SettingItem } from "@/services/settings-service";
-import { useSettingsQuery, useSettingOverridesQuery } from "@/hooks/use-settings";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
+import { useSettingsQuery } from "@/hooks/use-settings";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
@@ -12,6 +12,7 @@ import { CreateKeySheet } from "@/components/cms/create-key-sheet";
 import { EditValueSheet } from "@/components/cms/edit-value-sheet";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useUrlFilters } from "@/hooks/use-url-filters";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export function CmsPage() {
   const { params, setFilters } = useUrlFilters();
@@ -28,25 +29,8 @@ export function CmsPage() {
   const [editingItem, setEditingItem] = useState<SettingItem | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
-  const { data: settings = [], isLoading } = useSettingsQuery();
-  const { data: overrides = [] } = useSettingOverridesQuery();
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
-
-  // Count of branch overrides per key, with branch names for tooltips/list.
-  const overrideMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const o of overrides) {
-      if (o.branchId === null) continue;
-      const names = map.get(o.key) ?? [];
-      const branchName =
-        branches.find((b) => b.id === o.branchId)?.name ??
-        `Cabang #${o.branchId}`;
-      if (!names.includes(branchName)) names.push(branchName);
-      map.set(o.key, names);
-    }
-    return map;
-  }, [overrides, branches]);
+  const scope = useBranchScope();
+  const { data: settings = [], isLoading, isError } = useSettingsQuery(scope.branchId);
 
   const filtered = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
@@ -83,12 +67,13 @@ export function CmsPage() {
               CMS
             </h1>
             <p className="text-sm text-muted-foreground">
-              Data yang dipakai aplikasi — bisa dioverride per cabang.
+              Nilai pengaturan untuk cabang terpilih.
             </p>
           </div>
           <Button
             type="button"
             size="sm"
+            disabled={!scope.branchId}
             onClick={() => setShowCreate(true)}
             className="shrink-0"
           >
@@ -96,6 +81,9 @@ export function CmsPage() {
             <span>Tambah</span>
           </Button>
         </div>
+
+        {scope.branches.length > 1 && <Tabs value={String(scope.branchId ?? "")} onValueChange={(value) => { setEditingItem(null); scope.setBranchId(Number(value)); }}><TabsList className="max-w-full justify-start overflow-x-auto">{scope.branches.map((branch) => <TabsTrigger key={branch.id} value={String(branch.id)} className="shrink-0 flex-none">{branch.name}</TabsTrigger>)}</TabsList></Tabs>}
+        {!scope.branchId && <Alert><AlertDescription>{scope.isLoading ? "Memuat cabang..." : scope.isError ? "Gagal memuat cabang." : "Tidak ada cabang tersedia."}</AlertDescription></Alert>}
 
         <div className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -115,15 +103,15 @@ export function CmsPage() {
           </TabsList>
         </Tabs>
 
-        {isLoading ? (
+        {scope.branchId && isError ? <Alert variant="destructive"><AlertDescription>Gagal memuat pengaturan cabang.</AlertDescription></Alert> : scope.branchId && isLoading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             Memuat data CMS...
           </p>
-        ) : grouped.length === 0 ? (
+        ) : scope.branchId && grouped.length === 0 ? (
           <SurfaceCard className="p-6 text-center text-sm text-muted-foreground">
             Belum ada data pengaturan.
           </SurfaceCard>
-        ) : (
+        ) : scope.branchId ? (
           <div className="space-y-5">
             {grouped.map(([groupName, items]) => (
               <section key={groupName} className="space-y-2">
@@ -167,9 +155,9 @@ export function CmsPage() {
                               Terkunci
                             </span>
                           )}
-                          {(overrideMap.get(item.key)?.length ?? 0) > 0 && (
+                          {item.isBranchOverride && (
                             <span className="rounded-md bg-primary/20 px-2 py-0.5 text-[10px] font-bold text-foreground">
-                              Override: {overrideMap.get(item.key)!.join(", ")}
+                              Khusus cabang
                             </span>
                           )}
                         </div>
@@ -186,11 +174,13 @@ export function CmsPage() {
               </section>
             ))}
           </div>
-        )}
+        ) : null}
 
         <CreateKeySheet open={showCreate} onOpenChange={setShowCreate} />
         <EditValueSheet
           item={editingItem}
+          branchId={scope.branchId}
+          branchName={scope.branches.find((branch) => branch.id === scope.branchId)?.name ?? "Cabang"}
           onClose={() => setEditingItem(null)}
         />
       </div>

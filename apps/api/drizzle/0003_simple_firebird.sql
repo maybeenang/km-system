@@ -35,7 +35,7 @@ CREATE TABLE `__new_work_orders` (
 	FOREIGN KEY (`closing_id`) REFERENCES `monthly_closings`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
-INSERT INTO `__new_work_orders`("id", "branch_id", "client_id", "created_by", "assigned_to", "closing_id", "plate_number", "vehicle_info", "description", "total_amount", "payment_status", "work_status", "reject_reason", "created_at", "updated_at") SELECT "id", "branch_id", "client_id", "created_by", "assigned_to", "closing_id", "plate_number", "vehicle_info", "description", "total_amount", "payment_status", "work_status", "reject_reason", "created_at", "updated_at" FROM `work_orders`;--> statement-breakpoint
+INSERT INTO `__new_work_orders`("id", "branch_id", "client_id", "created_by", "assigned_to", "closing_id", "plate_number", "vehicle_info", "description", "total_amount", "payment_status", "work_status", "reject_reason", "created_at", "updated_at") SELECT "id", "branch_id", "client_id", "created_by", "assigned_to", "closing_id", "plate_number", "vehicle_info", "description", "total_amount", "payment_status", "work_status", NULL, "created_at", "updated_at" FROM `work_orders`;--> statement-breakpoint
 DROP TABLE `work_orders`;--> statement-breakpoint
 ALTER TABLE `__new_work_orders` RENAME TO `work_orders`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;

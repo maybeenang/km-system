@@ -12,13 +12,6 @@ export type SettingItem = {
   isLocked: boolean;
 };
 
-export type SettingOverride = {
-  key: string;
-  branchId: number;
-  value: string;
-  updatedAt: string | null;
-};
-
 export type CreateSettingKeyPayload = {
   key: string;
   label: string;
@@ -28,12 +21,8 @@ export type CreateSettingKeyPayload = {
 };
 
 export const settingsService = {
-  getAll: () =>
-    api.get<{ data: SettingItem[] }>("/api/settings").then((r) => r.data.data),
-  getOverrides: () =>
-    api
-      .get<{ data: SettingOverride[] }>("/api/settings/overrides")
-      .then((r) => r.data.data),
+  getAll: (branchId: number) =>
+    api.get<{ data: SettingItem[] }>("/api/settings", { params: { branchId } }).then((r) => r.data.data),
   getByKey: (key: string, branchId?: number) =>
     api
       .get<{ data: SettingItem | null }>(`/api/settings/${key}`, {

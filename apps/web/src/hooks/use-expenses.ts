@@ -70,6 +70,7 @@ export function useCreateExpenseMutation(onSuccess?: () => void) {
     onSuccess: () => {
       // Invalidates both the list and the profit summary.
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });

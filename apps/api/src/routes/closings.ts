@@ -11,6 +11,7 @@ import {
   buildPaginatedResponse,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { requireBranchQuery } from "../middlewares/branch-query";
 import {
   closingPreview,
   listClosings,
@@ -29,10 +30,11 @@ closingsRoute.use("*", authMiddleware);
 closingsRoute.get(
   "/issues",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  requireBranchQuery,
   zValidator(
     "query",
     paginationQuerySchema.extend({
-      branchId: z.coerce.number().int().positive().optional(),
+      branchId: z.coerce.number().int().positive(),
     }),
   ),
   async (c) => {
@@ -63,10 +65,11 @@ closingsRoute.get(
 closingsRoute.get(
   "/",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  requireBranchQuery,
   zValidator(
     "query",
     paginationQuerySchema.extend({
-      branchId: z.coerce.number().int().positive().optional(),
+      branchId: z.coerce.number().int().positive(),
     }),
   ),
   async (c) => {

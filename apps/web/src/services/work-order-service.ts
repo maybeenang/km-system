@@ -114,9 +114,12 @@ export const workOrderService = {
         { params: { branchId } },
       )
       .then((r) => r.data.data),
-  myCompletedSummary: () =>
+  myCompletedSummary: (branchId?: number) =>
     api
-      .get<{ data: CompletedWorkOrdersSummary }>("/api/work-orders/summary/me")
+      .get<{ data: CompletedWorkOrdersSummary }>(
+        "/api/work-orders/summary/me",
+        { params: { branchId } },
+      )
       .then((r) => r.data.data),
   receivables: (params: {
     branchId?: number;

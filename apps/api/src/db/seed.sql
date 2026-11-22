@@ -6,19 +6,19 @@ INSERT OR IGNORE INTO roles (name, description) VALUES
   ('karyawan', 'Workshop staff / mechanic');
 
 -- Seed Permissions
-INSERT OR IGNORE INTO permissions (id, slug, description) VALUES
-  (1, 'wo-create', 'Create work order (self-report own work)'),
-  (2, 'wo-edit_price', 'Edit work order price'),
-  (3, 'wo-status_hutang', 'Set work order status to HUTANG'),
-  (4, 'wo-status_lunas', 'Set work order status to LUNAS'),
-  (5, 'wo-delete', 'Delete work order'),
-  (6, 'exp-create', 'Create expense'),
-  (7, 'exp-view_all', 'View all expenses'),
-  (8, 'report-view_profit', 'View profit report'),
-  (9, 'branch-view_all', 'View all branches'),
-  (10, 'cms-manage_access', 'Manage roles and permissions'),
-  (11, 'wo-assign', 'Assign work orders to other employees'),
-  (12, 'wo-view_price', 'View work order price');
+INSERT OR IGNORE INTO permissions (slug, description) VALUES
+  ('wo-create', 'Create work order (self-report own work)'),
+  ('wo-edit_price', 'Edit work order price'),
+  ('wo-status_hutang', 'Set work order status to HUTANG'),
+  ('wo-status_lunas', 'Set work order status to LUNAS'),
+  ('wo-delete', 'Delete work order'),
+  ('exp-create', 'Create expense'),
+  ('exp-view_all', 'View all expenses'),
+  ('report-view_profit', 'View profit report'),
+  ('branch-view_all', 'View all branches'),
+  ('cms-manage_access', 'Manage roles and permissions'),
+  ('wo-assign', 'Assign work orders to other employees'),
+  ('wo-view_price', 'View work order price');
 
 INSERT OR IGNORE INTO permissions (slug, description)
 VALUES ('wo-view_all', 'View work orders in accessible branches');
@@ -50,12 +50,12 @@ INSERT OR IGNORE INTO clients (id, name, phone, address) VALUES
   (1, 'Pelanggan Umum', '-', '-');
 
 -- Seed Default Super Admin (password: password123)
-INSERT OR IGNORE INTO users (id, name, username, phone, password_hash, role_id, is_active)
-  SELECT 1, 'Super Admin', 'superadmin', '081234567890', '$2a$10$jCDOG0e6axWMyTcpqO6Th.AWb90UivFnfSAU9gTYlWz7KGvW8UdJy', id, 1
+INSERT OR IGNORE INTO users (name, username, phone, password_hash, role_id, is_active)
+  SELECT 'Super Admin', 'superadmin', '081234567890', '$2a$10$jCDOG0e6axWMyTcpqO6Th.AWb90UivFnfSAU9gTYlWz7KGvW8UdJy', id, 1
   FROM roles WHERE name = 'super-admin';
 
-INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES
-  (1, 1);
+INSERT OR IGNORE INTO user_branches (user_id, branch_id)
+  SELECT id, 1 FROM users WHERE username = 'superadmin';
 
 -- Seed System Setting Keys (is_system = 1).
 -- No fixed ids: dedupe happens on the unique `key` column, so CMS-created

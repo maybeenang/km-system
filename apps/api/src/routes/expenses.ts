@@ -11,6 +11,7 @@ import {
   expenseInputSchema,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { requireBranchQuery } from "../middlewares/branch-query";
 import { expenses } from "../db/schema";
 import { getStorageProvider } from "../lib/storage";
 import {
@@ -29,9 +30,10 @@ expensesRoute.use("*", authMiddleware);
 expensesRoute.get(
   "/cash-flow/current",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  requireBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive().optional() }),
+    z.object({ branchId: z.coerce.number().int().positive() }),
   ),
   async (c) => {
     const user = c.get("user");
@@ -53,6 +55,7 @@ expensesRoute.get(
 expensesRoute.get(
   "/feed",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requireBranchQuery,
   zValidator("query", financeFeedQuerySchema),
   async (c) => {
     const user = c.get("user");
@@ -74,11 +77,12 @@ expensesRoute.get(
 expensesRoute.get(
   "/",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requireBranchQuery,
   zValidator(
     "query",
     financeRangeSchema.and(
       paginationQuerySchema.extend({
-        branchId: z.coerce.number().int().positive().optional(),
+        branchId: z.coerce.number().int().positive(),
         type: z.enum(["INCOME", "EXPENSE"]).optional(),
       }),
     ),
@@ -227,10 +231,11 @@ expensesRoute.post(
 expensesRoute.get(
   "/profit",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  requireBranchQuery,
   zValidator(
     "query",
     financeRangeSchema.and(
-      z.object({ branchId: z.coerce.number().int().positive().optional() }),
+      z.object({ branchId: z.coerce.number().int().positive() }),
     ),
   ),
   async (c) => {

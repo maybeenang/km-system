@@ -12,6 +12,7 @@ import {
   reassignWorkOrderSchema,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { requireBranchQuery } from "../middlewares/branch-query";
 import { getStorageProvider } from "../lib/storage";
 import { workOrders, userBranches, users } from "../db/schema";
 import { workOrderAccess } from "../lib/work-order-access";
@@ -75,24 +76,34 @@ function getWoUserFlags(user: JwtUserPayload) {
   };
 }
 
-woRoute.get("/summary/me", async (c) => {
-  const access = workOrderAccess(c.get("user"));
-  return c.json({
-    data: await countMyCompletedThisMonth(
-      drizzle(c.env.DB),
-      access.userId,
-      access.canViewAllBranches,
-      c.get("user").branchIds,
-    ),
-  });
-});
+woRoute.get(
+  "/summary/me",
+  requireBranchQuery,
+  zValidator(
+    "query",
+    z.object({ branchId: z.coerce.number().int().positive() }),
+  ),
+  async (c) => {
+    const access = workOrderAccess(c.get("user"));
+    return c.json({
+      data: await countMyCompletedThisMonth(
+        drizzle(c.env.DB),
+        access.userId,
+        access.canViewAllBranches,
+        c.get("user").branchIds,
+        c.req.valid("query").branchId,
+      ),
+    });
+  },
+);
 
 woRoute.get(
   "/summary/dashboard",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
+  requireBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive().optional() }),
+    z.object({ branchId: z.coerce.number().int().positive() }),
   ),
   async (c) => {
     const user = c.get("user");
@@ -115,6 +126,7 @@ woRoute.get(
 woRoute.get(
   "/receivables",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requireBranchQuery,
   zValidator("query", receivablesQuerySchema),
   async (c) => {
     const user = c.get("user");
@@ -135,9 +147,10 @@ woRoute.get(
 woRoute.get(
   "/receivables/summary",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requireBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive().optional() }),
+    z.object({ branchId: z.coerce.number().int().positive() }),
   ),
   async (c) => {
     const user = c.get("user");
@@ -156,10 +169,11 @@ woRoute.get(
 
 woRoute.get(
   "/",
+  requireBranchQuery,
   zValidator(
     "query",
     paginationQuerySchema.extend({
-      branchId: z.coerce.number().int().positive().optional(),
+      branchId: z.coerce.number().int().positive(),
       clientId: z.coerce.number().int().positive().optional(),
       workStatus: z
         .enum(["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"])
@@ -366,6 +380,8 @@ woRoute.post("/", async (c) => {
       { error: "Kunci permintaan sudah dipakai untuk data berbeda" },
       409,
     );
+  if (res.closed)
+    return c.json({ error: "Periode pekerjaan sudah ditutup" }, 409);
 
   if (res.forbidden) {
     return c.json({ error: "Forbidden: wo-assign required" }, 403);
@@ -385,7 +401,7 @@ woRoute.post(
   zValidator("json", bulkSettleSchema),
   async (c) => {
     const user = c.get("user");
-    const { ids } = c.req.valid("json");
+    const { ids, branchId } = c.req.valid("json");
     const canViewAll =
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
@@ -395,6 +411,7 @@ woRoute.post(
       Number(user.sub),
       canViewAll,
       user.branchIds,
+      branchId,
     );
     if (!ok)
       return c.json(
@@ -413,7 +430,7 @@ woRoute.patch(
   zValidator("json", bulkPaymentSchema),
   async (c) => {
     const user = c.get("user");
-    const { ids, paymentStatus } = c.req.valid("json");
+    const { ids, paymentStatus, branchId } = c.req.valid("json");
     const permission =
       paymentStatus === "LUNAS"
         ? PERMISSIONS.WO_STATUS_LUNAS
@@ -440,6 +457,7 @@ woRoute.patch(
       allBranches,
       branches,
       idJson,
+      branchId,
     );
     if (!updated)
       return c.json(
@@ -501,8 +519,20 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
     !user.branchIds.includes(existing.branchId)
   )
     return c.json({ error: "Cabang di luar akses Anda" }, 403);
-  if (existing.closingId !== null)
+  const paymentOnly = body.paymentStatus !== undefined && Object.keys(body).every((key) => key === "paymentStatus");
+  if (existing.closingId !== null && !paymentOnly)
     return c.json({ error: "Pekerjaan sudah masuk tutup buku" }, 409);
+  if (
+    (body.paymentStatus ?? existing.paymentStatus) !== "NA" &&
+    (body.workStatus ?? existing.workStatus) !== "DONE"
+  )
+    return c.json(
+      {
+        error:
+          "Status pembayaran hanya dapat ditetapkan setelah pekerjaan selesai",
+      },
+      409,
+    );
   const access = workOrderAccess(user);
   const changesWorkData =
     body.plateNumber !== undefined ||
@@ -543,6 +573,7 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
       workStatus: existing.workStatus,
       assignedTo: existing.assignedTo,
       createdBy: existing.createdBy,
+      paymentStatus: existing.paymentStatus,
     },
   );
 

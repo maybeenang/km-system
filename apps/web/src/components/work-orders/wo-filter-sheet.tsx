@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useBranchMembersQuery } from "@/hooks/use-clients";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -33,19 +32,14 @@ export function WoFilterSheet({
   filters,
   onApply,
 }: WoFilterSheetProps) {
-  const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
-  const isMultiBranch = (user?.branchIds.length ?? 0) > 1;
-
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
 
   const [branchId, setBranchId] = useState<number | undefined>(
-    filters.branchId
+    filters.branchId,
   );
   const [assignedTo, setAssignedTo] = useState<number | undefined>(
-    filters.assignedTo
+    filters.assignedTo,
   );
   const [paymentStatus, setPaymentStatus] = useState<
     "NA" | "HUTANG" | "LUNAS" | undefined
@@ -54,7 +48,7 @@ export function WoFilterSheet({
   const [endDate, setEndDate] = useState(filters.endDate ?? "");
 
   const { data: members = [] } = useBranchMembersQuery(
-    canAssign && branchId ? branchId : undefined
+    canAssign && branchId ? branchId : undefined,
   );
 
   // Re-sync local state each time the sheet opens.
@@ -81,7 +75,7 @@ export function WoFilterSheet({
   };
 
   const reset = () => {
-    setBranchId(undefined);
+    setBranchId(filters.branchId);
     setAssignedTo(undefined);
     setPaymentStatus(undefined);
     setStartDate("");
@@ -131,30 +125,6 @@ export function WoFilterSheet({
           </div>
         </div>
 
-        {/* Cabang (hanya untuk multi-cabang) */}
-        {isMultiBranch && (
-          <div className="space-y-2">
-            <p className="text-sm font-semibold text-foreground">Cabang</p>
-            <NativeSelect
-              id="filter-branch"
-              value={branchId ? String(branchId) : ""}
-              onChange={(e) => {
-                setBranchId(
-                  e.target.value ? Number(e.target.value) : undefined
-                );
-                setAssignedTo(undefined);
-              }}
-            >
-              <option value="">Semua cabang</option>
-              {branches.map((b) => (
-                <NativeSelectOption key={b.id} value={String(b.id)}>
-                  {b.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-
         {/* Karyawan (butuh wo-assign + cabang terpilih) */}
         {canAssign && branchId !== undefined && (
           <div className="space-y-2">
@@ -164,7 +134,7 @@ export function WoFilterSheet({
               value={assignedTo ? String(assignedTo) : ""}
               onChange={(e) =>
                 setAssignedTo(
-                  e.target.value ? Number(e.target.value) : undefined
+                  e.target.value ? Number(e.target.value) : undefined,
                 )
               }
             >
@@ -190,7 +160,7 @@ export function WoFilterSheet({
               setPaymentStatus(
                 e.target.value
                   ? (e.target.value as "NA" | "HUTANG" | "LUNAS")
-                  : undefined
+                  : undefined,
               )
             }
           >
@@ -212,12 +182,7 @@ export function WoFilterSheet({
           >
             Reset
           </Button>
-          <Button
-            type="button"
-            size="lg"
-            className="flex-1"
-            onClick={apply}
-          >
+          <Button type="button" size="lg" className="flex-1" onClick={apply}>
             Terapkan
           </Button>
         </div>

@@ -8,6 +8,7 @@ import {
   PERMISSIONS,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { requireBranchQuery } from "../middlewares/branch-query";
 import {
   listEmployeeLocations,
   listLocationHistory,
@@ -17,7 +18,7 @@ import type { AppEnv, JwtUserPayload } from "../types/env";
 
 const locationsRoute = new Hono<AppEnv>();
 const locationQuerySchema = paginationQuerySchema.extend({
-  branchId: z.coerce.number().int().positive().optional(),
+  branchId: z.coerce.number().int().positive(),
 });
 function scope(user: JwtUserPayload) {
   return {
@@ -48,6 +49,7 @@ locationsRoute.post("/", zValidator("json", locationInputSchema), async (c) => {
 locationsRoute.get(
   "/",
   requirePermission(PERMISSIONS.LOCATION_VIEW),
+  requireBranchQuery,
   zValidator("query", locationQuerySchema),
   async (c) => {
     return c.json(
@@ -62,6 +64,7 @@ locationsRoute.get(
 locationsRoute.get(
   "/users/:id/history",
   requirePermission(PERMISSIONS.LOCATION_VIEW),
+  requireBranchQuery,
   zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
   zValidator("query", locationQuerySchema.extend({ date: z.string().date() })),
   async (c) => {

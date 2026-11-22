@@ -396,7 +396,7 @@ export function ReceivablesPanel({
             size="lg"
             disabled={bulk.isPending || selectedItems.length === 0}
             onClick={() =>
-              bulk.mutate({ ids: selectedItems.map((item) => item.id) })
+              branchId && bulk.mutate({ branchId, ids: selectedItems.map((item) => item.id) })
             }
           >
             {bulk.isPending ? "Menyimpan..." : "Konfirmasi lunas"}

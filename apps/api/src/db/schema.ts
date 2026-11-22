@@ -15,6 +15,44 @@ export const branches = sqliteTable("branches", {
     .notNull(),
 });
 
+/** Each row starts a branch configuration for a calendar month. */
+export const allocationConfigs = sqliteTable(
+  "allocation_configs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    period: text("period").notNull(),
+    definition: text("definition").notNull(),
+    revision: integer("revision").notNull().default(1),
+    updatedBy: integer("updated_by")
+      .notNull()
+      .references(() => users.id),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("allocation_configs_branch_period_idx").on(
+      t.branchId,
+      t.period,
+    ),
+  ],
+);
+
+export const allocationSnapshots = sqliteTable("allocation_snapshots", {
+  closingId: integer("closing_id")
+    .primaryKey()
+    .references(() => monthlyClosings.id),
+  definition: text("definition").notNull(),
+  result: text("result").notNull(),
+  version: integer("version").notNull().default(1),
+  configId: integer("config_id"),
+  configPeriod: text("config_period"),
+  configRevision: integer("config_revision"),
+});
+
 export const clients = sqliteTable("clients", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -269,6 +307,9 @@ export const expenses = sqliteTable(
       t.createdBy,
       t.requestKey,
     ),
+    uniqueIndex("expenses_wo_income_unique_idx")
+      .on(t.workOrderId)
+      .where(sql`${t.workOrderId} IS NOT NULL AND ${t.type} = 'INCOME'`),
   ],
 );
 

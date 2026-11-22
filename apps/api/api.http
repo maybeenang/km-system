@@ -28,6 +28,10 @@ POST {{baseUrl}}/api/auth/logout
 GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{token}}
 
+### My completed work report (current month, Jakarta time; scoped to one branch)
+GET {{baseUrl}}/api/work-orders/summary/me?branchId=1
+Authorization: Bearer {{token}}
+
 ### Dashboard completed work report (current month, Jakarta time; requires report-view_profit)
 GET {{baseUrl}}/api/work-orders/summary/dashboard?branchId=1
 Authorization: Bearer {{token}}
@@ -210,7 +214,7 @@ Content-Type: application/json
 }
 
 ### List branch overrides for all setting keys
-GET {{baseUrl}}/api/settings/overrides
+GET {{baseUrl}}/api/settings/overrides?branchId=1
 Authorization: Bearer {{token}}
 
 ### Delete a branch override (falls back to global)
@@ -222,7 +226,7 @@ DELETE {{baseUrl}}/api/settings/keys/wo.service_categories
 Authorization: Bearer {{token}}
 
 ### Work Orders - Count own completed work from the start of this month through today (Jakarta)
-GET {{baseUrl}}/api/work-orders/summary/me
+GET {{baseUrl}}/api/work-orders/summary/me?branchId=1
 Authorization: Bearer {{token}}
 
 ### Work Orders - List (branch scoped; own created/assigned work unless wo-view_all or wo-assign; price requires wo-view_price)
@@ -230,11 +234,11 @@ GET {{baseUrl}}/api/work-orders?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Client history (same access scope as the work order list)
-GET {{baseUrl}}/api/work-orders?clientId=1&limit=20
+GET {{baseUrl}}/api/work-orders?branchId=1&clientId=1&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Search client, showroom, assignee, plate number, or vehicle
-GET {{baseUrl}}/api/work-orders?q=Budi&limit=20
+GET {{baseUrl}}/api/work-orders?branchId=1&q=Budi&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Detail (same branch and ownership/team-view rules as list)
@@ -418,7 +422,8 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "ids": [1, 2]
+  "ids": [1, 2],
+  "branchId": 1
 }
 
 ### Audit Logs - List
@@ -486,5 +491,27 @@ Content-Type: application/json
 
 {
   "ids": [1, 2],
+  "branchId": 1,
   "paymentStatus": "LUNAS"
 }
+### Konfigurasi alokasi cabang bulan berjalan (CMS)
+GET {{baseUrl}}/api/allocations/editor?branchId=1
+Authorization: Bearer {{token}}
+
+### Laporan alokasi satu cabang (periode berjalan atau arsip)
+GET {{baseUrl}}/api/allocations?branchId=1&period=2026-11
+Authorization: Bearer {{token}}
+
+### Simulasi rumus tanpa menyimpan (CMS)
+POST {{baseUrl}}/api/allocations/simulate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"branchId":1,"configuration":{"columns":[{"id":"rutin","name":"Rutin","expression":{"type":"fixed","value":150000}}],"pockets":[]}}
+
+### Simpan konfigurasi (expectedRevision null untuk konfigurasi pertama bulan ini)
+PUT {{baseUrl}}/api/allocations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"branchId":1,"expectedRevision":null,"configuration":{"columns":[{"id":"rutin","name":"Rutin","expression":{"type":"fixed","value":150000}}],"pockets":[]}}

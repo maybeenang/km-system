@@ -2,6 +2,15 @@ import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { expenses, monthlyClosings } from "../db/schema";
+import {
+  allocationDefinitionSql,
+  allocationRevisionSql,
+  allocationIncomeSql,
+  allocationJobsSql,
+  calculatePeriod,
+  getAllocationInputs,
+} from "./allocation-service";
+import type { AllocationConfiguration } from "@bengkel/shared";
 
 export async function listClosingTransactions(
   db: DrizzleD1Database,
@@ -203,8 +212,41 @@ export async function closeMonthlyPeriod(
   },
 ) {
   const { branchId, period, userId, expected } = params;
+  const allocation = await getAllocationInputs(db, branchId, period);
+  const allocationResult = allocation.definition
+    ? JSON.stringify(
+        calculatePeriod(
+          period,
+          JSON.parse(allocation.definition) as AllocationConfiguration,
+          allocation.income,
+          allocation.jobs,
+          `${period}-31`,
+        ),
+      )
+    : null;
   // The guard, snapshot, assignment and audit run as one D1 transaction.
   const statements = [
+    db
+      .prepare(
+        `INSERT INTO audit_logs (user_id, action, entity, payload)
+      SELECT NULL, CASE WHEN (${allocationDefinitionSql}) IS ? AND (${allocationRevisionSql}) IS ? AND (${allocationIncomeSql}) = ? AND (${allocationJobsSql}) = ?
+      THEN 'ALLOCATION_GUARD' ELSE NULL END, 'monthly_closings', ?`,
+      )
+      .bind(
+        branchId,
+        period,
+        allocation.definition,
+        branchId,
+        period,
+        allocation.revisionFingerprint,
+        branchId,
+        period,
+        allocation.income,
+        branchId,
+        period,
+        allocation.jobs,
+        JSON.stringify({ branchId, period }),
+      ),
     db
       .prepare(
         `INSERT INTO audit_logs (user_id, action, entity, payload)
@@ -251,6 +293,16 @@ export async function closeMonthlyPeriod(
         branchId,
         period,
       ),
+    ...(allocation.definition && allocationResult
+      ? [
+          db
+            .prepare(
+              `INSERT INTO allocation_snapshots (closing_id, definition, result, config_id, config_period, config_revision)
+      SELECT id, ?, ?, ?, ?, ? FROM monthly_closings WHERE branch_id = ? AND period = ?`,
+            )
+            .bind(allocation.definition, allocationResult, allocation.configId, allocation.configPeriod, allocation.configRevision, branchId, period),
+        ]
+      : []),
     db
       .prepare(
         `UPDATE work_orders SET closing_payment_status = payment_status, closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)

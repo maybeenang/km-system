@@ -28,11 +28,14 @@ export function useWorkOrderQuery(id: number | undefined) {
   });
 }
 
-export function useMyCompletedWorkOrdersSummary(userId?: number) {
+export function useMyCompletedWorkOrdersSummary(
+  userId?: number,
+  branchId?: number,
+) {
   return useQuery({
-    queryKey: ["work-orders", "summary", "me", userId],
-    queryFn: workOrderService.myCompletedSummary,
-    enabled: userId !== undefined,
+    queryKey: ["work-orders", "summary", "me", userId, branchId],
+    queryFn: () => workOrderService.myCompletedSummary(branchId),
+    enabled: userId !== undefined && branchId !== undefined,
   });
 }
 
@@ -69,6 +72,7 @@ export function useBulkPaymentMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });
@@ -81,6 +85,7 @@ export function useBulkSettleMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
     onError: () => {
@@ -117,6 +122,7 @@ export function useCreateWorkOrderMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });
@@ -137,6 +143,7 @@ export function useUpdateWorkOrderMutation(onSuccess?: () => void) {
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });
@@ -151,6 +158,7 @@ export function useDeleteWorkOrderMutation(onSuccess?: () => void) {
       queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
       queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });
@@ -198,6 +206,7 @@ export function useSettleWorkOrderMutation(onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
       onSuccess?.();
     },
   });

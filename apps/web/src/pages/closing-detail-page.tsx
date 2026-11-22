@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { ClosingSummary } from "@/components/expenses/closing-summary";
 import { ClosingTransactions } from "@/components/expenses/closing-transactions";
+import { AllocationReport } from "@/components/expenses/allocation-report";
 
 export function ClosingDetailPage() {
   const { id } = useParams();
@@ -123,6 +124,10 @@ export function ClosingDetailPage() {
               totalIncome={closing.totalIncome}
               totalExpense={closing.totalExpense}
               netProfit={closing.netProfit}
+            />
+            <AllocationReport
+              branchId={closing.branchId}
+              period={closing.period}
             />
             {closing.paymentSummary && (
               <section className="flex flex-col gap-3">

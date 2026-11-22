@@ -5,7 +5,7 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatDate, formatJakartaDate } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PhotoView } from "@/components/work-orders/photo-view";
@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
 import { FinanceTransactionsPanel } from "@/components/expenses/finance-transactions-panel";
 import { ClosingsPanel } from "@/components/expenses/closings-panel";
+import { AllocationReport } from "@/components/expenses/allocation-report";
 import { ClosedPeriodSheet } from "@/components/expenses/closed-period-sheet";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CreateExpenseSheet } from "@/components/expenses/create-expense-sheet";
@@ -22,7 +23,7 @@ import {
   FinanceFilterSheet,
   type FinanceTypeFilter,
 } from "@/components/expenses/finance-filter-sheet";
-import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 
 export function ExpensesPage() {
   const navigate = useNavigate();
@@ -34,15 +35,23 @@ export function ExpensesPage() {
   const canCreate = hasPermission(PERMISSIONS.EXP_CREATE);
 
   const { params, setFilters } = useUrlFilters();
-  const selectedBranchId = positiveIdParam(params, "branchId");
+  const {
+    branches,
+    branchId: selectedBranchId,
+    isLoading: loadingBranches,
+    isError: branchesError,
+    setBranchId,
+  } = useBranchScope();
   const typeParam = params.get("type");
   const tabParam = params.get("tab");
   const activeTab =
-    tabParam === "receivables" && canViewList
-      ? "receivables"
-      : tabParam === "closings" && canViewProfit
-        ? "closings"
-        : "transactions";
+    tabParam === "allocation" && canViewProfit
+      ? "allocation"
+      : tabParam === "receivables" && canViewList
+        ? "receivables"
+        : tabParam === "closings" && canViewProfit
+          ? "closings"
+          : "transactions";
   const typeFilter: FinanceTypeFilter =
     typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : "ALL";
   const [showCreate, setShowCreate] = useState(false);
@@ -70,11 +79,15 @@ export function ExpensesPage() {
     Number(Boolean(startDate || endDate)) +
     Number(typeFilter !== "ALL" && canViewList);
   const validRange = !startDate || !endDate || startDate <= endDate;
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
-
   if (!user) return null;
   if (!canViewList && !canViewProfit) return <Navigate to="/" replace />;
+  if (!selectedBranchId)
+    return (
+      <div className="min-h-screen bg-background p-5 pb-28 text-sm text-muted-foreground">
+        {loadingBranches ? "Memuat cabang..." : branchesError ? "Gagal memuat cabang." : "Tidak ada cabang yang tersedia untuk akun ini."}
+        <BottomNav />
+      </div>
+    );
 
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
@@ -113,23 +126,11 @@ export function ExpensesPage() {
         {/* Branch selector */}
         {branches.length > 1 && activeTab !== "closings" && (
           <div className="flex gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setFilters({ branchId: undefined })}
-              className={cn(
-                "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
-                selectedBranchId === undefined
-                  ? "bg-foreground text-card"
-                  : "border border-border bg-card text-foreground",
-              )}
-            >
-              Semua cabang
-            </button>
             {branches.map((b) => (
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setFilters({ branchId: b.id })}
+                onClick={() => setBranchId(b.id)}
                 className={cn(
                   "shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
                   selectedBranchId === b.id
@@ -154,6 +155,9 @@ export function ExpensesPage() {
             <TabsTrigger value="transactions">Transaksi</TabsTrigger>
             {canViewList && (
               <TabsTrigger value="receivables">Piutang</TabsTrigger>
+            )}
+            {canViewProfit && (
+              <TabsTrigger value="allocation">Alokasi</TabsTrigger>
             )}
             {canViewProfit && (
               <TabsTrigger value="closings">Tutup buku</TabsTrigger>
@@ -194,9 +198,22 @@ export function ExpensesPage() {
           <ClosingsPanel
             branchId={selectedBranchId}
             branches={branches}
-            onBranchChange={(id) => setFilters({ branchId: id })}
+            onBranchChange={(id) => {
+              if (id) setBranchId(id);
+            }}
           />
         )}
+        {activeTab === "allocation" &&
+          (selectedBranchId ? (
+            <AllocationReport
+              branchId={selectedBranchId}
+              period={currentMonth}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Pilih satu cabang untuk melihat alokasi.
+            </p>
+          ))}
       </div>
 
       {!(activeTab === "receivables" && selectingReceivables) && <BottomNav />}

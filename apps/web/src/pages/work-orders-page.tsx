@@ -16,6 +16,7 @@ import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { WoFilterSheet } from "@/components/work-orders/wo-filter-sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function WorkOrdersPage() {
   const model = useWorkOrdersPage();
@@ -27,8 +28,38 @@ export function WorkOrdersPage() {
         <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
           Semua pekerjaan
         </h1>
+        {model.branchScope.branches.length > 1 && (
+          <Tabs
+            value={String(model.branchScope.branchId ?? "")}
+            onValueChange={(value) => {
+              model.branchScope.setBranchId(Number(value));
+              model.cancel();
+            }}
+          >
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              {model.branchScope.branches.map((branch) => (
+                <TabsTrigger
+                  key={branch.id}
+                  value={String(branch.id)}
+                  className="shrink-0 flex-none"
+                >
+                  {branch.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {!model.branchScope.branchId && (
+          <p className="text-sm text-muted-foreground">
+            {model.branchScope.isLoading
+              ? "Memuat cabang..."
+              : model.branchScope.isError
+                ? "Gagal memuat cabang."
+                : "Tidak ada cabang tersedia."}
+          </p>
+        )}
         <WorkOrdersSearch model={model} />
-        {model.permissions.create && (
+        {model.permissions.create && model.branchScope.branchId && (
           <Button
             type="button"
             size="lg"
@@ -58,6 +89,7 @@ export function WorkOrdersPage() {
       <CreateWorkOrderSheet
         open={state.createOpen}
         onOpenChange={(createOpen) => setState({ createOpen })}
+        branchId={model.branchScope.branchId}
       />
       <WoDetailSheet
         workOrder={model.detail}

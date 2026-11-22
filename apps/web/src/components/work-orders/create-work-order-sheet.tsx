@@ -6,7 +6,6 @@ import { z } from "zod";
 import { Plus } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import {
   useBranchMembersQuery,
   useClientsInfiniteQuery,
@@ -25,10 +24,6 @@ import {
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import {
   Combobox,
   ComboboxContent,
@@ -60,11 +55,13 @@ type CreateWorkOrderForm = z.infer<typeof createWorkOrderSchema>;
 type CreateWorkOrderSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  branchId?: number;
 };
 
 export function CreateWorkOrderSheet({
   open,
   onOpenChange,
+  branchId: activeBranchId,
 }: CreateWorkOrderSheetProps) {
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -75,11 +72,9 @@ export function CreateWorkOrderSheet({
   const canStatusLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
   const userId = user ? Number(user.id ?? 0) : 0;
 
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
   const { data: clientPages } = useClientsInfiniteQuery({}, 100);
   const clients = clientPages?.pages.flatMap((p) => p.data) ?? [];
-  const { data: basePriceSetting } = useSettingByKeyQuery("base_price");
+  const { data: basePriceSetting } = useSettingByKeyQuery("base_price", activeBranchId, open && !!activeBranchId);
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
@@ -97,9 +92,6 @@ export function CreateWorkOrderSheet({
       : clients;
   }, [clients, debouncedClientSearch]);
 
-  const singleBranchId =
-    user && user.branchIds.length === 1 ? user.branchIds[0] : undefined;
-
   const form = useForm<CreateWorkOrderForm>({
     resolver: zodResolver(createWorkOrderSchema),
     defaultValues: {
@@ -111,9 +103,7 @@ export function CreateWorkOrderSheet({
     },
   });
 
-  const branchId = form.watch("branchId");
-
-  const effectiveBranchId = singleBranchId ?? branchId;
+  const effectiveBranchId = activeBranchId;
   const {
     data: members = [],
     isLoading: membersLoading,
@@ -130,10 +120,7 @@ export function CreateWorkOrderSheet({
         description: "",
         assignedTo: "",
         paymentStatus: "NA",
-        ...(singleBranchId ? { branchId: singleBranchId } : {}),
-        ...(canViewPrice && basePriceSetting?.value
-          ? { totalAmount: Number(basePriceSetting.value) }
-          : {}),
+        ...(activeBranchId ? { branchId: activeBranchId } : {}),
       });
       setBeforeFile(null);
       setClientSearch("");
@@ -141,7 +128,12 @@ export function CreateWorkOrderSheet({
       setAfterPhotoError(null);
       setSelfReport(true);
     }
-  }, [open, form, singleBranchId, canViewPrice, basePriceSetting]);
+  }, [open, form, activeBranchId]);
+
+  useEffect(() => {
+    if (open && canViewPrice && basePriceSetting?.value && !form.getFieldState("totalAmount").isDirty)
+      form.setValue("totalAmount", Number(basePriceSetting.value));
+  }, [open, canViewPrice, basePriceSetting, form]);
 
   // Assign flow is determined by the toggle, not by whether an employee was picked yet.
   const isAssignFlow = canAssign && !selfReport;
@@ -174,7 +166,7 @@ export function CreateWorkOrderSheet({
     }
     setAfterPhotoError(null);
     const payload = {
-      branchId: effectiveBranchId ?? v.branchId,
+      branchId: v.branchId,
       clientId: v.clientId,
       plateNumber: v.plateNumber.trim(),
       vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
@@ -223,36 +215,6 @@ export function CreateWorkOrderSheet({
               {getApiErrorMessage(mutation.error, "Gagal membuat work order.")}
             </AlertDescription>
           </Alert>
-        )}
-
-        {/* Branch first: assignee list depends on it. Hidden when single branch. */}
-        {!singleBranchId && (
-          <FormField
-            control={form.control}
-            name="branchId"
-            label="Cabang"
-            required
-            renderInput={({ field, isInvalid, id }) => (
-              <NativeSelect
-                id={id}
-                value={field.value ? String(field.value) : ""}
-                aria-invalid={isInvalid}
-                onChange={(e) => {
-                  field.onChange(Number(e.target.value));
-                  form.setValue("assignedTo", "");
-                }}
-              >
-                <option value="" disabled>
-                  Pilih cabang
-                </option>
-                {branches.map((b) => (
-                  <NativeSelectOption key={b.id} value={String(b.id)}>
-                    {b.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          />
         )}
 
         <div className="space-y-2">

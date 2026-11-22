@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
 import { getApiErrorMessage } from "@/lib/error";
 import { formatJakartaDate } from "@/lib/format";
@@ -14,10 +13,6 @@ import {
 } from "@/components/ui/bottom-sheet";
 import { FieldGroup } from "@/components/ui/field";
 import { FormField } from "@/components/ui/form-field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 
 const incomeSchema = z.object({
   branchId: z.coerce.number().int().positive("Cabang wajib dipilih"),
@@ -43,9 +38,6 @@ export function CreateIncomeSheet({
   onOpenChange,
   defaultBranchId,
 }: CreateIncomeSheetProps) {
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
-  const branches = branchPages?.pages.flatMap((page) => page.data) ?? [];
-  const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
   const form = useForm<IncomeForm>({
     resolver: zodResolver(incomeSchema),
     defaultValues: { title: "", notes: "", transactionDate: "" },
@@ -58,12 +50,10 @@ export function CreateIncomeSheet({
         title: "",
         notes: "",
         transactionDate: formatJakartaDate(new Date()),
-        ...((singleBranchId ?? defaultBranchId)
-          ? { branchId: singleBranchId ?? defaultBranchId }
-          : {}),
+        ...(defaultBranchId ? { branchId: defaultBranchId } : {}),
       });
     }
-  }, [open, form, singleBranchId, defaultBranchId]);
+  }, [open, form, defaultBranchId]);
 
   return (
     <BottomSheet
@@ -106,34 +96,6 @@ export function CreateIncomeSheet({
           </Alert>
         )}
         <FieldGroup className="gap-4">
-          {!singleBranchId && (
-            <FormField
-              control={form.control}
-              name="branchId"
-              label="Cabang"
-              required
-              renderInput={({ field, isInvalid, id }) => (
-                <NativeSelect
-                  id={id}
-                  value={field.value ? String(field.value) : ""}
-                  onChange={(event) =>
-                    field.onChange(Number(event.target.value))
-                  }
-                  onBlur={field.onBlur}
-                  aria-invalid={isInvalid}
-                >
-                  <NativeSelectOption value="" disabled>
-                    Pilih cabang
-                  </NativeSelectOption>
-                  {branches.map((branch) => (
-                    <NativeSelectOption key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            />
-          )}
           <FormField
             control={form.control}
             name="title"

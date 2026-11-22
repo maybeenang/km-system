@@ -4,8 +4,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuthStore } from "@/stores/auth-store";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { expenseService } from "@/services/expense-service";
@@ -51,22 +49,11 @@ export function CreateExpenseSheet({
   onOpenChange,
   defaultBranchId,
 }: CreateExpenseSheetProps) {
-  const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
-  const { data: branchPages } = useBranchesInfiniteQuery(100);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [savedId, setSavedId] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
-
-  const singleBranchId =
-    branches.length === 1
-      ? branches[0].id
-      : user && user.branchIds.length === 1
-        ? user.branchIds[0]
-        : undefined;
-
   const form = useForm<CreateExpenseForm>({
     resolver: zodResolver(createExpenseSchema),
     defaultValues: { title: "", notes: "", category: "", transactionDate: "" },
@@ -75,6 +62,7 @@ export function CreateExpenseSheet({
   const { data: categoriesSetting } = useSettingByKeyQuery(
     "expense_categories",
     selectedBranch || undefined,
+    open && !!selectedBranch,
   );
   const categories = Array.isArray(categoriesSetting?.value)
     ? categoriesSetting.value.filter(
@@ -89,15 +77,13 @@ export function CreateExpenseSheet({
         notes: "",
         category: "",
         transactionDate: formatJakartaDate(new Date()),
-        ...((singleBranchId ?? defaultBranchId)
-          ? { branchId: singleBranchId ?? defaultBranchId }
-          : {}),
+        ...(defaultBranchId ? { branchId: defaultBranchId } : {}),
       });
       setReceipt(null);
       setSavedId(null);
       setUploadError(null);
     }
-  }, [open, form, singleBranchId, defaultBranchId]);
+  }, [open, form, defaultBranchId]);
 
   const mutation = useCreateExpenseMutation();
 
@@ -179,31 +165,6 @@ export function CreateExpenseSheet({
 
         <fieldset disabled={Boolean(savedId)}>
           <FieldGroup className="gap-4">
-            {!singleBranchId && (
-              <FormField
-                control={form.control}
-                name="branchId"
-                label="Cabang"
-                required
-                renderInput={({ field, isInvalid, id }) => (
-                  <NativeSelect
-                    id={id}
-                    value={field.value ? String(field.value) : ""}
-                    aria-invalid={isInvalid}
-                    onChange={(e) => field.onChange(Number(e.target.value))}
-                  >
-                    <option value="" disabled>
-                      Pilih cabang
-                    </option>
-                    {branches.map((b) => (
-                      <NativeSelectOption key={b.id} value={String(b.id)}>
-                        {b.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                )}
-              />
-            )}
             <FormField
               control={form.control}
               name="title"

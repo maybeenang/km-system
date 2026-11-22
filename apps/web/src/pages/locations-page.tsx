@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { ChevronRight, MapPin } from "lucide-react";
 import type { EmployeeLocation } from "@bengkel/shared";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { useEmployeeLocations } from "@/hooks/use-locations";
-import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 import { formatDateTime, getInitials } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +17,13 @@ import {
 import { LocationHistorySheet } from "@/components/locations/location-history-sheet";
 
 export function LocationsPage() {
-  const { params, setFilters } = useUrlFilters();
-  const branchId = positiveIdParam(params, "branchId");
-  const branches =
-    useBranchesInfiniteQuery(100).data?.pages.flatMap((page) => page.data) ??
-    [];
+  const {
+    branchId,
+    branches,
+    setBranchId,
+    isLoading: loadingBranches,
+    isError: branchesError,
+  } = useBranchScope();
   const query = useEmployeeLocations(branchId);
   const employees = query.data?.pages.flatMap((page) => page.data) ?? [];
   const [selected, setSelected] = useState<EmployeeLocation | null>(null);
@@ -48,17 +49,10 @@ export function LocationsPage() {
         </h1>
         {branches.length > 1 && (
           <Tabs
-            value={branchId?.toString() ?? "all"}
-            onValueChange={(value) =>
-              setFilters({
-                branchId: value === "all" ? undefined : Number(value),
-              })
-            }
+            value={branchId?.toString() ?? ""}
+            onValueChange={(value) => { setSelected(null); setBranchId(Number(value)); }}
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
-              <TabsTrigger value="all" className="shrink-0 flex-none">
-                Semua cabang
-              </TabsTrigger>
               {branches.map((branch) => (
                 <TabsTrigger
                   key={branch.id}
@@ -71,7 +65,15 @@ export function LocationsPage() {
             </TabsList>
           </Tabs>
         )}
-        {query.isError ? (
+        {!branchId ? (
+          <p className="text-sm text-muted-foreground">
+            {loadingBranches
+              ? "Memuat cabang..."
+              : branchesError
+                ? "Gagal memuat cabang."
+                : "Tidak ada cabang tersedia."}
+          </p>
+        ) : query.isError ? (
           <Alert variant="destructive">
             <AlertDescription>Gagal memuat lokasi karyawan.</AlertDescription>
           </Alert>

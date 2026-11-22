@@ -52,7 +52,7 @@ SELECT
   900001 + n,
   CASE n % 3 WHEN 0 THEN 1 WHEN 1 THEN 101 ELSE 102 END,
   9001 + (n % 12),
-  1,
+  (SELECT id FROM users WHERE username = 'superadmin'),
   9001 + (n % 3) * 2 + ((n / 3) % 2),
   printf('B %04d %s', 1100 + n, CASE n % 4 WHEN 0 THEN 'ABC' WHEN 1 THEN 'DEF' WHEN 2 THEN 'GHI' ELSE 'JKL' END),
   CASE n % 6 WHEN 0 THEN 'Toyota Avanza' WHEN 1 THEN 'Honda Brio' WHEN 2 THEN 'Suzuki Ertiga' WHEN 3 THEN 'Mitsubishi Xpander' WHEN 4 THEN 'Toyota Innova' ELSE 'Daihatsu Sigra' END,
@@ -71,7 +71,7 @@ INSERT OR IGNORE INTO expenses (
   id, branch_id, created_by, work_order_id, type, title, amount, notes, created_at
 )
 SELECT
-  920001 + (id - 900001), branch_id, 1, id, 'INCOME',
+  920001 + (id - 900001), branch_id, (SELECT id FROM users WHERE username = 'superadmin'), id, 'INCOME',
   'Pembayaran pekerjaan ' || plate_number, total_amount,
   'Pembayaran lunas', completed_at
 FROM work_orders
@@ -87,7 +87,7 @@ INSERT OR IGNORE INTO expenses (
 SELECT
   910001 + n,
   CASE n % 3 WHEN 0 THEN 1 WHEN 1 THEN 101 ELSE 102 END,
-  1, 'EXPENSE',
+  (SELECT id FROM users WHERE username = 'superadmin'), 'EXPENSE',
   CASE n % 5 WHEN 0 THEN 'Beli BBM operasional' WHEN 1 THEN 'Suku cadang kecil' WHEN 2 THEN 'Peralatan bengkel' WHEN 3 THEN 'Biaya listrik' ELSE 'Konsumsi tim' END,
   35000 + (n % 9) * 18000,
   'Catatan pengeluaran demo',
@@ -129,7 +129,7 @@ WHERE id BETWEEN 930001 AND 930102;
 
 -- Audit history for work orders and manually recorded expenses.
 INSERT OR IGNORE INTO audit_logs (id, user_id, action, entity, entity_id, payload, created_at)
-SELECT 950001 + (id - 900001), 1, 'CREATE', 'work_orders', id,
+SELECT 950001 + (id - 900001), (SELECT id FROM users WHERE username = 'superadmin'), 'CREATE', 'work_orders', id,
   json_object('branchId', branch_id, 'clientId', client_id, 'workStatus', 'PENDING'), created_at
 FROM work_orders WHERE id BETWEEN 900001 AND 900090;
 

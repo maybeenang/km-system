@@ -9,8 +9,16 @@ import { mergeClientGroups } from "../../../web/src/lib/receivables";
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
   CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT, showroom_name TEXT);
-  CREATE TABLE users (id INTEGER PRIMARY KEY, is_active INTEGER NOT NULL, token_version INTEGER NOT NULL DEFAULT 0);
-  INSERT INTO users (id, is_active) VALUES (1, 1);
+  CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+  CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, username TEXT, phone TEXT, role_id INTEGER, is_active INTEGER NOT NULL, token_version INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE auth_sessions (id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER);
+  CREATE TABLE permissions (id INTEGER PRIMARY KEY, slug TEXT);
+  CREATE TABLE role_permissions (role_id INTEGER, permission_id INTEGER);
+  CREATE TABLE user_permissions (user_id INTEGER, permission_id INTEGER);
+  CREATE TABLE user_branches (user_id INTEGER, branch_id INTEGER);
+  INSERT INTO roles VALUES (1, 'owner');
+  INSERT INTO users (id, name, username, role_id, is_active) VALUES (1, 'Test', 'test', 1, 1);
+  INSERT INTO auth_sessions VALUES ('test-session', 1, 9999999999);
   CREATE TABLE work_orders (
     id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, branch_id INTEGER NOT NULL,
     plate_number TEXT NOT NULL, vehicle_info TEXT, payment_status TEXT NOT NULL,
@@ -47,6 +55,9 @@ const DB = {
     return {
       bind(...values: (string | number | null)[]) {
         return {
+          async first() {
+            return sqlite.prepare(query).get(...values) ?? null;
+          },
           async raw() {
             const statement = sqlite.prepare(query);
             statement.setReturnArrays(true);
@@ -59,9 +70,25 @@ const DB = {
 } as unknown as D1Database;
 const JWT_SECRET = "integration-test-secret";
 async function token(permissions: string[], branchIds = [1]) {
+  sqlite.exec(
+    "DELETE FROM permissions; DELETE FROM user_permissions; DELETE FROM user_branches",
+  );
+  const addPermission = sqlite.prepare(
+    "INSERT INTO permissions (id, slug) VALUES (?, ?)",
+  );
+  const addUserPermission = sqlite.prepare(
+    "INSERT INTO user_permissions VALUES (1, ?)",
+  );
+  permissions.forEach((permission, index) => {
+    addPermission.run(index + 1, permission);
+    addUserPermission.run(index + 1);
+  });
+  const addBranch = sqlite.prepare("INSERT INTO user_branches VALUES (1, ?)");
+  branchIds.forEach((id) => addBranch.run(id));
   return new SignJWT({
     sub: "1",
     type: "access",
+    sid: "test-session",
     tokenVersion: 0,
     username: "test",
     name: "Test",
@@ -90,7 +117,7 @@ describe("Grouped receivables API", () => {
       PERMISSIONS.WO_VIEW_PRICE,
     ]);
     const first = await request(
-      "/api/work-orders/receivables?limit=10",
+      "/api/work-orders/receivables?branchId=1&limit=10",
       access,
     );
     expect(first.status).toBe(200);
@@ -108,7 +135,7 @@ describe("Grouped receivables API", () => {
     ]);
     expect(page1.hasMore).toBe(true);
     const second = await request(
-      `/api/work-orders/receivables?limit=10&cursor=${page1.nextCursor}`,
+      `/api/work-orders/receivables?branchId=1&limit=10&cursor=${page1.nextCursor}`,
       access,
     );
     const page2 = (await second.json()) as ReceivablesPage;
@@ -124,7 +151,7 @@ describe("Grouped receivables API", () => {
       [3, 6, 16, 1600000],
     ]);
     const third = await request(
-      `/api/work-orders/receivables?limit=10&cursor=${page2.nextCursor}`,
+      `/api/work-orders/receivables?branchId=1&limit=10&cursor=${page2.nextCursor}`,
       access,
     );
     const page3 = (await third.json()) as ReceivablesPage;
@@ -160,7 +187,7 @@ describe("Grouped receivables API", () => {
       .prepare("UPDATE work_orders SET payment_status = 'LUNAS' WHERE id = ?")
       .run(ids[0]);
     const refreshed = await request(
-      "/api/work-orders/receivables?limit=10",
+      "/api/work-orders/receivables?branchId=1&limit=10",
       access,
     );
     const refreshedPage = (await refreshed.json()) as ReceivablesPage;
@@ -183,25 +210,19 @@ describe("Grouped receivables API", () => {
       "/api/work-orders/receivables?branchId=2",
       limited,
     );
-    expect(((await response.json()) as ReceivablesPage).data).toEqual([]);
+    expect(response.status).toBe(403);
     const hidden = await request(
-      "/api/work-orders/receivables?limit=1",
+      "/api/work-orders/receivables?branchId=1&limit=1",
       limited,
     );
     const group = ((await hidden.json()) as ReceivablesPage).data[0];
     expect(group.total).toBeNull();
     expect(group.workOrders[0].totalAmount).toBeNull();
     expect(
-      (await request("/api/work-orders/receivables?cursor=invalid", limited))
+      (await request("/api/work-orders/receivables?branchId=1&cursor=invalid", limited))
         .status,
     ).toBe(400);
     const noBranches = await token([PERMISSIONS.EXP_VIEW_ALL], []);
-    expect(
-      (
-        (await (
-          await request("/api/work-orders/receivables", noBranches)
-        ).json()) as ReceivablesPage
-      ).data,
-    ).toEqual([]);
+    expect((await request("/api/work-orders/receivables?branchId=1", noBranches)).status).toBe(403);
   });
 });

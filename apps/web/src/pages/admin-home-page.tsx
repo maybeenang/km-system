@@ -9,7 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { Lock, MapPin, Receipt, Tag } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
-import { useBranchesInfiniteQuery } from "@/hooks/use-branches";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { useProfitQuery } from "@/hooks/use-expenses";
 import {
   useReceivablesSummary,
@@ -23,7 +23,6 @@ import type { WorkOrderItem } from "@/services/work-order-service";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { BottomNav } from "@/components/layout/bottom-nav";
-import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 import { DashboardCharts } from "@/components/dashboard/dashboard-charts";
 
 export function AdminHomePage() {
@@ -33,21 +32,23 @@ export function AdminHomePage() {
   const [reassigningWo, setReassigningWo] = useState<WorkOrderItem | null>(
     null,
   );
-  const { data: branchPages } = useBranchesInfiniteQuery(50);
-  const branches = branchPages?.pages.flatMap((p) => p.data) ?? [];
-
-  const { params, setFilters } = useUrlFilters();
-  const selectedBranchId = positiveIdParam(params, "branchId");
+  const {
+    branches,
+    branchId: selectedBranchId,
+    setBranchId,
+    isLoading: loadingBranches,
+    isError: branchesError,
+  } = useBranchScope();
 
   const today = formatJakartaDate(new Date());
   const canViewReceivables = hasPermission(PERMISSIONS.EXP_VIEW_ALL);
   const receivables = useReceivablesSummary(
     selectedBranchId,
-    canViewReceivables,
+    canViewReceivables && !!selectedBranchId,
   );
   const { data: profit, isError: profitError } = useProfitQuery(
     selectedBranchId,
-    true,
+    !!selectedBranchId,
     {
       startDate: `${today.slice(0, 7)}-01`,
       endDate: today,
@@ -56,6 +57,7 @@ export function AdminHomePage() {
   const { data: rejectedPages } = useWorkOrdersInfiniteQuery(
     { branchId: selectedBranchId, workStatus: "REJECTED" },
     5,
+    !!selectedBranchId,
   );
   const rejectedWos = rejectedPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -85,17 +87,10 @@ export function AdminHomePage() {
         {/* Branch Selector */}
         {branches.length > 1 && (
           <Tabs
-            value={selectedBranchId?.toString() ?? "all"}
-            onValueChange={(value) =>
-              setFilters({
-                branchId: value === "all" ? undefined : Number(value),
-              })
-            }
+            value={selectedBranchId?.toString() ?? ""}
+            onValueChange={(value) => setBranchId(Number(value))}
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
-              <TabsTrigger value="all" className="shrink-0 flex-none">
-                Semua cabang
-              </TabsTrigger>
               {branches.map((branch) => (
                 <TabsTrigger
                   key={branch.id}
@@ -202,7 +197,17 @@ export function AdminHomePage() {
           </section>
         )}
 
-        <DashboardCharts branchId={selectedBranchId} />
+        {selectedBranchId ? (
+          <DashboardCharts branchId={selectedBranchId} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {loadingBranches
+              ? "Memuat cabang..."
+              : branchesError
+                ? "Gagal memuat cabang."
+                : "Tidak ada cabang tersedia."}
+          </p>
+        )}
 
         {/* Aksi Cepat */}
         <section className="space-y-2.5">

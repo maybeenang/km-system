@@ -4,6 +4,7 @@ import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
+import { requireBranchQuery } from "../middlewares/branch-query";
 import {
   createSettingKey,
   deleteSettingKey,
@@ -32,11 +33,22 @@ const upsertValueSchema = z.object({
 
 const settingsRoute = new Hono<AppEnv>();
 
+function canAccessBranch(user: AppEnv["Variables"]["user"], branchId: number) {
+  return user.roleName === "super-admin" || user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL) || user.branchIds.includes(branchId);
+}
+function parseBranch(raw: string | undefined) {
+  if (raw === undefined) return null;
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) return undefined;
+  return Number(raw);
+}
+
 settingsRoute.use("*", authMiddleware);
 
-settingsRoute.get("/", async (c) => {
+settingsRoute.get("/", requireBranchQuery, async (c) => {
   const branchIdParam = c.req.query("branchId");
-  const branchId = branchIdParam ? Number(branchIdParam) : null;
+  const branchId = parseBranch(branchIdParam);
+  if (branchId === undefined) return c.json({ error: "Cabang tidak valid" }, 400);
+  if (branchId !== null && !canAccessBranch(c.get("user"), branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
   const group = c.req.query("group")?.trim();
   const keysParam = c.req.query("keys")?.trim();
   const keysList = keysParam
@@ -47,20 +59,23 @@ settingsRoute.get("/", async (c) => {
   return c.json({ data: await listSettings(db, { branchId, group, keysList }) });
 });
 
-settingsRoute.get("/overrides", async (c) => {
+settingsRoute.get("/overrides", requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS), requireBranchQuery, async (c) => {
   const keysParam = c.req.query("keys")?.trim();
   const keysList = keysParam
     ? keysParam.split(",").map((k) => k.trim()).filter(Boolean)
     : null;
 
   const db = drizzle(c.env.DB);
-  return c.json({ data: await listSettingOverrides(db, keysList) });
+  const rows = await listSettingOverrides(db, keysList, Number(c.req.query("branchId")));
+  return c.json({ data: rows });
 });
 
-settingsRoute.get("/:key", async (c) => {
+settingsRoute.get("/:key", requireBranchQuery, async (c) => {
   const key = c.req.param("key");
   const branchIdParam = c.req.query("branchId");
-  const branchId = branchIdParam ? Number(branchIdParam) : null;
+  const branchId = parseBranch(branchIdParam);
+  if (branchId === undefined) return c.json({ error: "Cabang tidak valid" }, 400);
+  if (branchId !== null && !canAccessBranch(c.get("user"), branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
 
   const db = drizzle(c.env.DB);
   const data = await getSettingByKey(db, key, branchId);
@@ -90,6 +105,7 @@ settingsRoute.put(
   async (c) => {
     const { key, branchId = null, value } = c.req.valid("json");
     const user = c.get("user");
+    if (branchId !== null && !canAccessBranch(user, branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
     const db = drizzle(c.env.DB);
 
     const res = await upsertSettingValue(db, Number(user.sub), {
@@ -139,6 +155,7 @@ settingsRoute.delete(
       return c.json({ error: "Invalid branch ID" }, 400);
     }
     const user = c.get("user");
+    if (!canAccessBranch(user, branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
     const db = drizzle(c.env.DB);
 
     const res = await deleteSettingValue(db, Number(user.sub), {

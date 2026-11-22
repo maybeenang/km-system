@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `expenses_wo_income_unique_idx` ON `expenses` (`work_order_id`) WHERE "expenses"."work_order_id" IS NOT NULL AND "expenses"."type" = 'INCOME';

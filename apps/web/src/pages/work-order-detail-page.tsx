@@ -23,6 +23,7 @@ import {
 import { PhotoView } from "@/components/work-orders/photo-view";
 import { EditWorkOrderSheet } from "@/components/work-orders/edit-work-order-sheet";
 import { EditPriceSheet } from "@/components/work-orders/edit-price-sheet";
+import { EditPaymentSheet } from "@/components/work-orders/edit-payment-sheet";
 import { ReassignWorkOrderSheet } from "@/components/work-orders/reassign-work-order-sheet";
 import { ClientLink } from "@/components/clients/client-link";
 
@@ -45,6 +46,7 @@ export function WorkOrderDetailPage() {
   const { data: photos = [] } = useWorkOrderPhotosQuery(workOrderId);
   const [editing, setEditing] = useState(false);
   const [editingPrice, setEditingPrice] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(false);
   const [reassigning, setReassigning] = useState(false);
   const [settling, setSettling] = useState(false);
   const settlement = useSettleWorkOrderMutation(() => setSettling(false));
@@ -166,6 +168,10 @@ export function WorkOrderDetailPage() {
                     Tandai lunas
                   </Button>
                 )}
+              {wo.workStatus === "DONE" &&
+                (hasPermission(PERMISSIONS.WO_STATUS_HUTANG) || hasPermission(PERMISSIONS.WO_STATUS_LUNAS)) && (
+                  <Button type="button" variant="outline" onClick={() => setEditingPayment(true)}>Koreksi status pembayaran</Button>
+                )}
             </SurfaceCard>
             <SurfaceCard className="divide-y divide-border px-4">
               <div className="flex items-center justify-between gap-4 py-3 text-sm">
@@ -244,6 +250,7 @@ export function WorkOrderDetailPage() {
               workOrder={editingPrice ? wo : null}
               onClose={() => setEditingPrice(false)}
             />
+            <EditPaymentSheet workOrder={editingPayment ? wo : null} onClose={() => setEditingPayment(false)} />
             <ReassignWorkOrderSheet
               workOrder={reassigning ? wo : null}
               onClose={() => setReassigning(false)}

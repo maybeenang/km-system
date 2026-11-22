@@ -163,7 +163,8 @@ export async function deleteSettingKey(
 
 export async function listSettingOverrides(
   db: DrizzleD1Database,
-  keysList: string[] | null
+  keysList: string[] | null,
+  branchId: number,
 ) {
   const rows = await db
     .select({
@@ -173,7 +174,8 @@ export async function listSettingOverrides(
       updatedAt: settingValues.updatedAt,
     })
     .from(settingValues)
-    .innerJoin(settingKeys, eq(settingValues.settingKeyId, settingKeys.id));
+    .innerJoin(settingKeys, eq(settingValues.settingKeyId, settingKeys.id))
+    .where(eq(settingValues.branchId, branchId));
 
   return rows.filter(
     (r) =>

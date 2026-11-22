@@ -10,7 +10,7 @@ export function useEmployeeLocations(branchId?: number) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: 30_000,
-    enabled: userId !== undefined,
+    enabled: userId !== undefined && branchId !== undefined,
   });
 }
 

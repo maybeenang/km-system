@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PhotoInput } from "@/components/work-orders/photo-input";
+import { PaymentStatusInput } from "@/components/work-orders/payment-status-input";
 import { woClientTitle } from "@/lib/format";
 
 const completeWorkOrderSchema = z.object({
@@ -31,6 +32,7 @@ const completeWorkOrderSchema = z.object({
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
+  paymentStatus: z.enum(["NA", "HUTANG", "LUNAS"]),
 });
 
 type CompleteWorkOrderForm = z.infer<typeof completeWorkOrderSchema>;
@@ -53,6 +55,8 @@ export function CompleteWorkOrderSheet({
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
   const canEditPrice = hasPermission(PERMISSIONS.WO_EDIT_PRICE);
+  const canStatusHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
+  const canStatusLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
 
   // Keep the last non-null work order so the drawer stays mounted while closing.
   const [cachedWo, setCachedWo] = useState<WorkOrderItem | null>(workOrder);
@@ -70,7 +74,12 @@ export function CompleteWorkOrderSheet({
 
   const form = useForm<CompleteWorkOrderForm>({
     resolver: zodResolver(completeWorkOrderSchema),
-    defaultValues: { plateNumber: "", vehicleInfo: "", description: "" },
+    defaultValues: {
+      plateNumber: "",
+      vehicleInfo: "",
+      description: "",
+      paymentStatus: "NA",
+    },
   });
 
   useEffect(() => {
@@ -85,6 +94,7 @@ export function CompleteWorkOrderSheet({
         vehicleInfo: workOrder.vehicleInfo ?? "",
         description: workOrder.description ?? "",
         totalAmount: workOrder.totalAmount ?? 0,
+        paymentStatus: "NA",
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,6 +135,7 @@ export function CompleteWorkOrderSheet({
                 ? v.totalAmount
                 : undefined,
             workStatus: "DONE",
+            paymentStatus: v.paymentStatus,
           },
         });
       })
@@ -199,6 +210,23 @@ export function CompleteWorkOrderSheet({
                 min={0}
                 inputMode="numeric"
                 disabled={!canEditPrice}
+              />
+            )}
+            {(canStatusHutang || canStatusLunas) && (
+              <FormField
+                control={form.control}
+                name="paymentStatus"
+                label="Status pembayaran"
+                description="Lunas mencatat pemasukan pada hari pekerjaan diselesaikan."
+                renderInput={({ field }) => (
+                  <PaymentStatusInput
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    canHutang={canStatusHutang}
+                    canLunas={canStatusLunas}
+                  />
+                )}
               />
             )}
           </FieldGroup>

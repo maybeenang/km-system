@@ -217,23 +217,24 @@ export function EditWorkOrderSheet({
                   disabled={!canEditPrice}
                 />
               )}
-              {(canStatusHutang || canStatusLunas) && (
-                <FormField
-                  control={form.control}
-                  name="paymentStatus"
-                  label="Status pembayaran"
-                  description="Menandai Lunas otomatis mencatat transaksi masuk ke keuangan."
-                  renderInput={({ field }) => (
-                    <PaymentStatusInput
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      canHutang={canStatusHutang}
-                      canLunas={canStatusLunas}
-                    />
-                  )}
-                />
-              )}
+              {wo.workStatus === "DONE" &&
+                (canStatusHutang || canStatusLunas) && (
+                  <FormField
+                    control={form.control}
+                    name="paymentStatus"
+                    label="Status pembayaran"
+                    description="Menandai Lunas otomatis mencatat transaksi masuk ke keuangan."
+                    renderInput={({ field }) => (
+                      <PaymentStatusInput
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        canHutang={canStatusHutang}
+                        canLunas={canStatusLunas}
+                      />
+                    )}
+                  />
+                )}
             </FieldGroup>
           </BottomSheetForm>
 

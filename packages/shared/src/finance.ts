@@ -11,7 +11,7 @@ export const receivablesQuerySchema = paginationQuerySchema.extend({
       "Cursor tidak valid",
     )
     .optional(),
-  branchId: z.coerce.number().int().positive().optional(),
+  branchId: z.coerce.number().int().positive(),
 });
 
 export type ReceivableItem = {
@@ -84,7 +84,7 @@ export const financeRangeSchema = z
 
 export const financeFeedQuerySchema = financeRangeSchema.and(
   z.object({
-    branchId: z.coerce.number().int().positive().optional(),
+    branchId: z.coerce.number().int().positive(),
     type: z.enum(["INCOME", "EXPENSE"]).optional(),
     limit: paginationQuerySchema.shape.limit,
     cursor: z

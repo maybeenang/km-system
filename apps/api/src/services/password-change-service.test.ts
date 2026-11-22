@@ -55,7 +55,15 @@ const sender = {
 
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT NOT NULL, token_version INTEGER DEFAULT 0 NOT NULL, is_active INTEGER NOT NULL);
+  sqlite.exec(`CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    INSERT INTO roles VALUES (1, 'owner');
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT DEFAULT 'Test', username TEXT DEFAULT 'test', phone TEXT, role_id INTEGER DEFAULT 1, email TEXT, password_hash TEXT NOT NULL, token_version INTEGER DEFAULT 0 NOT NULL, is_active INTEGER NOT NULL);
+    CREATE TABLE auth_sessions (id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER);
+    INSERT INTO auth_sessions VALUES ('test-session', 1, 9999999999);
+    CREATE TABLE permissions (id INTEGER PRIMARY KEY, slug TEXT);
+    CREATE TABLE role_permissions (role_id INTEGER, permission_id INTEGER);
+    CREATE TABLE user_permissions (user_id INTEGER, permission_id INTEGER);
+    CREATE TABLE user_branches (user_id INTEGER, branch_id INTEGER);
     CREATE TABLE password_change_challenges (user_id INTEGER PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, password_hash_at_issue TEXT, expires_at INTEGER NOT NULL, sent_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER);
     CREATE TABLE password_recovery_rate_limits (key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL);`);
@@ -168,6 +176,7 @@ describe("password change verification", () => {
     const token = await new SignJWT({
       sub: "1",
       type: "access",
+      sid: "test-session",
       tokenVersion: 0,
       username: "test",
       name: "Test",

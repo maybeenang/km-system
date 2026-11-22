@@ -5,6 +5,32 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { branchService } from "@/services/branch-service";
+import { useAuthStore } from "@/stores/auth-store";
+
+export function useAllBranchesQuery() {
+  const user = useAuthStore((state) => state.user);
+  return useQuery({
+    queryKey: [
+      "branches",
+      "all",
+      user?.id,
+      user?.roleName,
+      user?.branchIds,
+      user?.permissions,
+    ],
+    enabled: !!user,
+    queryFn: async () => {
+      const branches = [];
+      let cursor: number | undefined;
+      do {
+        const page = await branchService.list(cursor, 100);
+        branches.push(...page.data);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+      return branches;
+    },
+  });
+}
 
 export function useBranchQuery(id: number) {
   return useQuery({

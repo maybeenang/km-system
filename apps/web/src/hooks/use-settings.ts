@@ -1,17 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { settingsService } from "@/services/settings-service";
 
-export function useSettingsQuery() {
+export function useSettingsQuery(branchId?: number) {
   return useQuery({
-    queryKey: ["settings"],
-    queryFn: settingsService.getAll,
-  });
-}
-
-export function useSettingOverridesQuery() {
-  return useQuery({
-    queryKey: ["settings", "overrides"],
-    queryFn: settingsService.getOverrides,
+    queryKey: ["settings", "list", branchId],
+    enabled: branchId !== undefined,
+    queryFn: () => settingsService.getAll(branchId!),
   });
 }
 

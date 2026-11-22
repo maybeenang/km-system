@@ -26,7 +26,7 @@ export function ClosingsPanel({
   const closings = useClosings(branchId);
   const issues = useClosingIssues(branchId);
   const branchName =
-    branches.find((branch) => branch.id === branchId)?.name ?? "Semua cabang";
+    branches.find((branch) => branch.id === branchId)?.name ?? "Cabang";
   return (
     <section className="flex flex-col gap-4">
       <CurrentPeriodOverview branchId={branchId} branchName={branchName} />
@@ -78,7 +78,6 @@ export function ClosingsPanel({
             )
           }
         >
-          <NativeSelectOption value="">Semua cabang</NativeSelectOption>
           {branches.map((branch) => (
             <NativeSelectOption key={branch.id} value={branch.id}>
               {branch.name}

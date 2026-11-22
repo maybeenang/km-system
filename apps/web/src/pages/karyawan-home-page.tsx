@@ -5,6 +5,7 @@ import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { useLocationTrackingStore } from "@/stores/location-tracking-store";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getApiErrorMessage } from "@/lib/error";
@@ -20,6 +21,7 @@ import {
   useWorkOrdersInfiniteQuery,
 } from "@/hooks/use-work-orders";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/bottom-nav";
@@ -34,28 +36,47 @@ import type { WorkOrderItem } from "@/services/work-order-service";
 export function KaryawanHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const branchScope = useBranchScope();
   const trackingState = useLocationTrackingStore((s) => s.state);
   const { data: attendance } = useAttendanceMeQuery();
   const checkInMutation = useCheckInMutation();
   const pauseMutation = usePauseMutation();
   const checkOutMutation = useCheckOutMutation();
   const acceptWoMutation = useAcceptWorkOrderMutation();
-  const completedSummary = useMyCompletedWorkOrdersSummary(user?.id);
+  const completedSummary = useMyCompletedWorkOrdersSummary(
+    user?.id,
+    branchScope.branchId,
+  );
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
   const [detailWoId, setDetailWoId] = useState<number | null>(null);
 
   const { data: assignedPages } = useWorkOrdersInfiniteQuery(
-    { workStatus: "PENDING", assignedTo: user?.id },
+    {
+      workStatus: "PENDING",
+      assignedTo: user?.id,
+      branchId: branchScope.branchId,
+    },
     10,
+    !!branchScope.branchId,
   );
   const { data: doingPages } = useWorkOrdersInfiniteQuery(
-    { workStatus: "DOING", assignedTo: user?.id },
+    {
+      workStatus: "DOING",
+      assignedTo: user?.id,
+      branchId: branchScope.branchId,
+    },
     10,
+    !!branchScope.branchId,
   );
   const { data: donePages } = useWorkOrdersInfiniteQuery(
-    { workStatus: "DONE", assignedTo: user?.id },
+    {
+      workStatus: "DONE",
+      assignedTo: user?.id,
+      branchId: branchScope.branchId,
+    },
     10,
+    !!branchScope.branchId,
   );
 
   const assignedWos = assignedPages?.pages.flatMap((p) => p.data) ?? [];
@@ -95,6 +116,24 @@ export function KaryawanHomePage() {
             {getInitials(user.name)}
           </button>
         </header>
+        {branchScope.branches.length > 1 && (
+          <Tabs
+            value={String(branchScope.branchId ?? "")}
+            onValueChange={(value) => branchScope.setBranchId(Number(value))}
+          >
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              {branchScope.branches.map((branch) => (
+                <TabsTrigger
+                  key={branch.id}
+                  value={String(branch.id)}
+                  className="shrink-0 flex-none"
+                >
+                  {branch.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
 
         {/* Attendance Card */}
         <SurfaceCard

@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { useClientQuery, useDeleteClientMutation } from "@/hooks/use-clients";
 import { useWorkOrdersInfiniteQuery } from "@/hooks/use-work-orders";
+import { useBranchScope } from "@/hooks/use-branch-scope";
 import { formatDate, formatRupiah, getInitials } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { useAuthStore } from "@/stores/auth-store";
@@ -16,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function ClientDetailPage() {
   const rawId = Number(useParams().id);
@@ -41,10 +43,11 @@ export function ClientDetailPage() {
   const canDelete = hasPermission(PERMISSIONS.CMS_MANAGE_ACCESS);
   const [editing, setEditing] = useState(false);
   const client = useClientQuery(id);
+  const branchScope = useBranchScope();
   const history = useWorkOrdersInfiniteQuery(
-    { clientId: id },
+    { clientId: id, branchId: branchScope.branchId },
     20,
-    id !== undefined && Boolean(client.data),
+    id !== undefined && Boolean(client.data) && !!branchScope.branchId,
   );
   const remove = useDeleteClientMutation(() => navigate("/clients"));
   const workOrders = history.data?.pages.flatMap((page) => page.data) ?? [];
@@ -117,6 +120,26 @@ export function ClientDetailPage() {
                 <p className="text-sm text-muted-foreground">
                   Hanya pekerjaan yang dapat kamu akses.
                 </p>
+                {branchScope.branches.length > 1 && (
+                  <Tabs
+                    value={String(branchScope.branchId ?? "")}
+                    onValueChange={(value) =>
+                      branchScope.setBranchId(Number(value))
+                    }
+                  >
+                    <TabsList className="max-w-full justify-start overflow-x-auto">
+                      {branchScope.branches.map((branch) => (
+                        <TabsTrigger
+                          key={branch.id}
+                          value={String(branch.id)}
+                          className="shrink-0 flex-none"
+                        >
+                          {branch.name}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                )}
               </div>
               {history.isLoading ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">

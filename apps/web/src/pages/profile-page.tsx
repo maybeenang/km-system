@@ -46,7 +46,7 @@ export function ProfilePage() {
   if (!user) return null;
 
   const branchLabel = hasPermission(PERMISSIONS.BRANCH_VIEW_ALL)
-    ? "Semua cabang"
+    ? "Akses seluruh cabang"
     : user.branchIds.length > 0
       ? `Cabang ${user.branchIds.join(", ")}`
       : "Belum ada cabang";
