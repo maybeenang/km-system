@@ -45,10 +45,6 @@ INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
 INSERT OR IGNORE INTO branches (id, name) VALUES
   (1, 'Cabang Pusat');
 
--- Seed Default Client
-INSERT OR IGNORE INTO clients (id, name, phone, address) VALUES
-  (1, 'Pelanggan Umum', '-', '-');
-
 -- Seed Default Super Admin (password: password123)
 INSERT OR IGNORE INTO users (name, username, phone, password_hash, role_id, is_active)
   SELECT 'Super Admin', 'superadmin', '081234567890', '$2a$10$jCDOG0e6axWMyTcpqO6Th.AWb90UivFnfSAU9gTYlWz7KGvW8UdJy', id, 1
@@ -66,12 +62,3 @@ INSERT OR IGNORE INTO setting_keys (key, label, type, "group", default_value, de
   ('tracking_interval_minutes', 'Interval kirim lokasi (menit)', 'number', 'pelacakan_lokasi', '5', 'Interval pengiriman titik GPS karyawan saat check-in', 1, 0),
   ('damage_types', 'Jenis kerusakan', 'json', 'pekerjaan', '["Jarum mati","Panel / LCD mati","Odometer / kalibrasi"]', 'Opsi jenis kerusakan spidometer', 1, 0),
   ('expense_categories', 'Kategori pengeluaran', 'json', 'keuangan', '["BBM & transport","Sparepart","Operasional"]', 'Opsi kategori pengeluaran kas', 1, 0);
-
--- Seed base_price override per branch (each branch has its own base price)
-INSERT OR IGNORE INTO setting_values (setting_key_id, branch_id, value)
-  SELECT id, 1, '150000' FROM setting_keys WHERE key = 'base_price'
-  AND NOT EXISTS (
-    SELECT 1 FROM setting_values
-    WHERE setting_key_id = (SELECT id FROM setting_keys WHERE key = 'base_price')
-      AND branch_id = 1
-  );

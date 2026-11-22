@@ -20,10 +20,7 @@ describe("fresh database migrations and seed", () => {
       expect(sqlite.prepare("SELECT u.is_active, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.username='superadmin'").get()).toMatchObject({ is_active: 1, role: "super-admin" });
       expect(sqlite.prepare("SELECT count(*) AS n FROM permissions").get()?.n).toBe(14);
       expect(sqlite.prepare("SELECT count(*) AS n FROM user_branches ub JOIN users u ON u.id=ub.user_id WHERE u.username='superadmin' AND ub.branch_id=1").get()?.n).toBe(1);
-      const demo = readFileSync(new URL("./seed-demo.sql", import.meta.url), "utf8");
-      sqlite.exec(demo); sqlite.exec(demo);
-      expect(sqlite.prepare("SELECT count(*) AS n FROM work_orders WHERE id BETWEEN 900001 AND 900090").get()?.n).toBe(90);
-      expect(sqlite.prepare("SELECT count(*) AS n FROM work_orders w JOIN users u ON u.id=w.created_by WHERE w.id BETWEEN 900001 AND 900090 AND u.username <> 'superadmin'").get()?.n).toBe(0);
+      expect(sqlite.prepare("SELECT count(*) AS n FROM clients WHERE id <> 88").get()?.n).toBe(0);
       expect(sqlite.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally { sqlite.close(); }
   });

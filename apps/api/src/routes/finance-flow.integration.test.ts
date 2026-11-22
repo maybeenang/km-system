@@ -29,6 +29,7 @@ beforeEach(() => {
   const directory = new URL("../../drizzle/", import.meta.url);
   for (const file of readdirSync(directory).filter((name: string) => /^\d+.*\.sql$/.test(name)).sort()) sqlite.exec(readFileSync(new URL(file, directory), "utf8"));
   sqlite.exec(readFileSync(new URL("../db/seed.sql", import.meta.url), "utf8"));
+  sqlite.exec("INSERT INTO clients(id,name) VALUES (1,'Client test')");
   userId = Number(sqlite.prepare("SELECT id FROM users WHERE username='superadmin'").get()?.id);
   sqlite.prepare("INSERT INTO auth_sessions(id,user_id,expires_at) VALUES('session',?,9999999999)").run(userId);
   db = { prepare: (sql: string) => statement(sql), batch: async (items: Array<{execute(): unknown}>) => {

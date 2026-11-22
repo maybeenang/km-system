@@ -1,5 +1,11 @@
 # PROGRESS.md — bengkel-erp
 
+## Reset database lokal — 22 November 2026
+
+- Commit `cf7c011` menyimpan perbaikan pemilih referensi dan ringkasan alokasi pada tab Tutup buku.
+- Database D1 lokal dikosongkan dan seluruh 23 migrasi diterapkan kembali, lalu seed dasar dijalankan. Tersisa satu cabang awal, akun `superadmin`, identitas sistem nonaktif, peran, 14 permission, dan pengaturan default. Pelanggan, WO, transaksi, arsip, konfigurasi alokasi, absensi, dan audit kosong. Foreign key valid; tidak ada database remote yang diubah.
+- Seed pelanggan contoh, override harga yang duplikatif, serta seed dan perintah demo dihapus dan disimpan dalam commit perubahan seed. Password awal akun development `superadmin` adalah `password123`. Test API 82 kasus dan typecheck API lulus setelah perubahan seed. Catatan audit data lama di bawah merupakan riwayat sebelum reset.
+
 ## Rencana — alokasi harian per cabang
 
 - Tab Tutup buku menampilkan total bulan berjalan untuk setiap kolom dan kantong alokasi berdasarkan cabang aktif, di samping ringkasan kas. Nilai kantong adalah pengelompokan dan alokasi tidak dicatat sebagai transaksi kas.
