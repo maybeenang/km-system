@@ -12,7 +12,7 @@
 - Hilangkan pilihan semua cabang di seluruh aplikasi dan gunakan konteks satu cabang untuk tampilan/data yang relevan. **Pengecualian: check-in karyawan tetap satu aksi tanpa memilih cabang dan tetap mencatat seluruh cabang yang terkait.** Akses cabang tetap ditegakkan di API.
 - WO yang belum `DONE` tidak boleh ditetapkan `HUTANG`/`LUNAS`; penyelesaian dapat sekaligus menetapkan `LUNAS`. Pembatalan pelunasan pada periode terbuka membatalkan pemasukan sebelumnya; pelunasan ulang memakai tanggal baru. Penyesuaian harus menjaga arsip tertutup dan mendukung pelunasan piutang lintas bulan.
 
-Commit terakhir: `5a80b5d` — rencana alokasi harian dan konteks cabang. Implementasi belum selesai.
+Commit rencana: `5a80b5d` — rencana alokasi harian dan konteks cabang. Implementasi: `f006265` — alokasi harian dan konteks cabang.
 
 Commit sebelumnya: `aad7772` — snapshot tutup buku, retry transaksi, permission, dan PWA.
 
