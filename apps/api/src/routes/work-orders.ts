@@ -39,7 +39,12 @@ import type { AppEnv, JwtUserPayload } from "../types/env";
 const createWoSchema = z.object({
   branchId: z.coerce.number().int().positive(),
   clientId: z.coerce.number().int().positive(),
-  plateNumber: z.string().trim().min(1),
+  plateNumber: z
+    .string()
+    .trim()
+    .transform((value) => (value.length > 0 ? value : null))
+    .optional()
+    .nullable(),
   vehicleInfo: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -48,7 +53,12 @@ const createWoSchema = z.object({
 });
 
 const updateWoSchema = z.object({
-  plateNumber: z.string().trim().min(1).optional(),
+  plateNumber: z
+    .string()
+    .trim()
+    .transform((value) => (value.length > 0 ? value : null))
+    .optional()
+    .nullable(),
   vehicleInfo: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   totalAmount: z.number().int().min(0).optional(),
@@ -303,6 +313,17 @@ woRoute.post("/", async (c) => {
   }
 
   const access = workOrderAccess(user);
+  const plateNumber = input.plateNumber ?? null;
+  const isAssignFlow = Boolean(
+    input.assignedTo && input.assignedTo !== access.userId,
+  );
+  if (!isAssignFlow && !plateNumber) {
+    return c.json(
+      { error: "Plat nomor wajib diisi untuk laporan langsung" },
+      400,
+    );
+  }
+  const normalizedInput = { ...input, plateNumber };
   if (input.paymentStatus && input.paymentStatus !== "NA") {
     if (input.assignedTo && input.assignedTo !== access.userId)
       return c.json(
@@ -363,12 +384,12 @@ woRoute.post("/", async (c) => {
       ),
     );
     requestHash = await hash(
-      new TextEncoder().encode(JSON.stringify({ input, photoHashes }))
+      new TextEncoder().encode(JSON.stringify({ input: normalizedInput, photoHashes }))
         .buffer as ArrayBuffer,
     );
   }
 
-  const res = await createWorkOrder(db, storage, input, files, {
+  const res = await createWorkOrder(db, storage, normalizedInput, files, {
     userId: Number(user.sub),
     ...getWoUserFlags(user),
     requestKey,
@@ -506,6 +527,7 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
       closingId: workOrders.closingId,
       assignedTo: workOrders.assignedTo,
       createdBy: workOrders.createdBy,
+      plateNumber: workOrders.plateNumber,
       workStatus: workOrders.workStatus,
       paymentStatus: workOrders.paymentStatus,
     })
@@ -513,6 +535,21 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
     .where(eq(workOrders.id, id))
     .limit(1);
   if (!existing) return c.json({ error: "Work order not found" }, 404);
+  const nextPlateNumber =
+    body.plateNumber !== undefined ? body.plateNumber : existing.plateNumber;
+  if (body.workStatus === "DONE" && !nextPlateNumber) {
+    return c.json(
+      { error: "Plat nomor wajib diisi untuk menyelesaikan pekerjaan" },
+      400,
+    );
+  }
+  if (
+    existing.workStatus === "DONE" &&
+    existing.plateNumber &&
+    body.plateNumber === null
+  ) {
+    return c.json({ error: "Plat nomor wajib diisi" }, 400);
+  }
   if (
     user.roleName !== "super-admin" &&
     !user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL) &&

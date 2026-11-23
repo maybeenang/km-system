@@ -89,7 +89,7 @@ export type WorkOrderPhoto = {
 export type WorkOrderCreatePayload = {
   branchId: number;
   clientId: number;
-  plateNumber: string;
+  plateNumber?: string | null;
   vehicleInfo?: string | null;
   description?: string | null;
   totalAmount?: number;
@@ -98,7 +98,7 @@ export type WorkOrderCreatePayload = {
 };
 
 export type WorkOrderUpdatePayload = {
-  plateNumber?: string;
+  plateNumber?: string | null;
   vehicleInfo?: string | null;
   description?: string | null;
   totalAmount?: number;
@@ -176,7 +176,7 @@ export const workOrderService = {
       const form = new FormData();
       form.append("branchId", String(payload.branchId));
       form.append("clientId", String(payload.clientId));
-      form.append("plateNumber", payload.plateNumber);
+      if (payload.plateNumber) form.append("plateNumber", payload.plateNumber);
       if (payload.vehicleInfo) form.append("vehicleInfo", payload.vehicleInfo);
       if (payload.description) form.append("description", payload.description);
       if (payload.totalAmount !== undefined)

@@ -33,7 +33,7 @@ import { PhotoInput } from "@/components/work-orders/photo-input";
 import { woClientTitle } from "@/lib/format";
 
 const editWorkOrderSchema = z.object({
-  plateNumber: z.string().trim().min(1, "Plat nomor wajib diisi"),
+  plateNumber: z.string().optional(),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -99,6 +99,7 @@ export function EditWorkOrderSheet({
 
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
   const afterPhotos = photos.filter((p) => p.type === "AFTER");
+  const plateRequired = Boolean(wo && wo.workStatus === "DONE" && wo.plateNumber);
 
   return (
     <BottomSheet
@@ -160,11 +161,16 @@ export function EditWorkOrderSheet({
 
           <BottomSheetForm
             id="edit-wo-form"
-            onSubmit={form.handleSubmit((v) =>
+            onSubmit={form.handleSubmit((v) => {
+              const trimmedPlate = v.plateNumber?.trim() ?? "";
+              if (plateRequired && !trimmedPlate) {
+                form.setError("plateNumber", { message: "Plat nomor wajib diisi" });
+                return;
+              }
               updateMutation.mutate({
                 id: wo.id,
                 payload: {
-                  plateNumber: v.plateNumber.trim(),
+                  plateNumber: trimmedPlate || null,
                   vehicleInfo: v.vehicleInfo?.trim()
                     ? v.vehicleInfo.trim()
                     : null,
@@ -179,15 +185,15 @@ export function EditWorkOrderSheet({
                       ? v.paymentStatus
                       : undefined,
                 },
-              }),
-            )}
+              });
+            })}
           >
             <FieldGroup className="gap-4">
               <FormField
                 control={form.control}
                 name="plateNumber"
                 label="Plat nomor"
-                required
+                required={plateRequired}
                 placeholder="B 1234 ABC"
               />
               <FormField

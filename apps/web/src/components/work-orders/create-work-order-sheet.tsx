@@ -43,7 +43,7 @@ const createWorkOrderSchema = z.object({
   assignedTo: z
     .union([z.coerce.number().int().positive(), z.literal("")])
     .optional(),
-  plateNumber: z.string().trim().min(1, "Plat nomor wajib diisi"),
+  plateNumber: z.string().optional(),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -79,7 +79,7 @@ export function CreateWorkOrderSheet({
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
   const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
-  const [selfReport, setSelfReport] = useState(true);
+  const [selfReport, setSelfReport] = useState(!canAssign);
   const [showCreateClient, setShowCreateClient] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const debouncedClientSearch = useDebouncedValue(clientSearch);
@@ -126,9 +126,9 @@ export function CreateWorkOrderSheet({
       setClientSearch("");
       setAfterFile(null);
       setAfterPhotoError(null);
-      setSelfReport(true);
+      setSelfReport(!canAssign);
     }
-  }, [open, form, activeBranchId]);
+  }, [open, form, activeBranchId, canAssign]);
 
   useEffect(() => {
     if (open && canViewPrice && basePriceSetting?.value && !form.getFieldState("totalAmount").isDirty)
@@ -159,6 +159,11 @@ export function CreateWorkOrderSheet({
       form.setError("assignedTo", { message: "Pilih karyawan penerima tugas" });
       return;
     }
+    const trimmedPlate = v.plateNumber?.trim() ?? "";
+    if (!isAssignFlow && !trimmedPlate) {
+      form.setError("plateNumber", { message: "Plat nomor wajib diisi" });
+      return;
+    }
     // Client-side guard: self report requires an after photo (BE validates too).
     if (!isAssignFlow && !afterFile) {
       setAfterPhotoError("Laporan langsung wajib menyertakan foto after");
@@ -168,7 +173,7 @@ export function CreateWorkOrderSheet({
     const payload = {
       branchId: v.branchId,
       clientId: v.clientId,
-      plateNumber: v.plateNumber.trim(),
+      plateNumber: trimmedPlate || null,
       vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
       description: v.description?.trim() ? v.description.trim() : null,
       totalAmount: canViewPrice && canEditPrice ? v.totalAmount : undefined,
@@ -283,6 +288,7 @@ export function CreateWorkOrderSheet({
                     form.setValue("assignedTo", "");
                     form.clearErrors("assignedTo");
                   } else {
+                    form.clearErrors("plateNumber");
                     setAfterPhotoError(null);
                   }
                 }}
@@ -343,7 +349,7 @@ export function CreateWorkOrderSheet({
             control={form.control}
             name="plateNumber"
             label="Plat nomor"
-            required
+            required={!isAssignFlow}
             placeholder="B 1234 ABC"
           />
           <FormField

@@ -1,5 +1,12 @@
 # PROGRESS.md — bengkel-erp
 
+## Penyesuaian penugasan pekerjaan (plat nomor opsional & default switch) — 23 November 2026
+
+- Input `plateNumber` saat membuat pekerjaan dengan penugasan (`assignedTo` ke user lain) dan saat mengedit pekerjaan yang belum `DONE` dibuat opsional di API (`apps/api/src/routes/work-orders.ts`, `apps/api/src/services/work-order-service.ts`) maupun web (`CreateWorkOrderSheet`, `EditWorkOrderSheet`), sementara laporan langsung dan penyelesaian ke `DONE` tetap mewajibkan plat nomor.
+- Pada `CreateWorkOrderSheet`, switch `Untuk diri sendiri` kini default `false` untuk user dengan izin `wo-assign` sehingga modal langsung membuka mode penugasan.
+- Typecheck (`shared`, `api`, `web`), suite test API (`vitest run`), dan suite test web (`vitest run`) lulus setelah perubahan.
+- Perubahan plat nomor opsional saat penugasan dan default switch `Untuk diri sendiri` (`false`) telah di-commit bersama.
+
 ## Penyesuaian alokasi migrasi & infinite scroll Keuangan — 23 November 2026
 
 - Database D1 lokal di-rollback ke snapshot beku (`node apps/api/scripts/db-snapshot.mjs restore`), konfigurasi alokasi di `apps/api/.private/migration-config.json` disesuaikan (**Bitung**: mengecualikan `karyawan` & `bensin` dan menghitung ulang rumus turunannya; **Jakarta (Repan)**: mengecualikan `bensin` pada `2025-08` dan menghitung ulang `yayan`; **Bekasi (Eboy)**: tetap), lalu migrasi diterapkan ulang ke D1 lokal (`--apply-local`). `PRAGMA integrity_check` = `ok`, `PRAGMA foreign_key_check` kosong.

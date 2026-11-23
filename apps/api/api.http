@@ -260,6 +260,7 @@ GET {{baseUrl}}/api/work-orders?branchId=1&receivable=true&limit=20
 Authorization: Bearer {{token}}
 
 ### Work Orders - Assign to another active employee in accessible branch (requires wo-assign) -> PENDING
+# plateNumber is optional during assignment (required later when completing to DONE).
 # Reuse the same UUID only when retrying this exact request. A replay returns 200; a changed payload returns 409.
 POST {{baseUrl}}/api/work-orders
 Authorization: Bearer {{token}}

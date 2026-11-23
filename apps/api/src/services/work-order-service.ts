@@ -37,7 +37,7 @@ import { getBasePrice } from "./settings-service";
 export type WorkOrderCreateInput = {
   branchId: number;
   clientId: number;
-  plateNumber: string;
+  plateNumber?: string | null;
   vehicleInfo?: string | null;
   description?: string | null;
   totalAmount?: number;
@@ -406,7 +406,7 @@ export async function createWorkOrder(
       requestKey: ctx.requestKey ?? null,
       requestHash: ctx.requestHash ?? null,
       assignedTo,
-      plateNumber: input.plateNumber,
+      plateNumber: input.plateNumber ?? null,
       vehicleInfo: input.vehicleInfo ?? null,
       description: input.description ?? null,
       totalAmount,
@@ -442,7 +442,7 @@ export async function createWorkOrder(
   const auditPayload = JSON.stringify({
     branchId: input.branchId,
     clientId: input.clientId,
-    plateNumber: input.plateNumber,
+    plateNumber: input.plateNumber ?? null,
     assignedTo,
     workStatus: isSelfReport ? "DONE" : "PENDING",
     totalAmount,
@@ -495,7 +495,9 @@ export async function createWorkOrder(
           createdBy: ctx.userId,
           workOrderId: woId,
           type: "INCOME",
-          title: sql`'Pembayaran WO #' || ${woId} || ' (' || ${input.plateNumber} || ')'`,
+          title: input.plateNumber
+            ? sql`'Pembayaran WO #' || ${woId} || ' (' || ${input.plateNumber} || ')'`
+            : sql`'Pembayaran WO #' || ${woId}`,
           amount: totalAmount,
           transactionDate: sql`(SELECT date(completed_at, '+7 hours') FROM work_orders WHERE id = ${woId})`,
         });
@@ -588,7 +590,7 @@ export async function updateWorkOrder(
   userId: number,
   canViewPrice: boolean,
   body: {
-    plateNumber?: string;
+    plateNumber?: string | null;
     vehicleInfo?: string | null;
     description?: string | null;
     totalAmount?: number;

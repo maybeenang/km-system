@@ -274,4 +274,88 @@ describe("finance flow on migrated database", () => {
       }),
     ]);
   });
+
+  it("allows optional plateNumber when assigning a work order and requires it on DONE", async () => {
+    const access = await token();
+    const techId = Number(
+      sqlite
+        .prepare(
+          "INSERT INTO users(name,username,password_hash,role_id,is_active) VALUES('Teknisi','teknisi','hash',1,1) RETURNING id",
+        )
+        .get()?.id,
+    );
+    sqlite
+      .prepare("INSERT INTO user_branches(user_id,branch_id) VALUES(?,1)")
+      .run(techId);
+    sqlite
+      .prepare("INSERT INTO auth_sessions(id,user_id,expires_at) VALUES('tech-session',?,9999999999)")
+      .run(techId);
+    const techAccess = await new SignJWT({
+      sub: String(techId),
+      sid: "tech-session",
+      type: "access",
+      tokenVersion: 0,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode(secret));
+
+    const assignRes = await request(
+      "/api/work-orders",
+      access,
+      json("POST", { branchId: 1, clientId: 1, assignedTo: techId }),
+    );
+    expect(assignRes.status).toBe(201);
+    const assigned = (await assignRes.json()) as {
+      data: { id: number; plateNumber: string | null; workStatus: string };
+    };
+    expect(assigned.data).toMatchObject({
+      plateNumber: null,
+      workStatus: "PENDING",
+    });
+
+    const editPendingRes = await request(
+      `/api/work-orders/${assigned.data.id}`,
+      access,
+      json("PATCH", { plateNumber: null, description: "Tanpa plat dulu" }),
+    );
+    expect(editPendingRes.status).toBe(200);
+
+    expect(
+      (
+        await request(`/api/work-orders/${assigned.data.id}/accept`, techAccess, {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(200);
+
+    const form = new FormData();
+    form.append("type", "AFTER");
+    form.append("photo", new File([new Uint8Array([1, 2, 3])], "after.jpg", { type: "image/jpeg" }));
+    expect(
+      (
+        await request(`/api/work-orders/${assigned.data.id}/photos`, techAccess, {
+          method: "POST",
+          body: form,
+        })
+      ).status,
+    ).toBe(201);
+
+    const missingPlateDone = await request(
+      `/api/work-orders/${assigned.data.id}`,
+      techAccess,
+      json("PATCH", { workStatus: "DONE" }),
+    );
+    expect(missingPlateDone.status).toBe(400);
+
+    const doneWithPlate = await request(
+      `/api/work-orders/${assigned.data.id}`,
+      techAccess,
+      json("PATCH", { workStatus: "DONE", plateNumber: "B 9999 XY" }),
+    );
+    expect(doneWithPlate.status).toBe(200);
+    expect(
+      ((await doneWithPlate.json()) as { data: { plateNumber: string; workStatus: string } }).data,
+    ).toMatchObject({ plateNumber: "B 9999 XY", workStatus: "DONE" });
+  });
 });
