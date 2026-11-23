@@ -1,7 +1,8 @@
 import { getInitials } from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play } from "lucide-react";
+import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play, Plus } from "lucide-react";
+import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
@@ -27,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { RejectWorkOrderSheet } from "@/components/work-orders/reject-work-order-sheet";
 import { CompleteWorkOrderSheet } from "@/components/work-orders/complete-work-order-sheet";
+import { CreateWorkOrderSheet } from "@/components/work-orders/create-work-order-sheet";
 import { PaymentStatusBadge } from "@/components/work-orders/wo-badges";
 import { WoDetailSheet } from "@/components/work-orders/wo-detail-sheet";
 import { WorkOrderListItem } from "@/components/work-orders/work-order-list-item";
@@ -36,6 +38,7 @@ import type { WorkOrderItem } from "@/services/work-order-service";
 export function KaryawanHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const canCreate = useAuthStore((s) => s.hasPermission(PERMISSIONS.WO_CREATE));
   const branchScope = useBranchScope();
   const trackingState = useLocationTrackingStore((s) => s.state);
   const { data: attendance } = useAttendanceMeQuery();
@@ -50,6 +53,7 @@ export function KaryawanHomePage() {
   const [rejectingWo, setRejectingWo] = useState<WorkOrderItem | null>(null);
   const [completingWo, setCompletingWo] = useState<WorkOrderItem | null>(null);
   const [detailWoId, setDetailWoId] = useState<number | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const { data: assignedPages } = useWorkOrdersInfiniteQuery(
     {
@@ -290,6 +294,13 @@ export function KaryawanHomePage() {
           </div>
         </SurfaceCard>
 
+        {canCreate && branchScope.branchId && (
+          <Button type="button" size="lg" className="w-full" onClick={() => setCreateOpen(true)}>
+            <Plus />
+            Tambah pekerjaan
+          </Button>
+        )}
+
         {/* Tugas: menunggu konfirmasi + sedang dikerjakan (hidden when empty) */}
         {taskCount > 0 && (
           <section className="space-y-3">
@@ -390,6 +401,8 @@ export function KaryawanHomePage() {
       </div>
 
       <BottomNav />
+
+      <CreateWorkOrderSheet open={createOpen} onOpenChange={setCreateOpen} branchId={branchScope.branchId} />
 
       <RejectWorkOrderSheet
         workOrder={rejectingWo}

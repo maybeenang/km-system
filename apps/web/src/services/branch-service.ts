@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 export type Branch = {
   id: number;
   name: string;
+  sortOrder: number;
   createdAt: string;
 };
 
@@ -18,7 +19,7 @@ export const branchService = {
     api
       .post<{ data: Branch }>("/api/branches", payload)
       .then((r) => r.data.data),
-  update: (id: number, payload: { name: string }) =>
+  update: (id: number, payload: { name: string; sortOrder?: number }) =>
     api
       .patch<{ data: Branch }>(`/api/branches/${id}`, payload)
       .then((r) => r.data.data),

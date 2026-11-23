@@ -1,5 +1,13 @@
 # PROGRESS.md — bengkel-erp
 
+## Urutan cabang dan beranda karyawan — 23 November 2026
+
+- Perubahan urutan cabang, tombol tambah pekerjaan, dan posisi foto after telah di-commit bersama.
+- Beranda karyawan menyediakan tombol tambah pekerjaan bagi user berizin dan memiliki cabang aktif; tombol membuka formulir pekerjaan yang sama seperti halaman daftar.
+- Pada formulir tambah pekerjaan, input foto after ditampilkan paling atas untuk laporan langsung dan tetap wajib diisi. Typecheck web lulus setelah perubahan.
+- Cabang memiliki urutan tampilan yang dapat diubah pada detail cabang. Angka lebih kecil tampil lebih dulu, urutan sama memakai ID, dan migrasi mempertahankan urutan cabang yang ada. API daftar menggunakan urutan tersebut dengan pagination; cabang baru ditambahkan di akhir.
+- Migrasi `0023` diterapkan pada D1 lokal; pemeriksaan foreign key kosong dan urutan dua cabang yang ada dipertahankan. Typecheck shared, API, dan web lulus. Interaksi browser belum diverifikasi.
+
 ## Reset database lokal — 22 November 2026
 
 - Commit `cf7c011` menyimpan perbaikan pemilih referensi dan ringkasan alokasi pada tab Tutup buku.

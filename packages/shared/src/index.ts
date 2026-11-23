@@ -7,4 +7,5 @@ export * from "./finance";
 export * from "./allocation";
 export * from "./location";
 export type { BranchMember } from "./branch";
+export { branchUpdateSchema } from "./branch";
 export * from "./password-change";

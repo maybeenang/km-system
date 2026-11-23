@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { drizzle } from "drizzle-orm/d1";
-import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
+import { PERMISSIONS, paginationQuerySchema, branchUpdateSchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   createBranch,
@@ -81,16 +81,16 @@ branchesRoute.post(
 branchesRoute.patch(
   "/:id",
   requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS),
-  zValidator("json", branchSchema),
+  zValidator("json", branchUpdateSchema),
   async (c) => {
     const id = Number(c.req.param("id"));
     if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
-    const { name } = c.req.valid("json");
+    const { name, sortOrder } = c.req.valid("json");
     const user = c.get("user");
     const db = drizzle(c.env.DB);
 
-    const updated = await updateBranch(db, id, Number(user.sub), name);
+    const updated = await updateBranch(db, id, Number(user.sub), name, sortOrder);
     if (!updated) return c.json({ error: "Branch not found" }, 404);
     return c.json({ data: updated });
   },

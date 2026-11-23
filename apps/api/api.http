@@ -68,7 +68,7 @@ Content-Type: application/json
   "newPassword": "new-password-123"
 }
 
-### Branches - List
+### Branches - List (ordered by sortOrder, then ID; cursor is the last branch ID)
 GET {{baseUrl}}/api/branches
 Authorization: Bearer {{token}}
 
@@ -79,6 +79,16 @@ Content-Type: application/json
 
 {
   "name": "Cabang Selatan"
+}
+
+### Branches - Update name and display order (smaller numbers appear first)
+PATCH {{baseUrl}}/api/branches/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Cabang Pusat",
+  "sortOrder": 1
 }
 
 ### Clients - List

@@ -209,6 +209,18 @@ export function CreateWorkOrderSheet({
       }
     >
       <BottomSheetForm id="create-wo-form" onSubmit={onSubmit}>
+        {!isAssignFlow && (
+          <PhotoInput
+            label="Foto after"
+            required
+            file={afterFile}
+            error={afterError}
+            onFileChange={(file) => {
+              setAfterFile(file);
+              if (file) setAfterPhotoError(null);
+            }}
+          />
+        )}
         {mutation.isError && !afterError && (
           <Alert variant="destructive">
             <AlertDescription>
@@ -389,16 +401,6 @@ export function CreateWorkOrderSheet({
                 label="Foto before"
                 file={beforeFile}
                 onFileChange={setBeforeFile}
-              />
-              <PhotoInput
-                label="Foto after"
-                required
-                file={afterFile}
-                error={afterError}
-                onFileChange={(f) => {
-                  setAfterFile(f);
-                  if (f) setAfterPhotoError(null);
-                }}
               />
             </div>
           </div>

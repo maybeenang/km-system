@@ -73,8 +73,8 @@ export function useCreateBranchMutation(onSuccess?: () => void) {
 export function useUpdateBranchMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      branchService.update(id, { name }),
+    mutationFn: ({ id, name, sortOrder }: { id: number; name: string; sortOrder?: number }) =>
+      branchService.update(id, { name, sortOrder }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["branches"] });
       queryClient.invalidateQueries({ queryKey: ["branch"] });

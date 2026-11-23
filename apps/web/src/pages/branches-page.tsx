@@ -52,7 +52,7 @@ export function BranchesPage() {
                     {branch.name}
                   </p>
                   <span className="inline-block rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
-                    ID #{branch.id}
+                    ID #{branch.id} · Urutan {branch.sortOrder}
                   </span>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />

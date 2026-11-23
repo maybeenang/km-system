@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { branches, userBranches, users } from "../db/schema";
@@ -21,13 +21,13 @@ export async function listBranches(
   if (!params.canViewAll) {
     conditions.push(inArray(branches.id, params.userBranchIds));
   }
-  if (params.cursor) conditions.push(lt(branches.id, params.cursor));
+  if (params.cursor) conditions.push(sql`(${branches.sortOrder}, ${branches.id}) > (SELECT sort_order, id FROM branches WHERE id = ${params.cursor})`);
 
   const rows = await db
     .select()
     .from(branches)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(branches.id))
+    .orderBy(asc(branches.sortOrder), asc(branches.id))
     .limit(params.limit + 1);
 
   return buildPaginatedResponse(rows, params.limit);
@@ -59,7 +59,7 @@ export async function createBranch(
   userId: number,
   name: string,
 ) {
-  const [created] = await db.insert(branches).values({ name }).returning();
+  const [created] = await db.insert(branches).values({ name, sortOrder: sql`coalesce((select max(sort_order) + 1 from branches), 1)` }).returning();
   await logAudit(db, {
     userId,
     action: "CREATE",
@@ -75,10 +75,11 @@ export async function updateBranch(
   id: number,
   userId: number,
   name: string,
+  sortOrder?: number,
 ) {
   const [updated] = await db
     .update(branches)
-    .set({ name })
+    .set({ name, ...(sortOrder !== undefined ? { sortOrder } : {}) })
     .where(eq(branches.id, id))
     .returning();
   if (!updated) return null;
@@ -88,7 +89,7 @@ export async function updateBranch(
     action: "UPDATE",
     entity: "branches",
     entityId: id,
-    payload: { name },
+    payload: { name, ...(sortOrder !== undefined ? { sortOrder } : {}) },
   });
   return updated;
 }
