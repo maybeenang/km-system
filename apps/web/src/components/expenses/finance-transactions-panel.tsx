@@ -115,6 +115,9 @@ export function FinanceTransactionsPanel({
         <FinanceCashSummary
           profit={profit}
           validRange={validRange}
+          branchId={selectedBranchId}
+          startDate={effectiveStartDate}
+          endDate={effectiveEndDate}
           branchName={
             selectedBranchId ? branchNames.get(selectedBranchId) : undefined
           }
@@ -161,6 +164,7 @@ export function FinanceTransactionsPanel({
             validRange={validRange}
             isError={isError}
             isLoading={isLoading}
+            canViewAllocation={canViewProfit}
             onReceipt={onReceipt}
           />
 

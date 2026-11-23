@@ -2,6 +2,9 @@
 
 ## Urutan cabang dan beranda karyawan — 23 November 2026
 
+- Perubahan rincian dan ringkasan alokasi di Keuangan telah di-commit bersama.
+- Daftar transaksi Keuangan menampilkan hasil kolom dan kantong alokasi harian di bawah transaksi untuk setiap tanggal yang dimuat, bagi pengguna dengan izin laporan. Hari tanpa transaksi tetap tersedia di tab Alokasi; nilai alokasi tidak menambah transaksi kas. Typecheck web lulus.
+- Kartu ringkasan Keuangan menampilkan total setiap kolom dan kantong sesuai cabang dan rentang tanggal, dengan pemisahan per bulan untuk rentang lintas bulan. Alokasi tidak mengubah kas bersih. Rentang terbuka atau lebih dari 24 bulan meminta pengguna mempersempit pilihan. Typecheck web lulus; browser belum diverifikasi.
 - Perubahan urutan cabang, tombol tambah pekerjaan, dan posisi foto after telah di-commit bersama.
 - Beranda karyawan menyediakan tombol tambah pekerjaan bagi user berizin dan memiliki cabang aktif; tombol membuka formulir pekerjaan yang sama seperti halaman daftar.
 - Pada formulir tambah pekerjaan, input foto after ditampilkan paling atas untuk laporan langsung dan tetap wajib diisi. Typecheck web lulus setelah perubahan.
