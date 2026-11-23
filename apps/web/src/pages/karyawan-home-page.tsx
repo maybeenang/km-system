@@ -367,7 +367,7 @@ export function KaryawanHomePage() {
                   <div className="flex items-start justify-between gap-3">
                     <p className="truncate text-sm font-bold text-foreground">
                       <ClientLink clientId={wo.clientId}>
-                        {wo.clientName || "Client"}
+                        {wo.clientName || "Tanpa client"}
                       </ClientLink>
                       {wo.showroomName && ` — ${wo.showroomName}`}
                     </p>

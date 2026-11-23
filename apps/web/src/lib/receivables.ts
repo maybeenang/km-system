@@ -3,7 +3,7 @@ import type { ReceivableGroup } from "@bengkel/shared";
 export function mergeClientGroups(
   pages: ReceivableGroup[][],
 ): ReceivableGroup[] {
-  const groups = new Map<number, ReceivableGroup>();
+  const groups = new Map<number | null, ReceivableGroup>();
   for (const page of pages) {
     for (const group of page) {
       const existing = groups.get(group.clientId);

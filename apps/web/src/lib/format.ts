@@ -22,7 +22,7 @@ export function woClientTitle(wo: {
   clientName: string | null;
   showroomName: string | null;
 }): string {
-  const name = wo.clientName ?? "Client";
+  const name = wo.clientName ?? "Tanpa client";
   return wo.showroomName ? `${name} — ${wo.showroomName}` : name;
 }
 

@@ -56,14 +56,14 @@ async function creationKey(
 export type WorkOrderItem = {
   id: number;
   branchId: number;
-  clientId: number;
+  clientId: number | null;
   clientName: string | null;
   showroomName: string | null;
   assignedTo: number | null;
   assignedToName: string | null;
   createdBy: number;
   closingId: number | null;
-  plateNumber: string;
+  plateNumber: string | null;
   vehicleInfo: string | null;
   description: string | null;
   /** `null` when the caller lacks `wo-view_price`. */

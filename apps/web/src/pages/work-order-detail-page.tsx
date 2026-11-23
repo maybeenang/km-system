@@ -95,7 +95,7 @@ export function WorkOrderDetailPage() {
             <div>
               <h2 className="font-display text-3xl leading-tight font-bold">
                 <ClientLink clientId={wo.clientId}>
-                  {wo.clientName || "Client"}
+                  {wo.clientName || "Tanpa client"}
                 </ClientLink>
                 {wo.plateNumber && ` — ${wo.plateNumber}`}
               </h2>
@@ -180,7 +180,7 @@ export function WorkOrderDetailPage() {
                   clientId={wo.clientId}
                   className="min-w-0 text-right font-semibold"
                 >
-                  {wo.clientName || "Client"}
+                  {wo.clientName || "Tanpa client"}
                 </ClientLink>
               </div>
               {wo.showroomName && (

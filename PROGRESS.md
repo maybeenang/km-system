@@ -1,5 +1,18 @@
 # PROGRESS.md — bengkel-erp
 
+## Persiapan skema migrasi spreadsheet — 23 November 2026
+
+- Migrasi `0024` membuat `work_orders.client_id`, `work_orders.plate_number`, dan `closing_work_order_snapshots` (`client_id`, `client_name`, `plate_number`) menjadi nullable di level database untuk menampung data rekap historis/selisih tanpa membuat client atau plat nomor palsu. Validasi API (`createWoSchema`, `updateWoSchema`) dan formulir web tetap mewajibkan `clientId` dan `plateNumber` untuk input aplikasi normal.
+- Query piutang (`listReceivables` + cursor `0:<id>`), penutupan buku (`LEFT JOIN clients` di `closing-service.ts`), pembentukan judul transaksi pemasukan WO (`CASE WHEN plate_number` tanpa hasil `NULL`), serta komponen web (`ClientLink`, detail/daftar WO, piutang, dan detail tutup buku) disesuaikan agar aman menangani `clientId` / `plateNumber` `null`.
+- Migrasi `0024` diterapkan ke D1 lokal tanpa menghapus data setelah reset; `PRAGMA foreign_key_check` kosong. Typecheck `shared`/`api`/`web` dan suite test API & web lulus.
+- Perubahan ekspor bootstrap, harga dasar bawaan Rp200.000, migrasi `0024` beserta penyesuaian API/web untuk `clientId`/`plateNumber` nullable, dan `RANGKUMAN-MIGRASI-SPREADSHEET.md` telah di-commit bersama.
+
+## Reset untuk persiapan migrasi spreadsheet — 23 November 2026
+
+- Bootstrap privat dapat diekspor dari D1 lokal melalui `pnpm --filter @bengkel/api db:export-bootstrap`: berisi cabang, user, hash password, peran/permission, relasi dan pengaturan tanpa data pekerjaan atau transaksi. File dikecualikan dari Git; prosedur produksi ada di `apps/api/BOOTSTRAP.md`. Verifikasi database SQLite terisolasi membandingkan sumber dan hasil setelah dua kali penerapan. Harga dasar bawaan D1 lokal dan seed dasar diubah menjadi Rp200.000.
+- Atas permintaan pengguna, D1 lokal dihapus lalu dibangun kembali menggunakan 24 migrasi dan seed dasar. Pemeriksaan foreign key kosong; pelanggan, pekerjaan, transaksi, alokasi, tutup buku, absensi dan audit berjumlah nol. Tersisa `superadmin`, identitas sistem nonaktif dan `Cabang Pusat`, bersama peran, izin dan pengaturan dasar. Database remote tidak diubah.
+- Pengguna akan membuat pengguna dan cabang untuk pemetaan spreadsheet. Pertahankan data tersebut saat merancang dan menjalankan migrasi; reset ini tidak menyetujui penghapusan data yang dibuat setelahnya.
+
 ## Urutan cabang dan beranda karyawan — 23 November 2026
 
 - Perubahan rincian dan ringkasan alokasi di Keuangan telah di-commit bersama.

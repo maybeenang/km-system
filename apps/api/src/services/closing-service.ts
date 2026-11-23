@@ -96,8 +96,8 @@ export async function getClosingDetail(
   const closingDebts =
     result.closing.detailSnapshotVersion >= 2
       ? await db.all<{
-          clientId: number;
-          clientName: string;
+          clientId: number | null;
+          clientName: string | null;
           showroomName: string | null;
           count: number;
           total: number;
@@ -314,7 +314,7 @@ export async function closeMonthlyPeriod(
         `INSERT INTO closing_work_order_snapshots
       (work_order_id, closing_id, client_id, client_name, showroom_name, plate_number, vehicle_info, description, completed_at, amount, payment_status)
       SELECT w.id, w.closing_id, w.client_id, c.name, c.showroom_name, w.plate_number, w.vehicle_info, w.description, w.completed_at, w.total_amount, w.closing_payment_status
-      FROM work_orders w JOIN clients c ON c.id = w.client_id
+      FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id
       WHERE w.closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ?)`,
       )
       .bind(branchId, period),
@@ -334,8 +334,8 @@ export async function closeMonthlyPeriod(
     db
       .prepare(
         `UPDATE expenses SET
-      closing_client_name = (SELECT c.name FROM work_orders w JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
-      closing_showroom_name = (SELECT c.showroom_name FROM work_orders w JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
+      closing_client_name = (SELECT c.name FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
+      closing_showroom_name = (SELECT c.showroom_name FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id WHERE w.id = expenses.work_order_id),
       closing_plate_number = (SELECT w.plate_number FROM work_orders w WHERE w.id = expenses.work_order_id),
       closing_vehicle_info = (SELECT w.vehicle_info FROM work_orders w WHERE w.id = expenses.work_order_id)
       WHERE closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ?)`,

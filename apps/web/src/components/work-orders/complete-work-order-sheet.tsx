@@ -28,7 +28,7 @@ import { PaymentStatusInput } from "@/components/work-orders/payment-status-inpu
 import { woClientTitle } from "@/lib/format";
 
 const completeWorkOrderSchema = z.object({
-  plateNumber: z.string().min(1, "Plat nomor wajib diisi"),
+  plateNumber: z.string().trim().min(1, "Plat nomor wajib diisi"),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -90,7 +90,7 @@ export function CompleteWorkOrderSheet({
       updateMutation.reset();
       uploadMutation.reset();
       form.reset({
-        plateNumber: workOrder.plateNumber,
+        plateNumber: workOrder.plateNumber ?? "",
         vehicleInfo: workOrder.vehicleInfo ?? "",
         description: workOrder.description ?? "",
         totalAmount: workOrder.totalAmount ?? 0,

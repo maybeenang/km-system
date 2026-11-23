@@ -57,7 +57,7 @@ INSERT OR IGNORE INTO user_branches (user_id, branch_id)
 -- No fixed ids: dedupe happens on the unique `key` column, so CMS-created
 -- keys can't collide with these ids (fixed ids made OR IGNORE skip rows).
 INSERT OR IGNORE INTO setting_keys (key, label, type, "group", default_value, description, is_system, is_locked) VALUES
-  ('base_price', 'Harga dasar pekerjaan', 'number', 'harga', '150000', 'Harga dasar default untuk pekerjaan baru (dapat dioverride per cabang)', 1, 0),
+  ('base_price', 'Harga dasar pekerjaan', 'number', 'harga', '200000', 'Harga dasar default untuk pekerjaan baru (dapat dioverride per cabang)', 1, 0),
   ('company_name', 'Nama perusahaan', 'string', 'umum', 'KM-System', 'Nama bengkel yang tampil di aplikasi', 1, 0),
   ('tracking_interval_minutes', 'Interval kirim lokasi (menit)', 'number', 'pelacakan_lokasi', '5', 'Interval pengiriman titik GPS karyawan saat check-in', 1, 0),
   ('damage_types', 'Jenis kerusakan', 'json', 'pekerjaan', '["Jarum mati","Panel / LCD mati","Odometer / kalibrasi"]', 'Opsi jenis kerusakan spidometer', 1, 0),

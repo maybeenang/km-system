@@ -140,4 +140,138 @@ describe("finance flow on migrated database", () => {
     expect((await closed.json() as { data: { status: string } }).data.status).toBe("closed");
     expect(sqlite.prepare("SELECT count(*) AS n FROM expenses WHERE work_order_id=? AND type='INCOME'").get(work.id)?.n).toBe(1);
   });
+
+  it("keeps clientId and plateNumber required via API while supporting null DB rows in list, receivables, settle, and closings", async () => {
+    const access = await token();
+    expect(
+      (
+        await request(
+          "/api/work-orders",
+          access,
+          json("POST", { branchId: 1, plateNumber: "B 1234 XX" }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "/api/work-orders",
+          access,
+          json("POST", { branchId: 1, clientId: 1, plateNumber: "   " }),
+        )
+      ).status,
+    ).toBe(400);
+
+    const period = jakartaToday().slice(0, 7);
+    const completedAt = `${period}-05 05:00:00`;
+    const debtOne = Number(
+      sqlite
+        .prepare(
+          "INSERT INTO work_orders(branch_id,client_id,created_by,assigned_to,plate_number,total_amount,payment_status,work_status,completed_at) VALUES(1,NULL,?,NULL,NULL,200000,'HUTANG','DONE',?) RETURNING id",
+        )
+        .get(userId, completedAt)?.id,
+    );
+    const debtTwo = Number(
+      sqlite
+        .prepare(
+          "INSERT INTO work_orders(branch_id,client_id,created_by,assigned_to,plate_number,total_amount,payment_status,work_status,completed_at) VALUES(1,NULL,?,NULL,NULL,200000,'HUTANG','DONE',?) RETURNING id",
+        )
+        .get(userId, completedAt)?.id,
+    );
+    const paidNull = Number(
+      sqlite
+        .prepare(
+          "INSERT INTO work_orders(branch_id,client_id,created_by,assigned_to,plate_number,total_amount,payment_status,work_status,completed_at) VALUES(1,NULL,?,NULL,NULL,200000,'LUNAS','DONE',?) RETURNING id",
+        )
+        .get(userId, completedAt)?.id,
+    );
+    sqlite
+      .prepare(
+        "INSERT INTO expenses(branch_id,created_by,work_order_id,type,title,amount,transaction_date) VALUES(1,?,?,'INCOME',?,200000,?)",
+      )
+      .run(userId, paidNull, `Pembayaran WO #${paidNull}`, `${period}-05`);
+
+    const listRes = await request("/api/work-orders?branchId=1", access);
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as {
+      data: { id: number; clientId: number | null; clientName: string | null; plateNumber: string | null }[];
+    };
+    expect(listJson.data.find((item) => item.id === debtOne)).toMatchObject({
+      clientId: null,
+      clientName: null,
+      plateNumber: null,
+    });
+
+    const detailRes = await request(`/api/work-orders/${debtOne}`, access);
+    expect(detailRes.status).toBe(200);
+    expect((await detailRes.json()) as { data: unknown }).toMatchObject({
+      data: { id: debtOne, clientId: null, clientName: null, plateNumber: null },
+    });
+
+    const page1Res = await request("/api/work-orders/receivables?branchId=1&limit=1", access);
+    expect(page1Res.status).toBe(200);
+    const page1 = (await page1Res.json()) as {
+      data: { clientId: number | null; clientName: string | null; count: number; total: number; workOrders: { id: number; plateNumber: string | null }[] }[];
+      nextCursor: string | null;
+      hasMore: boolean;
+    };
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toBe(`0:${debtTwo}`);
+    expect(page1.data[0]).toMatchObject({
+      clientId: null,
+      clientName: null,
+      count: 2,
+      total: 400000,
+    });
+    expect(page1.data[0].workOrders[0]).toMatchObject({ id: debtTwo, plateNumber: null });
+
+    const page2Res = await request(
+      `/api/work-orders/receivables?branchId=1&limit=1&cursor=${encodeURIComponent(page1.nextCursor!)}`,
+      access,
+    );
+    expect(page2Res.status).toBe(200);
+    const page2 = (await page2Res.json()) as typeof page1;
+    expect(page2.hasMore).toBe(false);
+    expect(page2.data[0].workOrders[0].id).toBe(debtOne);
+
+    const settleRes = await request(`/api/work-orders/${debtOne}/settle`, access, { method: "POST" });
+    expect(settleRes.status).toBe(200);
+    expect(
+      sqlite.prepare("SELECT title FROM expenses WHERE work_order_id=? AND type='INCOME'").get(debtOne),
+    ).toEqual({ title: `Pelunasan WO #${debtOne}` });
+
+    const preview = await closingPreview(db, 1, period);
+    const closed = (await closeMonthlyPeriod(db, {
+      branchId: 1,
+      period,
+      userId,
+      expected: preview!,
+    })) as { id: number } | null;
+    expect(closed).toBeTruthy();
+
+    const closingRes = await request(`/api/closings/${closed!.id}`, access);
+    expect(closingRes.status).toBe(200);
+    const closingJson = (await closingRes.json()) as {
+      data: {
+        totalJobs: number;
+        paymentSummary: { paymentStatus: string; count: number; total: number }[];
+        closingDebts: { clientId: number | null; clientName: string | null; count: number; total: number }[];
+      };
+    };
+    expect(closingJson.data.totalJobs).toBe(3);
+    expect(closingJson.data.paymentSummary).toEqual(
+      expect.arrayContaining([
+        { paymentStatus: "LUNAS", count: 2, total: 400000 },
+        { paymentStatus: "HUTANG", count: 1, total: 200000 },
+      ]),
+    );
+    expect(closingJson.data.closingDebts).toEqual([
+      expect.objectContaining({
+        clientId: null,
+        clientName: null,
+        count: 1,
+        total: 200000,
+      }),
+    ]);
+  });
 });

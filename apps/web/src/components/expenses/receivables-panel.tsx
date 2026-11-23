@@ -201,12 +201,12 @@ export function ReceivablesPanel({
               total,
               workOrders,
             }) => (
-              <SurfaceCard key={clientId} className="px-4">
+              <SurfaceCard key={clientId ?? "no-client"} className="px-4">
                 <div className="flex items-start justify-between gap-3 border-b border-border py-4">
                   <div className="min-w-0">
                     <p className="truncate text-base leading-tight font-bold">
                       <ClientLink clientId={clientId}>
-                        {clientName || "Client"}
+                        {clientName || "Tanpa client"}
                       </ClientLink>
                     </p>
                     {showroomName && (

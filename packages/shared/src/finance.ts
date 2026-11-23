@@ -4,7 +4,7 @@ import { paginationQuerySchema } from "./pagination";
 export const receivablesQuerySchema = paginationQuerySchema.extend({
   cursor: z
     .string()
-    .regex(/^[1-9]\d*:[1-9]\d*$/)
+    .regex(/^(?:0|[1-9]\d*):[1-9]\d*$/)
     .refine(
       (value) =>
         value.split(":").every((part) => Number.isSafeInteger(Number(part))),
@@ -16,10 +16,10 @@ export const receivablesQuerySchema = paginationQuerySchema.extend({
 
 export type ReceivableItem = {
   id: number;
-  clientId: number;
+  clientId: number | null;
   clientName: string | null;
   showroomName: string | null;
-  plateNumber: string;
+  plateNumber: string | null;
   vehicleInfo: string | null;
   paymentStatus: "NA" | "HUTANG";
   closingId: number | null;
@@ -27,7 +27,7 @@ export type ReceivableItem = {
 };
 
 export type ReceivableGroup = {
-  clientId: number;
+  clientId: number | null;
   clientName: string | null;
   showroomName: string | null;
   count: number;
@@ -147,8 +147,8 @@ export type ClosingDetail = {
     | null;
   closingDebts:
     | {
-        clientId: number;
-        clientName: string;
+        clientId: number | null;
+        clientName: string | null;
         showroomName: string | null;
         count: number;
         total: number;

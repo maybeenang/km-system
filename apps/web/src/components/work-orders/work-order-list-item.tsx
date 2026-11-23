@@ -83,7 +83,7 @@ export function WorkOrderListItem({
             ) : (
               <>
                 <ClientLink clientId={workOrder.clientId}>
-                  {workOrder.clientName || "Client"}
+                  {workOrder.clientName || "Tanpa client"}
                 </ClientLink>
                 {workOrder.showroomName && ` — ${workOrder.showroomName}`}
               </>

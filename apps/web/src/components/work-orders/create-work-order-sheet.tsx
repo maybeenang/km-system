@@ -43,7 +43,7 @@ const createWorkOrderSchema = z.object({
   assignedTo: z
     .union([z.coerce.number().int().positive(), z.literal("")])
     .optional(),
-  plateNumber: z.string(),
+  plateNumber: z.string().trim().min(1, "Plat nomor wajib diisi"),
   vehicleInfo: z.string().optional(),
   description: z.string().optional(),
   totalAmount: z.coerce.number().int().min(0).optional(),
@@ -343,7 +343,7 @@ export function CreateWorkOrderSheet({
             control={form.control}
             name="plateNumber"
             label="Plat nomor"
-            required={!isAssignFlow}
+            required
             placeholder="B 1234 ABC"
           />
           <FormField
@@ -368,7 +368,7 @@ export function CreateWorkOrderSheet({
               min={0}
               inputMode="numeric"
               required
-              placeholder={String(basePriceSetting?.value ?? "150000")}
+              placeholder={String(basePriceSetting?.value ?? "200000")}
             />
           )}
           {!isAssignFlow && (canStatusHutang || canStatusLunas) && (

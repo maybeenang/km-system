@@ -171,7 +171,7 @@ export function AdminHomePage() {
                     </span>
                   </div>
                   <p className="text-sm font-bold text-foreground">
-                    {wo.plateNumber}
+                    {wo.plateNumber || wo.clientName || `WO #${wo.id}`}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {wo.vehicleInfo || wo.description || "-"}

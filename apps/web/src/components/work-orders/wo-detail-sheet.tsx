@@ -65,7 +65,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       title={
         <>
           <ClientLink clientId={wo.clientId} onNavigate={onClose}>
-            {wo.clientName || "Client"}
+            {wo.clientName || "Tanpa client"}
           </ClientLink>
           {wo.showroomName && ` — ${wo.showroomName}`}
         </>
@@ -122,7 +122,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
         <SurfaceCard className="divide-y divide-border px-4">
           <InfoRow
             label="Plat nomor"
-            value={wo.plateNumber}
+            value={wo.plateNumber || "—"}
             className="py-2.5"
           />
           {wo.vehicleInfo && (

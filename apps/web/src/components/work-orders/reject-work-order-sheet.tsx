@@ -50,7 +50,13 @@ export function RejectWorkOrderSheet({
         if (!open) onClose();
       }}
       title="Tolak tugas"
-      description={wo ? `WO #${wo.id} — ${wo.plateNumber}` : undefined}
+      description={
+        wo
+          ? wo.plateNumber
+            ? `WO #${wo.id} — ${wo.plateNumber}`
+            : `WO #${wo.id}`
+          : undefined
+      }
       footer={
         <Button
           type="submit"

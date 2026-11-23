@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 type ClientLinkProps = {
-  clientId: number;
+  clientId: number | null;
   children: ReactNode;
   className?: string;
   onNavigate?: () => void;
@@ -16,6 +16,9 @@ export function ClientLink({
   onNavigate,
 }: ClientLinkProps) {
   const location = useLocation();
+  if (clientId === null) {
+    return <span className={className}>{children}</span>;
+  }
   return (
     <Link
       to={`/clients/${clientId}`}

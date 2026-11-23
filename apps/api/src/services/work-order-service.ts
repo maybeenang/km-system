@@ -146,12 +146,13 @@ export async function listReceivables(
       paymentStatus: workOrders.paymentStatus,
       closingId: workOrders.closingId,
       totalAmount: workOrders.totalAmount,
+      groupKey: sql<number>`coalesce(${workOrders.clientId}, 0)`.as("group_key"),
       groupCount:
-        sql<number>`count(*) over (partition by ${workOrders.clientId})`.as(
+        sql<number>`count(*) over (partition by coalesce(${workOrders.clientId}, 0))`.as(
           "group_count",
         ),
       groupTotal:
-        sql<number>`coalesce(sum(${workOrders.totalAmount}) over (partition by ${workOrders.clientId}), 0)`.as(
+        sql<number>`coalesce(sum(${workOrders.totalAmount}) over (partition by coalesce(${workOrders.clientId}, 0)), 0)`.as(
           "group_total",
         ),
     })
@@ -161,24 +162,24 @@ export async function listReceivables(
     .as("scoped_receivables");
   let cursorCondition;
   if (params.cursor) {
-    const [clientId, id] = params.cursor.split(":").map(Number);
+    const [clientKey, id] = params.cursor.split(":").map(Number);
     cursorCondition = or(
-      gt(scoped.clientId, clientId),
-      and(eq(scoped.clientId, clientId), lt(scoped.id, id)),
+      gt(scoped.groupKey, clientKey),
+      and(eq(scoped.groupKey, clientKey), lt(scoped.id, id)),
     );
   }
   const rows = await db
     .select()
     .from(scoped)
     .where(cursorCondition)
-    .orderBy(asc(scoped.clientId), desc(scoped.id))
+    .orderBy(asc(scoped.groupKey), desc(scoped.id))
     .limit(params.limit + 1);
   const hasMore = rows.length > params.limit;
   const page = rows.slice(0, params.limit);
   if (!page.length) return { data: [], nextCursor: null, hasMore: false };
   const groups = new Map<number, ReceivableGroup>();
   for (const row of page) {
-    let group = groups.get(row.clientId);
+    let group = groups.get(row.groupKey);
     if (!group) {
       group = {
         clientId: row.clientId,
@@ -188,7 +189,7 @@ export async function listReceivables(
         total: params.canViewPrice ? row.groupTotal : null,
         workOrders: [],
       };
-      groups.set(row.clientId, group);
+      groups.set(row.groupKey, group);
     }
     group.workOrders.push({
       id: row.id,
@@ -205,7 +206,7 @@ export async function listReceivables(
   const last = page[page.length - 1];
   return {
     data: [...groups.values()],
-    nextCursor: hasMore ? `${last.clientId}:${last.id}` : null,
+    nextCursor: hasMore ? `${last.groupKey}:${last.id}` : null,
     hasMore,
   };
 }
@@ -691,7 +692,7 @@ export async function updateWorkOrder(
       rawDb
         .prepare(
           `UPDATE expenses SET amount = (SELECT total_amount FROM work_orders WHERE id = ?),
-      title = (SELECT 'Pembayaran WO #' || id || ' (' || plate_number || ')' FROM work_orders WHERE id = ?)
+      title = (SELECT CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END FROM work_orders WHERE id = ?)
       WHERE work_order_id = ? AND type = 'INCOME' AND closing_id IS NULL`,
         )
         .bind(id, id, id),
@@ -700,7 +701,7 @@ export async function updateWorkOrder(
       rawDb
         .prepare(
           `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-      SELECT branch_id, ?, id, 'INCOME', 'Pembayaran WO #' || id || ' (' || plate_number || ')', total_amount, CASE WHEN ? = 1 THEN date(completed_at, '+7 hours') ELSE date('now', '+7 hours') END FROM work_orders w
+      SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END, total_amount, CASE WHEN ? = 1 THEN date(completed_at, '+7 hours') ELSE date('now', '+7 hours') END FROM work_orders w
       WHERE id = ? AND payment_status = 'LUNAS' AND NOT EXISTS (SELECT 1 FROM expenses WHERE work_order_id = w.id AND type = 'INCOME')`,
         )
         .bind(userId, body.workStatus === "DONE" ? 1 : 0, id),
@@ -1051,7 +1052,7 @@ export async function bulkUpdatePayment(
       db
         .prepare(
           `UPDATE expenses SET amount = (SELECT total_amount FROM work_orders WHERE id = expenses.work_order_id),
-      title = (SELECT 'Pembayaran WO #' || id || ' (' || plate_number || ')' FROM work_orders WHERE id = expenses.work_order_id)
+      title = (SELECT CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END FROM work_orders WHERE id = expenses.work_order_id)
       WHERE type = 'INCOME' AND work_order_id IN (SELECT value FROM json_each(?))`,
         )
         .bind(idJson),
@@ -1060,7 +1061,7 @@ export async function bulkUpdatePayment(
       db
         .prepare(
           `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-      SELECT w.branch_id, ?, w.id, 'INCOME', 'Pembayaran WO #' || w.id || ' (' || w.plate_number || ')', w.total_amount, date('now', '+7 hours')
+      SELECT w.branch_id, ?, w.id, 'INCOME', CASE WHEN w.plate_number IS NOT NULL AND w.plate_number <> '' THEN 'Pembayaran WO #' || w.id || ' (' || w.plate_number || ')' ELSE 'Pembayaran WO #' || w.id END, w.total_amount, date('now', '+7 hours')
       FROM work_orders w WHERE w.id IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')`,
         )
@@ -1124,7 +1125,7 @@ export async function settleWorkOrder(
       db
         .prepare(
           `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-        SELECT branch_id, ?, id, 'INCOME', 'Pelunasan WO #' || id || ' (' || plate_number || ')', total_amount, date('now', '+7 hours') FROM work_orders WHERE id = ?`,
+        SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pelunasan WO #' || id || ' (' || plate_number || ')' ELSE 'Pelunasan WO #' || id END, total_amount, date('now', '+7 hours') FROM work_orders WHERE id = ?`,
         )
         .bind(userId, id),
     ]);
@@ -1176,7 +1177,7 @@ export async function bulkSettleWorkOrders(
       db
         .prepare(
           `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-        SELECT branch_id, ?, id, 'INCOME', 'Pelunasan WO #' || id || ' (' || plate_number || ')', total_amount, date('now', '+7 hours')
+        SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pelunasan WO #' || id || ' (' || plate_number || ')' ELSE 'Pelunasan WO #' || id END, total_amount, date('now', '+7 hours')
         FROM work_orders WHERE id IN (SELECT value FROM json_each(?))`,
         )
         .bind(userId, idsJson),

@@ -172,9 +172,7 @@ export const workOrders = sqliteTable(
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
-    clientId: integer("client_id")
-      .notNull()
-      .references(() => clients.id),
+    clientId: integer("client_id").references(() => clients.id),
     createdBy: integer("created_by")
       .notNull()
       .references(() => users.id),
@@ -186,7 +184,7 @@ export const workOrders = sqliteTable(
     closingId: integer("closing_id").references(() => monthlyClosings.id, {
       onDelete: "set null",
     }),
-    plateNumber: text("plate_number").notNull(),
+    plateNumber: text("plate_number"),
     vehicleInfo: text("vehicle_info"),
     description: text("description"),
     totalAmount: integer("total_amount").default(0).notNull(),
@@ -237,10 +235,10 @@ export const closingWorkOrderSnapshots = sqliteTable(
     closingId: integer("closing_id")
       .notNull()
       .references(() => monthlyClosings.id),
-    clientId: integer("client_id").notNull(),
-    clientName: text("client_name").notNull(),
+    clientId: integer("client_id"),
+    clientName: text("client_name"),
     showroomName: text("showroom_name"),
-    plateNumber: text("plate_number").notNull(),
+    plateNumber: text("plate_number"),
     vehicleInfo: text("vehicle_info"),
     description: text("description"),
     completedAt: text("completed_at"),

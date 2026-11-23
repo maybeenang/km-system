@@ -173,11 +173,13 @@ export function ClosingDetailPage() {
                   <SurfaceCard className="divide-y divide-border px-4">
                     {closing.closingDebts.map((debt) => (
                       <div
-                        key={`${debt.clientId}-${debt.clientName}-${debt.showroomName}`}
+                        key={`${debt.clientId ?? "no-client"}-${debt.clientName ?? ""}-${debt.showroomName ?? ""}`}
                         className="flex justify-between gap-3 py-3"
                       >
                         <div>
-                          <p className="text-sm font-bold">{debt.clientName}</p>
+                          <p className="text-sm font-bold">
+                            {debt.clientName || "Tanpa client"}
+                          </p>
                           <p className="text-xs text-muted-foreground">
                             {debt.showroomName ? `${debt.showroomName} · ` : ""}
                             {debt.count} pekerjaan · {debt.settledCount} sudah
