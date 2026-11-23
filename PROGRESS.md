@@ -1,5 +1,13 @@
 # PROGRESS.md — bengkel-erp
 
+## Penyiapan & deployment produksi Cloudflare — 23 November 2026
+
+- Database D1 produksi `bengkel-db-prod` (`20514831-a4e2-45bf-b056-b5c6aa1500a4`, region APAC) dibuat dan menerima seluruh 25 migrasi Drizzle (`0000`–`0024`), `apps/api/.private/bootstrap.sql`, serta 52 file SQL migrasi spreadsheet (`branches`: `3`, `users`: `9`, `clients`: `636`, `work_orders`: `6.685`, `expenses`: `6.517`, `monthly_closings`: `55`, `allocation_snapshots`: `55`, `allocation_configs`: `7`; `PRAGMA foreign_key_check` kosong).
+- Environment `[env.production]` ditambahkan di `apps/api/wrangler.toml` dan Worker `bengkel-api-prod` sudah dideploy ke `https://km-api.maybeenang.dev` beserta trigger cron `0 17 * * *`, binding R2 `PHOTOS_BUCKET` → `bengkel-photos-prod` (APAC), secret `JWT_SECRET` + `RESEND_API_KEY`, dan verifikasi live CORS untuk `https://km-web.maybeenang.dev` (`HTTP/2 401 {"error":"Unauthorized"}`).
+- Proyek Cloudflare Pages `km-web` (`km-web-7o4.pages.dev`) dibuat dengan `VITE_API_URL=https://km-api.maybeenang.dev`, custom domain `km-web.maybeenang.dev`, dan CNAME DNS ter-proxy pada zona `maybeenang.dev`. Toggle tema Terang/Gelap pada `ProfilePage` dihapus, lalu build produksi terbaru `apps/web` (`tsc -b && vite build`, termasuk service worker PWA) dideploy ke `https://km-web.maybeenang.dev` dan terverifikasi live (`HTTP/2 200`).
+- Menambahkan PWA-only gate & tombol instalasi (`apps/web/src/hooks/use-pwa-install.ts`, `apps/web/src/components/layout/pwa-install-gate.tsx`, `apps/web/src/app.tsx`, meta tag standalone iOS di `apps/web/index.html`) sehingga aplikasi hanya dapat diakses ketika dibuka dari PWA yang terinstal (`display-mode: standalone` / `navigator.standalone`) dan menampilkan tombol instalasi (`beforeinstallprompt`) atau panduan tambah ke layar utama saat dibuka melalui tab browser.
+- Seluruh konfigurasi produksi (`apps/api/wrangler.toml`), penghapusan toggle tema profil, serta implementasi PWA-only gate telah diverifikasi (`tsc --noEmit`, `vitest run`), dideploy ke `https://km-web.maybeenang.dev`, dan di-commit bersama.
+
 ## Animasi transisi halaman & interaksi native PWA — 23 November 2026
 
 - Menambahkan transisi perpindahan halaman native berbasis View Transitions API melalui `PageTransitionRoutes` (`apps/web/src/components/layout/page-transition-routes.tsx`, `apps/web/src/lib/route-transition.ts`) dengan arah otomatis (`push` slide + parallax untuk masuk sub-halaman, `pop` slide kembali, `tab` cross-fade antar tab `BottomNav` dengan navigasi bawah tetap anchored, serta `fade` pada `/login`), dukungan fallback CSS, guard *edge swipe-back* iOS Safari, dan `prefers-reduced-motion`.

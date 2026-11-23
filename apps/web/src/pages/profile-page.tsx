@@ -5,13 +5,10 @@ import {
   ChevronRight,
   Lock,
   LogOut,
-  Moon,
   SlidersHorizontal,
-  Sun,
   UsersRound,
 } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
-import { cn } from "@/lib/utils";
 import { authService } from "@/services/auth-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -28,7 +25,6 @@ export function ProfilePage() {
   const user = useAuthStore((s) => s.user);
   const clearSession = useAuthStore((s) => s.clearSession);
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [logoutError, setLogoutError] = useState(false);
 
   const handleLogout = async () => {
@@ -129,7 +125,7 @@ export function ProfilePage() {
           <button
             type="button"
             onClick={() => navigate("/change-password")}
-            className="flex w-full items-center justify-between px-4 py-4 text-left cursor-pointer hover:bg-muted/30"
+            className="flex w-full items-center justify-between px-4 py-4 text-left cursor-pointer last:rounded-b-[22px] hover:bg-muted/30"
           >
             <div className="flex items-center gap-3">
               <Lock className="h-5 w-5 text-muted-foreground" />
@@ -139,43 +135,6 @@ export function ProfilePage() {
             </div>
             <ChevronRight className="h-5 w-5 text-muted-foreground" />
           </button>
-
-          <div className="flex items-center justify-between px-4 py-3.5">
-            <div className="flex items-center gap-3">
-              <Sun className="h-5 w-5 text-foreground" />
-              <span className="text-sm font-semibold text-foreground">
-                Tema
-              </span>
-            </div>
-            <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                  theme === "light"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Sun className="h-3.5 w-3.5" />
-                <span>Terang</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                  theme === "dark"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Moon className="h-3.5 w-3.5" />
-                <span>Gelap</span>
-              </button>
-            </div>
-          </div>
         </SurfaceCard>
 
         {/* Logout */}

@@ -34,7 +34,9 @@ import { PageTransitionRoutes } from "./components/layout/page-transition-routes
 import { LocationsPage } from "./pages/locations-page";
 import { useSyncSession } from "./hooks/use-sync-session";
 import { useOnlineStatus } from "./hooks/use-online-status";
+import { usePwaInstall } from "./hooks/use-pwa-install";
 import { OfflineNotice } from "./components/layout/offline-notice";
+import { PwaInstallGate } from "./components/layout/pwa-install-gate";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -88,16 +90,21 @@ function FinanceRoute() {
 }
 
 export function App() {
+  const pwa = usePwaInstall();
   useSyncSession();
   const isInitialized = useAuthStore((s) => s.isInitialized);
   const online = useOnlineStatus();
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    if (!isInitialized && online) {
+    if (pwa.isStandalone && !isInitialized && online) {
       refreshAccessToken();
     }
-  }, [isInitialized, online]);
+  }, [pwa.isStandalone, isInitialized, online]);
+
+  if (!pwa.isStandalone) {
+    return <PwaInstallGate pwa={pwa} />;
+  }
 
   if (!online && !user)
     return (

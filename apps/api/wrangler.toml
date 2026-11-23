@@ -10,3 +10,27 @@ binding = "DB"
 database_name = "bengkel-db"
 database_id = "local-dev-db"
 migrations_dir = "drizzle"
+
+[env.production]
+name = "bengkel-api-prod"
+routes = [
+  { pattern = "km-api.maybeenang.dev", custom_domain = true }
+]
+
+[env.production.triggers]
+crons = ["0 17 * * *"]
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "bengkel-db-prod"
+database_id = "20514831-a4e2-45bf-b056-b5c6aa1500a4"
+migrations_dir = "drizzle"
+
+[[env.production.r2_buckets]]
+binding = "PHOTOS_BUCKET"
+bucket_name = "bengkel-photos-prod"
+
+[env.production.vars]
+ALLOWED_ORIGINS = "https://km-web.maybeenang.dev"
+EMAIL_PROVIDER = "resend"
+EMAIL_FROM = "KM-System <no-reply@maybeenang.dev>"
