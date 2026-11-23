@@ -21,7 +21,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-[14px] p-1 text-muted-foreground group-data-[orientation=horizontal]/tabs:h-12 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list relative inline-flex w-fit items-center justify-center rounded-[14px] p-1 text-muted-foreground group-data-[orientation=horizontal]/tabs:h-12 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
@@ -37,6 +37,7 @@ const tabsListVariants = cva(
 
 function TabsList({
   className,
+  children,
   variant = "default",
   size = "default",
   ...props
@@ -49,7 +50,18 @@ function TabsList({
       data-size={size}
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {children}
+      <TabsPrimitive.Indicator
+        data-slot="tabs-indicator"
+        className={cn(
+          "pointer-events-none absolute top-(--active-tab-top) left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) transition-[transform,width,height] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)]",
+          variant === "line"
+            ? "top-auto bottom-0 h-0.5 bg-foreground"
+            : "rounded-[10px] bg-card shadow-sm group-data-[size=lg]/tabs-list:rounded-[11px]",
+        )}
+      />
+    </TabsPrimitive.List>
   );
 }
 
@@ -58,10 +70,8 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-transparent px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all group-data-[size=lg]/tabs-list:rounded-[11px] group-data-[size=lg]/tabs-list:px-2.5 group-data-[size=lg]/tabs-list:text-sm group-data-[size=lg]/tabs-list:data-active:font-bold group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 cursor-pointer group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent",
-        "data-active:bg-card data-active:text-foreground",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
+        "relative z-[1] inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-transparent px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-[transform,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.97] group-data-[size=lg]/tabs-list:rounded-[11px] group-data-[size=lg]/tabs-list:px-2.5 group-data-[size=lg]/tabs-list:text-sm group-data-[size=lg]/tabs-list:data-active:font-bold group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 cursor-pointer [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "data-active:text-foreground",
         className,
       )}
       {...props}

@@ -165,55 +165,57 @@ export function ExpensesPage() {
           </TabsList>
         </Tabs>
 
-        {activeTab === "transactions" && (
-          <FinanceTransactionsPanel
-            selectedBranchId={selectedBranchId}
-            branches={branches}
-            canViewList={canViewList}
-            canViewProfit={canViewProfit}
-            canCreate={canCreate}
-            typeFilter={typeFilter}
-            startDate={startDate}
-            endDate={endDate}
-            effectiveStartDate={effectiveStartDate}
-            effectiveEndDate={effectiveEndDate}
-            currentMonth={currentMonth}
-            periodLabel={periodLabel}
-            isCurrentPeriod={isCurrentPeriod}
-            validRange={validRange}
-            onShowClosedPeriods={() => setShowClosedPeriods(true)}
-            onShowCreate={() => setShowCreate(true)}
-            onShowCreateIncome={() => setShowCreateIncome(true)}
-            onReceipt={setReceiptKey}
-          />
-        )}
-        {activeTab === "receivables" && (
-          <ReceivablesPanel
-            branchId={selectedBranchId}
-            selecting={selectingReceivables}
-            onSelectingChange={setSelectingReceivables}
-          />
-        )}
-        {activeTab === "closings" && (
-          <ClosingsPanel
-            branchId={selectedBranchId}
-            branches={branches}
-            onBranchChange={(id) => {
-              if (id) setBranchId(id);
-            }}
-          />
-        )}
-        {activeTab === "allocation" &&
-          (selectedBranchId ? (
-            <AllocationReport
-              branchId={selectedBranchId}
-              period={currentMonth}
+        <div key={activeTab} className="animate-tab-panel space-y-5">
+          {activeTab === "transactions" && (
+            <FinanceTransactionsPanel
+              selectedBranchId={selectedBranchId}
+              branches={branches}
+              canViewList={canViewList}
+              canViewProfit={canViewProfit}
+              canCreate={canCreate}
+              typeFilter={typeFilter}
+              startDate={startDate}
+              endDate={endDate}
+              effectiveStartDate={effectiveStartDate}
+              effectiveEndDate={effectiveEndDate}
+              currentMonth={currentMonth}
+              periodLabel={periodLabel}
+              isCurrentPeriod={isCurrentPeriod}
+              validRange={validRange}
+              onShowClosedPeriods={() => setShowClosedPeriods(true)}
+              onShowCreate={() => setShowCreate(true)}
+              onShowCreateIncome={() => setShowCreateIncome(true)}
+              onReceipt={setReceiptKey}
             />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Pilih satu cabang untuk melihat alokasi.
-            </p>
-          ))}
+          )}
+          {activeTab === "receivables" && (
+            <ReceivablesPanel
+              branchId={selectedBranchId}
+              selecting={selectingReceivables}
+              onSelectingChange={setSelectingReceivables}
+            />
+          )}
+          {activeTab === "closings" && (
+            <ClosingsPanel
+              branchId={selectedBranchId}
+              branches={branches}
+              onBranchChange={(id) => {
+                if (id) setBranchId(id);
+              }}
+            />
+          )}
+          {activeTab === "allocation" &&
+            (selectedBranchId ? (
+              <AllocationReport
+                branchId={selectedBranchId}
+                period={currentMonth}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Pilih satu cabang untuk melihat alokasi.
+              </p>
+            ))}
+        </div>
       </div>
 
       {!(activeTab === "receivables" && selectingReceivables) && <BottomNav />}

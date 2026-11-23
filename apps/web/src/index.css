@@ -67,10 +67,186 @@
     display: none;
   }
 
+  html {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+}
+
+:root {
+  --ease-native: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Native PWA View Transitions */
+html[data-nav-transition="tab"] .vt-bottom-nav {
+  view-transition-name: bottom-nav;
+}
+
+::view-transition-group(bottom-nav) {
+  z-index: 50;
+  animation: none;
+}
+
+::view-transition-old(bottom-nav),
+::view-transition-new(bottom-nav) {
+  animation-duration: 140ms;
+  animation-timing-function: ease-out;
+}
+
+html[data-nav-transition="push"]::view-transition-old(root) {
+  z-index: 1;
+  animation: vt-push-old 280ms var(--ease-native) both;
+}
+
+html[data-nav-transition="push"]::view-transition-new(root) {
+  z-index: 2;
+  box-shadow: -8px 0 24px rgba(22, 21, 15, 0.14);
+  animation: vt-push-new 280ms var(--ease-native) both;
+}
+
+html[data-nav-transition="pop"]::view-transition-old(root) {
+  z-index: 2;
+  box-shadow: -8px 0 24px rgba(22, 21, 15, 0.14);
+  animation: vt-pop-old 260ms var(--ease-native) both;
+}
+
+html[data-nav-transition="pop"]::view-transition-new(root) {
+  z-index: 1;
+  animation: vt-pop-new 260ms var(--ease-native) both;
+}
+
+html[data-nav-transition="tab"]::view-transition-old(root) {
+  animation: vt-tab-old 160ms ease-out both;
+}
+
+html[data-nav-transition="tab"]::view-transition-new(root) {
+  animation: vt-tab-new 160ms ease-out both;
+}
+
+html[data-nav-transition="fade"]::view-transition-old(root) {
+  animation: vt-tab-old 200ms ease-out both;
+}
+
+html[data-nav-transition="fade"]::view-transition-new(root) {
+  animation: vt-fade-new 200ms ease-out both;
+}
+
+@keyframes vt-push-old {
+  from {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  to {
+    transform: translateX(-28%);
+    filter: brightness(0.92);
+  }
+}
+
+@keyframes vt-push-new {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-pop-old {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vt-pop-new {
+  from {
+    transform: translateX(-28%);
+    filter: brightness(0.92);
+  }
+  to {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes vt-tab-old {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-tab-new {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vt-fade-new {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-enter-push {
+  animation: vt-push-new 260ms var(--ease-native) both;
+}
+
+.page-enter-pop {
+  animation: vt-pop-new 240ms var(--ease-native) both;
+}
+
+.page-enter-tab {
+  animation: vt-tab-new 160ms ease-out both;
+}
+
+.page-enter-fade {
+  animation: vt-fade-new 180ms ease-out both;
+}
+
+.animate-tab-panel {
+  animation: vt-tab-new 180ms var(--ease-native) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+  }
+
+  .page-enter-push,
+  .page-enter-pop,
+  .page-enter-tab,
+  .page-enter-fade,
+  .animate-tab-panel {
+    animation-duration: 0.01ms !important;
   }
 }

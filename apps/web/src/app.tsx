@@ -3,7 +3,6 @@ import {
   BrowserRouter,
   Navigate,
   Route,
-  Routes,
   useLocation,
 } from "react-router-dom";
 import { PERMISSIONS, type PermissionSlug } from "@bengkel/shared";
@@ -31,6 +30,7 @@ import { PermissionsPage } from "./pages/permissions-page";
 import { AuditLogsPage } from "./pages/audit-logs-page";
 import { AccessDenied } from "./components/layout/access-denied";
 import { LocationTracker } from "./components/layout/location-tracker";
+import { PageTransitionRoutes } from "./components/layout/page-transition-routes";
 import { LocationsPage } from "./pages/locations-page";
 import { useSyncSession } from "./hooks/use-sync-session";
 import { useOnlineStatus } from "./hooks/use-online-status";
@@ -114,7 +114,7 @@ export function App() {
         </div>
       )}
       <LocationTracker />
-      <Routes>
+      <PageTransitionRoutes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route
@@ -254,7 +254,7 @@ export function App() {
             </ProtectedRoute>
           }
         />
-      </Routes>
+      </PageTransitionRoutes>
     </BrowserRouter>
   );
 }

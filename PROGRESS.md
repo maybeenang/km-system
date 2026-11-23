@@ -1,5 +1,12 @@
 # PROGRESS.md — bengkel-erp
 
+## Animasi transisi halaman & interaksi native PWA — 23 November 2026
+
+- Menambahkan transisi perpindahan halaman native berbasis View Transitions API melalui `PageTransitionRoutes` (`apps/web/src/components/layout/page-transition-routes.tsx`, `apps/web/src/lib/route-transition.ts`) dengan arah otomatis (`push` slide + parallax untuk masuk sub-halaman, `pop` slide kembali, `tab` cross-fade antar tab `BottomNav` dengan navigasi bawah tetap anchored, serta `fade` pada `/login`), dukungan fallback CSS, guard *edge swipe-back* iOS Safari, dan `prefers-reduced-motion`.
+- Menambahkan indikator geser mulus (`TabsPrimitive.Indicator`) pada `Tabs` (`apps/web/src/components/ui/tabs.tsx`), animasi masuk panel tab di `ExpensesPage`, efek tekan taktil di `Button`, `Switch`, `BottomNav`, dan `SettingsMenuItem`, pengaturan mobile `overscroll-behavior-y: none` + `touch-action: manipulation` di `apps/web/src/index.css`, serta haptic feedback opsional (`apps/web/src/lib/haptics.ts`).
+- Typecheck (`shared`, `api`, `web`) dan unit test web (`vitest run`) lulus setelah perubahan.
+- Implementasi animasi transisi halaman native dan mikro-interaksi PWA telah di-commit bersama.
+
 ## Penyesuaian penugasan pekerjaan (plat nomor opsional & default switch) — 23 November 2026
 
 - Input `plateNumber` saat membuat pekerjaan dengan penugasan (`assignedTo` ke user lain) dan saat mengedit pekerjaan yang belum `DONE` dibuat opsional di API (`apps/api/src/routes/work-orders.ts`, `apps/api/src/services/work-order-service.ts`) maupun web (`CreateWorkOrderSheet`, `EditWorkOrderSheet`), sementara laporan langsung dan penyelesaian ke `DONE` tetap mewajibkan plat nomor.

@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 
@@ -19,6 +20,7 @@ export function PageHeader({
   const navigate = useNavigate();
 
   const handleBack = () => {
+    triggerHaptic("light");
     if (onBack) return onBack();
     if (backTo) return navigate(backTo);
     navigate(-1);

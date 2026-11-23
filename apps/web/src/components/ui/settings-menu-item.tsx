@@ -22,7 +22,7 @@ export function SettingsMenuItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-3.5 p-4 text-left transition-colors hover:bg-muted/40 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
+        "flex w-full items-center gap-3.5 p-4 text-left transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted/40 active:scale-[0.985] active:bg-muted/60 cursor-pointer first:rounded-t-[22px] last:rounded-b-[22px] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
         className
       )}
     >
