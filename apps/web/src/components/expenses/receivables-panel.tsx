@@ -19,6 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { ClientLink } from "@/components/clients/client-link";
 
@@ -43,7 +44,9 @@ export function ReceivablesPanel({
     isError,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useReceivablesInfiniteQuery(branchId);
   const summary = useReceivablesSummary(branchId);
   const [selected, setSelected] = useState<ReceivableItem | null>(null);
@@ -353,16 +356,15 @@ export function ReceivablesPanel({
           )}
         </div>
       )}
-      {hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isFetchingNextPage || bulk.isPending}
-          onClick={() => fetchNextPage()}
-        >
-          {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-        </Button>
-      )}
+      <InfiniteScrollSentinel
+        hasNextPage={hasNextPage}
+        isFetching={isFetching}
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        fetchNextPage={fetchNextPage}
+        disabled={bulk.isPending}
+        loadingLabel="Memuat piutang..."
+      />
       {selecting && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-lg">
           <div className="mx-auto flex max-w-md items-center gap-3">

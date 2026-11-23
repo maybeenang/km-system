@@ -4,7 +4,7 @@ import { useClosings } from "@/hooks/use-closings";
 import { formatMonth } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
-import { Button } from "@/components/ui/button";
+import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel";
 import { SurfaceCard } from "@/components/ui/surface-card";
 
 export function ClosedPeriodSheet({
@@ -71,16 +71,14 @@ export function ClosedPeriodSheet({
               </button>
             ))}
           </SurfaceCard>
-          {closings.hasNextPage && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={closings.isFetchingNextPage}
-              onClick={() => closings.fetchNextPage()}
-            >
-              {closings.isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-            </Button>
-          )}
+          <InfiniteScrollSentinel
+            hasNextPage={closings.hasNextPage}
+            isFetching={closings.isFetching}
+            isFetchingNextPage={closings.isFetchingNextPage}
+            isFetchNextPageError={closings.isFetchNextPageError}
+            fetchNextPage={closings.fetchNextPage}
+            loadingLabel="Memuat riwayat..."
+          />
         </div>
       )}
     </BottomSheet>

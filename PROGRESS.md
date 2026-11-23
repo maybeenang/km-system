@@ -1,5 +1,21 @@
 # PROGRESS.md — bengkel-erp
 
+## Penyesuaian alokasi migrasi & infinite scroll Keuangan — 23 November 2026
+
+- Database D1 lokal di-rollback ke snapshot beku (`node apps/api/scripts/db-snapshot.mjs restore`), konfigurasi alokasi di `apps/api/.private/migration-config.json` disesuaikan (**Bitung**: mengecualikan `karyawan` & `bensin` dan menghitung ulang rumus turunannya; **Jakarta (Repan)**: mengecualikan `bensin` pada `2025-08` dan menghitung ulang `yayan`; **Bekasi (Eboy)**: tetap), lalu migrasi diterapkan ulang ke D1 lokal (`--apply-local`). `PRAGMA integrity_check` = `ok`, `PRAGMA foreign_key_check` kosong.
+- Infinite scroll otomatis ditambahkan di fitur Keuangan melalui hook `apps/web/src/hooks/use-infinite-scroll.ts` dan komponen `apps/web/src/components/ui/infinite-scroll-sentinel.tsx` (mendukung viewport utama maupun container scroll `BottomSheet`, beserta tombol coba lagi saat fetch gagal), menggantikan tombol `Muat lebih banyak` pada daftar transaksi, piutang, riwayat tutup buku, sheet pilih periode tutup buku, dan riwayat transaksi detail tutup buku.
+- Typecheck (`shared`, `api`, `web`) dan unit test web (`vitest run`) lulus setelah perubahan.
+- Skrip migrasi spreadsheet, utilitas snapshot DB, pembaruan dokumentasi migrasi, serta implementasi infinite scroll fitur Keuangan telah di-commit bersama.
+
+## Penyiapan skrip migrasi spreadsheet & user Farhan — 23 November 2026
+
+- Folder `excels/` ditambahkan ke `.gitignore`. User `Farhan` (`farhan`, role `karyawan`, terhubung ke `Bitung` dan `Jakarta (Repan)`) ditambahkan ke D1 lokal dan diekspor ulang ke `apps/api/.private/bootstrap.sql`; `PRAGMA foreign_key_check` kosong.
+- Seluruh keputusan pemetaan 3 file Excel (`Bitung`, `Jakarta (Repan)`, `Bekasi (Eboy)`) dan 7 `@lid` pekerja disimpan di `RANGKUMAN-MIGRASI-SPREADSHEET.md` dan `apps/api/.private/migration-config.json`.
+- Skrip migrasi tanpa dependensi eksternal ditambahkan di `apps/api/scripts/migrate-spreadsheets.mjs` (`pnpm --filter @bengkel/api db:migrate-spreadsheets`) dengan mode `--dry-run`, `--apply-local`, dan `--export-sql`.
+- Hasil `--dry-run` (belum menulis data ke D1 lokal): total `6.685` pekerjaan (`Bitung`: `4.553`, `Jakarta (Repan)`: `1.554`, `Bekasi (Eboy)`: `578`), `636` client unik (*case-insensitive*), total kas `Rp1.304.850.000`, dan piutang terbuka `221` WO (`Rp44.000.000`). Menunggu pengisian rumus alokasi historis sebelum menjalankan `--apply-local` dan ekspor produksi.
+- Skrip snapshot D1 lokal (`apps/api/scripts/db-snapshot.mjs`, script `db:snapshot:freeze` & `db:snapshot:restore`) ditambahkan dan state DB lokal sebelum impor dibekukan ke `apps/api/.private/snapshots/pre-migration-frozen.sqlite` (`0400`, terverifikasi checksum & integritas) untuk rollback cepat bila diperlukan.
+- Konfigurasi alokasi historis 3 cabang diisikan di `apps/api/.private/migration-config.json` dan migrasi dijalankan ke D1 lokal (`--apply-local`): `636` client, `6.685` WO (`368` terbuka di `2026-11`, `6.317` tertutup beserta `6.317` snapshot WO), `6.517` transaksi kas (`Rp1.304.850.000`), `221` piutang aktif (`Rp44.000.000`), `55` tutup buku (`2025-01`–`2026-10`) beserta `55` snapshot alokasi, `7` konfigurasi alokasi, dan `automatic_closing_config.start_period = 2026-11`. `PRAGMA integrity_check` = `ok`, `PRAGMA foreign_key_check` kosong. Siap diperiksa melalui web lokal; belum diekspor ke produksi.
+
 ## Persiapan skema migrasi spreadsheet — 23 November 2026
 
 - Migrasi `0024` membuat `work_orders.client_id`, `work_orders.plate_number`, dan `closing_work_order_snapshots` (`client_id`, `client_name`, `plate_number`) menjadi nullable di level database untuk menampung data rekap historis/selisih tanpa membuat client atau plat nomor palsu. Validasi API (`createWoSchema`, `updateWoSchema`) dan formulir web tetap mewajibkan `clientId` dan `plateNumber` untuk input aplikasi normal.

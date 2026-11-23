@@ -5,6 +5,7 @@ import { useClosings, useClosingIssues } from "@/hooks/use-closings";
 import { formatDateTime, formatMonth, formatRupiah } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -138,16 +139,14 @@ export function ClosingsPanel({
           )}
         </SurfaceCard>
       )}
-      {closings.hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={closings.isFetchingNextPage}
-          onClick={() => closings.fetchNextPage()}
-        >
-          {closings.isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-        </Button>
-      )}
+      <InfiniteScrollSentinel
+        hasNextPage={closings.hasNextPage}
+        isFetching={closings.isFetching}
+        isFetchingNextPage={closings.isFetchingNextPage}
+        isFetchNextPageError={closings.isFetchNextPageError}
+        fetchNextPage={closings.fetchNextPage}
+        loadingLabel="Memuat riwayat..."
+      />
     </section>
   );
 }

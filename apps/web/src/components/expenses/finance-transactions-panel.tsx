@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FinanceCashSummary } from "@/components/expenses/finance-cash-summary";
 import { FinanceTransactionList } from "@/components/expenses/finance-transaction-list";
 import type { FinanceTypeFilter } from "@/components/expenses/finance-filter-sheet";
+import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel";
 
 type Props = {
   selectedBranchId?: number;
@@ -73,7 +74,9 @@ export function FinanceTransactionsPanel({
     isError,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useFinanceFeedQuery(
     {
       branchId: selectedBranchId,
@@ -168,17 +171,14 @@ export function FinanceTransactionsPanel({
             onReceipt={onReceipt}
           />
 
-          {hasNextPage && (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={isFetchingNextPage}
-              onClick={() => fetchNextPage()}
-            >
-              {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-            </Button>
-          )}
+          <InfiniteScrollSentinel
+            hasNextPage={hasNextPage}
+            isFetching={isFetching}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            fetchNextPage={fetchNextPage}
+            loadingLabel="Memuat transaksi..."
+          />
 
           <p className="px-1 text-xs text-muted-foreground">
             Hutang dan N/A belum termasuk pemasukan atau kas bersih. Pekerjaan

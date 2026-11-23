@@ -6,6 +6,7 @@ dist/
 .dev.vars*
 !.dev.vars.example
 .private/
+excels/
 *.log
 .DS_Store
 /.codex/

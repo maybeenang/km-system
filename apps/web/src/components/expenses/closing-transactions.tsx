@@ -4,7 +4,7 @@ import { useClosingTransactions } from "@/hooks/use-closings";
 import { formatDayLabel, formatRecordedTime, formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel";
 import { SurfaceCard } from "@/components/ui/surface-card";
 
 export function ClosingTransactions({ closingId }: { closingId: number }) {
@@ -94,16 +94,14 @@ export function ClosingTransactions({ closingId }: { closingId: number }) {
           ))}
         </div>
       )}
-      {query.hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
-        >
-          {query.isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-        </Button>
-      )}
+      <InfiniteScrollSentinel
+        hasNextPage={query.hasNextPage}
+        isFetching={query.isFetching}
+        isFetchingNextPage={query.isFetchingNextPage}
+        isFetchNextPageError={query.isFetchNextPageError}
+        fetchNextPage={query.fetchNextPage}
+        loadingLabel="Memuat transaksi..."
+      />
     </section>
   );
 }
