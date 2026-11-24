@@ -10,7 +10,7 @@ const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
   CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT, showroom_name TEXT);
   CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-  CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, username TEXT, phone TEXT, role_id INTEGER, is_active INTEGER NOT NULL, token_version INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, username TEXT, phone TEXT, email TEXT, role_id INTEGER, is_active INTEGER NOT NULL, token_version INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE auth_sessions (id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER);
   CREATE TABLE permissions (id INTEGER PRIMARY KEY, slug TEXT);
   CREATE TABLE role_permissions (role_id INTEGER, permission_id INTEGER);

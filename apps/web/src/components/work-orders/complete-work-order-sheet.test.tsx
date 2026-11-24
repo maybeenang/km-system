@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); fixture.mutate.mockReset(); });
 
 describe("work completion sheet", () => {
   it("sends DONE and LUNAS together when payment is selected", async () => {
-    useAuthStore.setState({ user: { id: 1, name: "Tester", username: "test", phone: null, roleId: 1, roleName: "owner", permissions: [PERMISSIONS.WO_STATUS_LUNAS], branchIds: [1] }, isInitialized: true });
+    useAuthStore.setState({ user: { id: 1, name: "Tester", username: "test", phone: null, email: null, roleId: 1, roleName: "owner", permissions: [PERMISSIONS.WO_STATUS_LUNAS], branchIds: [1] }, isInitialized: true });
     const wo = { id: 1, plateNumber: "B 123", vehicleInfo: "Mobil", description: "Servis", totalAmount: 200000, paymentStatus: "NA", workStatus: "DOING", clientName: "Client", showroomName: null } as WorkOrderItem;
     render(<CompleteWorkOrderSheet workOrder={wo} onClose={() => {}} />);
     fireEvent.click(screen.getByText("Lunas"));

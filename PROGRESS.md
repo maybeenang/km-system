@@ -1,5 +1,13 @@
 # PROGRESS.md — bengkel-erp
 
+## Pengubahan profil sendiri — 24 November 2026
+
+- Implementasi profil dan panduan migrasi ulang telah di-commit bersama.
+
+- Pengguna terautentikasi dapat mengubah nama, username, email, dan nomor HP melalui sheet Profil. Validasi bersama memeriksa format, panjang dan benturan identitas login; email dan nomor HP dapat dikosongkan. Hak akses, role, dan cabang tidak dapat diubah melalui endpoint profil.
+- `PATCH /api/auth/me` memperbarui data akun sendiri dan mencatat audit secara atomik; perubahan email membatalkan kode ganti sandi aktif. Respons sesi menyertakan email dan UI memperbarui sesi setelah penyimpanan. Email baru belum melalui verifikasi kepemilikan terpisah.
+- Typecheck shared, API, dan web serta build web produksi lulus; Hono CLI dapat membaca routes. Percobaan request Hono CLI pada runtime Node tanpa binding menghasilkan HTTP 500 sebelum mencapai route; perubahan belum diverifikasi runtime/browser dan belum dideploy.
+
 ## Tanggal dan waktu Piutang — 24 November 2026
 
 - Perubahan tanggal Piutang dan posisi ikon refresh telah di-commit bersama.

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Lock,
   LogOut,
+  Pencil,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { InfoRow } from "@/components/ui/info-row";
 import { SettingsMenuItem } from "@/components/ui/settings-menu-item";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useQueryClient } from "@tanstack/react-query";
+import { EditProfileSheet } from "@/components/profile/edit-profile-sheet";
 
 export function ProfilePage() {
   const navigate = useNavigate();
@@ -26,6 +28,7 @@ export function ProfilePage() {
   const clearSession = useAuthStore((s) => s.clearSession);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const [logoutError, setLogoutError] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const handleLogout = async () => {
     setLogoutError(false);
@@ -73,6 +76,9 @@ export function ProfilePage() {
                 {user.roleName}
               </p>
             </div>
+            <Button type="button" variant="outline" size="icon" className="ml-auto" aria-label="Ubah profil" onClick={() => setEditing(true)}>
+              <Pencil />
+            </Button>
           </div>
 
           <div className="space-y-2">
@@ -84,6 +90,7 @@ export function ProfilePage() {
 
           <div className="space-y-3 rounded-xl bg-muted/70 p-4">
             <InfoRow label="Username" value={user.username} />
+            <InfoRow label="Email" value={user.email ?? "-"} />
             <InfoRow label="Nomor HP" value={user.phone ?? "-"} />
           </div>
         </SurfaceCard>
@@ -152,6 +159,7 @@ export function ProfilePage() {
         <p className="pt-2 text-center text-xs text-muted-foreground">
           KM-System versi 1.0
         </p>
+        <EditProfileSheet user={user} open={editing} onOpenChange={setEditing} />
       </div>
     </div>
   );

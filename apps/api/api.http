@@ -28,6 +28,18 @@ POST {{baseUrl}}/api/auth/logout
 GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{token}}
 
+### Update current user's profile (email and phone may be empty strings)
+PATCH {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Nama Pengguna",
+  "username": "pengguna",
+  "email": "pengguna@example.com",
+  "phone": "081234567890"
+}
+
 ### My completed work report (current month, Jakarta time; scoped to one branch)
 GET {{baseUrl}}/api/work-orders/summary/me?branchId=1
 Authorization: Bearer {{token}}

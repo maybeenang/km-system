@@ -8,6 +8,7 @@ import {
   passwordChangeConfirmSchema,
   passwordRecoveryRequestSchema,
   passwordRecoveryConfirmSchema,
+  updateProfileSchema,
 } from "@bengkel/shared";
 import {
   allowPasswordRecovery,
@@ -25,6 +26,7 @@ import {
   buildUserSession,
   signTokens,
 } from "../services/auth-service";
+import { updateOwnProfile } from "../services/profile-service";
 import type { AppEnv } from "../types/env";
 
 const REFRESH_COOKIE_NAME = "refresh_token";
@@ -261,6 +263,15 @@ auth.post("/logout", async (c) => {
 
 auth.get("/me", authMiddleware, (c) => {
   const user = c.get("user");
+  return c.json({ user });
+});
+
+auth.patch("/me", authMiddleware, zValidator("json", updateProfileSchema), async (c) => {
+  const id = Number(c.get("user").sub);
+  const updated = await updateOwnProfile(c.env.DB, id, c.req.valid("json"));
+  if (!updated) return c.json({ error: "Username, email, atau nomor HP sudah digunakan." }, 409);
+  const user = await buildUserSession(drizzle(c.env.DB), id);
+  if (!user) return c.json({ error: "Akun tidak tersedia" }, 401);
   return c.json({ user });
 });
 

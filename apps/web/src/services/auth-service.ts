@@ -4,6 +4,7 @@ import type {
   PasswordChangeConfirm,
   PasswordRecoveryRequest,
   PasswordRecoveryConfirm,
+  UpdateProfile,
 } from "@bengkel/shared";
 
 export type LoginPayload = {
@@ -37,6 +38,8 @@ export const authService = {
   login: (payload: LoginPayload) =>
     api.post<LoginResponse>("/api/auth/login", payload).then((r) => r.data),
   logout: () => api.post("/api/auth/logout"),
+  updateProfile: (payload: UpdateProfile) =>
+    api.patch<{ user: AuthUser }>("/api/auth/me", payload).then((r) => r.data.user),
   getMe: () =>
     api.get<{ user: AuthUser }>("/api/auth/me").then((r) => r.data.user),
 };

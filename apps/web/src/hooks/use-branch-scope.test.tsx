@@ -15,7 +15,7 @@ function ScopeView() {
 }
 beforeEach(() => {
   fixtures.branches = [{ id: 1, name: "Pusat" }, { id: 2, name: "Selatan" }];
-  useAuthStore.setState({ user: { id: 1, name: "Tester", username: "test", phone: null, roleId: 1, roleName: "owner", permissions: [], branchIds: [1, 2] }, isInitialized: true });
+  useAuthStore.setState({ user: { id: 1, name: "Tester", username: "test", phone: null, email: null, roleId: 1, roleName: "owner", permissions: [], branchIds: [1, 2] }, isInitialized: true });
   useBranchStore.setState({ selections: {} });
 });
 afterEach(cleanup);

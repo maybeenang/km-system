@@ -13,7 +13,7 @@ vi.mock("@/hooks/use-allocations", () => ({
 beforeEach(() => {
   fixture.data = { period: "2026-11", revision: null, configuration: null };
   fixture.save.mockReset(); fixture.simulate.mockReset(); fixture.reset.mockReset();
-  useAuthStore.setState({ user: { id: 1, name: "Test", username: "test", phone: null, roleId: 1, roleName: "owner", permissions: [PERMISSIONS.REPORT_VIEW_PROFIT], branchIds: [1] }, isInitialized: true });
+  useAuthStore.setState({ user: { id: 1, name: "Test", username: "test", phone: null, email: null, roleId: 1, roleName: "owner", permissions: [PERMISSIONS.REPORT_VIEW_PROFIT], branchIds: [1] }, isInitialized: true });
 });
 afterEach(cleanup);
 

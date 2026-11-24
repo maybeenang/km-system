@@ -30,7 +30,7 @@ beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`CREATE TABLE branches(id INTEGER PRIMARY KEY); INSERT INTO branches VALUES (1), (2);
     CREATE TABLE roles(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO roles VALUES(1,'owner');
-    CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, username TEXT, phone TEXT, token_version INTEGER, role_id INTEGER, is_active INTEGER);
+    CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, username TEXT, phone TEXT, email TEXT, token_version INTEGER, role_id INTEGER, is_active INTEGER);
     INSERT INTO users VALUES(1,'Owner','owner',NULL,0,1,1);
     CREATE TABLE auth_sessions(id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER); INSERT INTO auth_sessions VALUES('session',1,9999999999);
     CREATE TABLE permissions(id INTEGER PRIMARY KEY, slug TEXT); CREATE TABLE role_permissions(role_id INTEGER, permission_id INTEGER);

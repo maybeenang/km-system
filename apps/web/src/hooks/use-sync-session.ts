@@ -7,14 +7,16 @@ export async function refreshCurrentSession(
   queryClient: QueryClient,
   isCurrent = () => true,
 ) {
-  const token = useAuthStore.getState().accessToken;
+  const initial = useAuthStore.getState();
+  const token = initial.accessToken;
   if (!token) return;
   const user = await authService.getMe();
   const current = useAuthStore.getState();
   if (
     !isCurrent() ||
     current.accessToken !== token ||
-    current.user?.id !== user.id
+    current.user?.id !== user.id ||
+    current.user !== initial.user
   )
     return;
   const accessChanged =
