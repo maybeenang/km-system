@@ -15,6 +15,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: null,
       manifest: {
         name: "Bengkel ERP",
         short_name: "BengkelERP",

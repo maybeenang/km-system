@@ -1,8 +1,21 @@
 # PROGRESS.md — bengkel-erp
 
+## Akses localhost dan pembaruan PWA — 24 November 2026
+
+- Implementasi refresh data, localhost, dan pembaruan PWA telah di-commit bersama.
+
+- Gate instalasi PWA dilewati untuk hostname localhost, 127.0.0.1 dan loopback IPv6; produksi pada domain publik tetap memerlukan mode aplikasi terinstal. Inisialisasi sesi juga berjalan pada localhost.
+- Pendaftaran service worker menggunakan modul pembaruan otomatis, dengan pemeriksaan saat mulai, kembali terlihat/online, dan setiap 15 menit ketika terlihat. Worker baru memuat ulang halaman saat mengambil alih; input yang belum disimpan dapat hilang. Versi lama yang sudah berjalan sebelum perubahan ini mungkin perlu ditutup dan dibuka ulang agar kode pembaruan baru berjalan.
+- Typecheck dan build web produksi lulus setelah menambahkan dependensi `workbox-window`. Diterbitkan ke Cloudflare Pages (`9cb4001b.km-web-7o4.pages.dev`); domain produksi menyajikan asset dan service worker yang identik dengan build. Pembaruan PWA terinstal dan interaksi pada perangkat/browser belum diverifikasi.
+
+## Refresh data halaman — 24 November 2026
+
+- Menambahkan tombol Perbarui di setiap halaman dan gesture tarik ke bawah dari puncak halaman untuk memperbarui data aktif tanpa memuat ulang dokumen atau menghapus input formulir. Gesture dikecualikan pada peta, form dan dialog/area scroll bersarang. Saat offline tombol dinonaktifkan dan kegagalan refresh diberi status.
+- Query TanStack selalu mengambil ulang data saat halaman/query dibuka dan saat aplikasi kembali fokus. Refresh manual juga menyinkronkan sesi dan menandai cache lain kedaluwarsa. Typecheck web lulus; gesture sentuh dan alur browser/perangkat belum diverifikasi.
+
 ## Perbaikan bulk Piutang — 24 November 2026
 
-- Tombol aksi bulk Piutang dirender melalui portal agar tetap menempel di bawah viewport saat daftar digulir; animasi panel sebelumnya membuat elemen fixed mengikuti konten. Typecheck dan build web dengan URL API produksi lulus; belum diuji langsung di browser atau dideploy.
+- Tombol aksi bulk Piutang dirender melalui portal agar tetap menempel di bawah viewport saat daftar digulir; animasi panel sebelumnya membuat elemen fixed mengikuti konten. Typecheck dan build web dengan URL API produksi lulus dan sudah dideploy; belum diuji langsung di browser.
 - Perbaikan bulk Piutang telah di-commit. Perubahan penonaktifan alokasi dan migrasi ulang produksi telah di-commit sebagai `e8d6930`.
 
 ## Penonaktifan alokasi dan migrasi ulang produksi — 24 November 2026

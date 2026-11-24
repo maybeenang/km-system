@@ -1,7 +1,33 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { authService } from "@/services/auth-service";
 import { useAuthStore } from "@/stores/auth-store";
+
+export async function refreshCurrentSession(
+  queryClient: QueryClient,
+  isCurrent = () => true,
+) {
+  const token = useAuthStore.getState().accessToken;
+  if (!token) return;
+  const user = await authService.getMe();
+  const current = useAuthStore.getState();
+  if (
+    !isCurrent() ||
+    current.accessToken !== token ||
+    current.user?.id !== user.id
+  )
+    return;
+  const accessChanged =
+    current.user.roleId !== user.roleId ||
+    current.user.roleName !== user.roleName ||
+    JSON.stringify([...current.user.permissions].sort()) !==
+      JSON.stringify([...user.permissions].sort()) ||
+    JSON.stringify([...current.user.branchIds].sort()) !==
+      JSON.stringify([...user.branchIds].sort());
+  if (accessChanged) queryClient.clear();
+  if (JSON.stringify(current.user) !== JSON.stringify(user))
+    current.setSession(token, user);
+}
 
 export function useSyncSession() {
   const userId = useAuthStore((state) => state.user?.id);
@@ -12,28 +38,9 @@ export function useSyncSession() {
     let pending = false;
     const sync = async () => {
       if (stopped || pending || document.visibilityState !== "visible") return;
-      const token = useAuthStore.getState().accessToken;
-      if (!token) return;
       pending = true;
       try {
-        const user = await authService.getMe();
-        const current = useAuthStore.getState();
-        if (
-          stopped ||
-          current.accessToken !== token ||
-          current.user?.id !== user.id
-        )
-          return;
-        const accessChanged =
-          current.user.roleId !== user.roleId ||
-          current.user.roleName !== user.roleName ||
-          JSON.stringify([...current.user.permissions].sort()) !==
-            JSON.stringify([...user.permissions].sort()) ||
-          JSON.stringify([...current.user.branchIds].sort()) !==
-            JSON.stringify([...user.branchIds].sort());
-        if (accessChanged) queryClient.clear();
-        if (JSON.stringify(current.user) !== JSON.stringify(user))
-          current.setSession(token, user);
+        await refreshCurrentSession(queryClient, () => !stopped);
       } catch {
         // Existing API handling covers expired sessions; transient failures keep the last UI state.
       } finally {

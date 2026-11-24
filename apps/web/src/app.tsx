@@ -37,6 +37,7 @@ import { useOnlineStatus } from "./hooks/use-online-status";
 import { usePwaInstall } from "./hooks/use-pwa-install";
 import { OfflineNotice } from "./components/layout/offline-notice";
 import { PwaInstallGate } from "./components/layout/pwa-install-gate";
+import { PageRefresh } from "./components/layout/page-refresh";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -91,18 +92,22 @@ function FinanceRoute() {
 
 export function App() {
   const pwa = usePwaInstall();
+  const isLocalhost = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(
+    window.location.hostname,
+  );
+  const canOpenApp = pwa.isStandalone || isLocalhost;
   useSyncSession();
   const isInitialized = useAuthStore((s) => s.isInitialized);
   const online = useOnlineStatus();
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    if (pwa.isStandalone && !isInitialized && online) {
+    if (canOpenApp && !isInitialized && online) {
       refreshAccessToken();
     }
-  }, [pwa.isStandalone, isInitialized, online]);
+  }, [canOpenApp, isInitialized, online]);
 
-  if (!pwa.isStandalone) {
+  if (!canOpenApp) {
     return <PwaInstallGate pwa={pwa} />;
   }
 
@@ -121,6 +126,7 @@ export function App() {
         </div>
       )}
       <LocationTracker />
+      <PageRefresh />
       <PageTransitionRoutes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
