@@ -3,7 +3,7 @@
 ## Pencarian client pada form dan filter — 24 November 2026
 
 - Mengganti pemilih client di form pekerjaan dan filter piutang dengan React Select, pencarian server dengan debounce dan pagination otomatis saat daftar digulir. Pilihan tetap tersimpan saat hasil pencarian berubah; pada filter piutang daftar terbuka ke atas dan tingginya dibatasi. Tinggi input mengikuti komponen input aplikasi.
-- Typecheck web lulus. Perubahan pemilih client telah di-commit; verifikasi visual pada browser dan deploy frontend produksi belum dilakukan.
+- Typecheck dan build web lulus. Commit `42e22c2` dipublikasikan ke Cloudflare Pages `km-web` (deployment `1301e1aa`, branch produksi `main`); domain produksi menyajikan aset yang sama dan health API mengembalikan HTTP 200. Verifikasi visual pada browser belum dilakukan.
 
 ## Perbaikan koneksi database produksi — 24 November 2026
 
