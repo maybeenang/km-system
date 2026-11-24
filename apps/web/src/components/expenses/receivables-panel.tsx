@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
 import { PERMISSIONS, type ReceivableItem } from "@bengkel/shared";
@@ -365,7 +366,7 @@ export function ReceivablesPanel({
         disabled={bulk.isPending}
         loadingLabel="Memuat piutang..."
       />
-      {selecting && (
+      {selecting && createPortal(
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-lg">
           <div className="mx-auto flex max-w-md items-center gap-3">
             <span className="min-w-0 flex-1 text-sm font-semibold">
@@ -382,7 +383,8 @@ export function ReceivablesPanel({
               Tandai lunas
             </Button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <BottomSheet

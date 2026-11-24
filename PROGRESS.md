@@ -1,5 +1,10 @@
 # PROGRESS.md — bengkel-erp
 
+## Perbaikan bulk Piutang — 24 November 2026
+
+- Tombol aksi bulk Piutang dirender melalui portal agar tetap menempel di bawah viewport saat daftar digulir; animasi panel sebelumnya membuat elemen fixed mengikuti konten. Typecheck dan build web dengan URL API produksi lulus; belum diuji langsung di browser atau dideploy.
+- Perbaikan bulk Piutang telah di-commit. Perubahan penonaktifan alokasi dan migrasi ulang produksi telah di-commit sebagai `e8d6930`.
+
 ## Penonaktifan alokasi dan migrasi ulang produksi — 24 November 2026
 
 - Alokasi dilepas dari seluruh tampilan aktif, pendaftaran `/api/allocations`, dan proses tutup buku; kalkulator, service, route, komponen, skema dan kode terkait tetap disimpan untuk kemungkinan pemakaian kembali. Guard konsistensi transaksi dan pekerjaan tutup buku tetap ada secara terpisah dari alokasi. Dokumentasi endpoint diperbarui.
