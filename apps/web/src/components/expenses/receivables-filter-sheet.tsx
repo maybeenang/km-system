@@ -1,19 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { clientLabel } from "@/lib/format";
-import type { ClientItem } from "@/services/client-service";
-import { useClientsInfiniteQuery } from "@/hooks/use-clients";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
+import { ClientSelect } from "@/components/clients/client-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -54,18 +43,6 @@ export function ReceivablesFilterSheet({
   const [draftClientId, setDraftClientId] = useState<number | undefined>(
     clientId,
   );
-  const [clientSearch, setClientSearch] = useState("");
-  const debouncedClientSearch = useDebouncedValue(clientSearch);
-  const { data: clientPages } = useClientsInfiniteQuery({}, 100);
-  const clients = clientPages?.pages.flatMap((page) => page.data) ?? [];
-  const filteredClients = useMemo(() => {
-    const query = debouncedClientSearch.trim().toLowerCase();
-    return query
-      ? clients.filter((client) =>
-          clientLabel(client).toLowerCase().includes(query),
-        )
-      : clients;
-  }, [clients, debouncedClientSearch]);
 
   useEffect(() => {
     if (open) {
@@ -73,13 +50,10 @@ export function ReceivablesFilterSheet({
       setDraftEnd(endDate);
       setDraftStatus(paymentStatus);
       setDraftClientId(clientId);
-      setClientSearch("");
     }
   }, [open, startDate, endDate, paymentStatus, clientId]);
 
   const validRange = !draftStart || !draftEnd || draftStart <= draftEnd;
-  const selectedClient =
-    clients.find((client) => client.id === draftClientId) ?? null;
 
   return (
     <BottomSheet
@@ -99,7 +73,6 @@ export function ReceivablesFilterSheet({
               setDraftEnd("");
               setDraftStatus("ALL");
               setDraftClientId(undefined);
-              setClientSearch("");
             }}
           >
             Reset
@@ -168,7 +141,7 @@ export function ReceivablesFilterSheet({
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <Label>Client</Label>
+            <Label htmlFor="receivable-filter-client">Client</Label>
             {draftClientId && (
               <Button
                 type="button"
@@ -177,36 +150,20 @@ export function ReceivablesFilterSheet({
                 className="h-auto px-2 py-0.5 text-xs"
                 onClick={() => {
                   setDraftClientId(undefined);
-                  setClientSearch("");
                 }}
               >
                 Semua client
               </Button>
             )}
           </div>
-          <Combobox
-            items={clients}
-            filteredItems={filteredClients}
-            itemToStringLabel={(client: ClientItem) => clientLabel(client)}
-            itemToStringValue={(client: ClientItem) => clientLabel(client)}
-            onInputValueChange={setClientSearch}
-            value={selectedClient}
-            onValueChange={(client) =>
-              setDraftClientId(client ? client.id : undefined)
-            }
-          >
-            <ComboboxInput placeholder="Semua client..." />
-            <ComboboxContent>
-              <ComboboxEmpty>Client tidak ditemukan.</ComboboxEmpty>
-              <ComboboxList>
-                {(client) => (
-                  <ComboboxItem key={client.id} value={client}>
-                    {clientLabel(client)}
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
+          <ClientSelect
+            id="receivable-filter-client"
+            value={draftClientId}
+            onChange={setDraftClientId}
+            placeholder="Semua client..."
+            menuPlacement="top"
+            maxMenuHeight={160}
+          />
         </div>
       </div>
     </BottomSheet>

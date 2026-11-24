@@ -63,28 +63,12 @@ vi.mock("@/components/clients/create-client-sheet", () => ({
   CreateClientSheet: () => null,
 }));
 
-vi.mock("@/components/ui/combobox", () => ({
-  Combobox: ({
-    value,
-    onValueChange,
-    items,
-  }: {
-    value: { id: number; name: string } | null;
-    onValueChange: (item: { id: number; name: string } | null) => void;
-    items: Array<{ id: number; name: string }>;
-  }) => (
-    <button
-      type="button"
-      onClick={() => onValueChange(items[0] ?? null)}
-    >
-      {value ? value.name : "Pilih client"}
+vi.mock("@/components/clients/client-select", () => ({
+  ClientSelect: ({ value, onChange }: { value?: number; onChange: (id: number) => void }) => (
+    <button type="button" onClick={() => onChange(1)}>
+      {value ? "Budi" : "Pilih client"}
     </button>
   ),
-  ComboboxContent: () => null,
-  ComboboxEmpty: () => null,
-  ComboboxInput: () => null,
-  ComboboxItem: () => null,
-  ComboboxList: () => null,
 }));
 
 beforeEach(() => {

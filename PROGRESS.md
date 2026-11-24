@@ -1,5 +1,15 @@
 # PROGRESS.md — bengkel-erp
 
+## Pencarian client pada form dan filter — 24 November 2026
+
+- Mengganti pemilih client di form pekerjaan dan filter piutang dengan React Select, pencarian server dengan debounce dan pagination otomatis saat daftar digulir. Pilihan tetap tersimpan saat hasil pencarian berubah; pada filter piutang daftar terbuka ke atas dan tingginya dibatasi. Tinggi input mengikuti komponen input aplikasi.
+- Typecheck web lulus. Perubahan pemilih client telah di-commit; verifikasi visual pada browser dan deploy frontend produksi belum dilakukan.
+
+## Perbaikan koneksi database produksi — 24 November 2026
+
+- Log Worker produksi menunjukkan HTTP 500 pada sejumlah endpoint akibat timeout menunggu slot pool database. Origin Hyperdrive `bengkel-pg-prod` diperbarui dari transaction pooler Sumobase (port 6432) ke koneksi PostgreSQL langsung (port 65437), sehingga Hyperdrive menangani pooling ke origin; batas koneksi tetap 20 dan konfigurasi cache tidak diubah. Binding Worker tetap sama dan tidak memerlukan deploy ulang kode.
+- Koneksi direct diverifikasi dengan `SELECT 1`; setelah perubahan, `GET /api/health` menghasilkan HTTP 200 dan delapan request paralel juga berhasil. Endpoint terautentikasi belum diverifikasi karena tidak menggunakan sesi user.
+
 ## Scroll restoration, pemulihan alokasi, tutup buku ke Profil, mode Semua cabang, filter/search Keuangan & tab Pengeluaran — 24 November 2026
 
 - **State scroll antar halaman/tab**: menambahkan penyimpanan posisi scroll per `pathname + search` di `apps/web/src/lib/scroll-restoration.ts` dan `PageTransitionRoutes` (`apps/web/src/components/layout/page-transition-routes.tsx`) menggunakan `history.scrollRestoration = "manual"` serta `ResizeObserver` + `requestAnimationFrame` agar scroll kembali ke posisi semula saat kembali dari detail atau berpindah tab.

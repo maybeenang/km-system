@@ -1,5 +1,5 @@
-import { clientLabel, formatRupiah } from "@/lib/format";
-import { useEffect, useMemo, useState } from "react";
+import { formatRupiah } from "@/lib/format";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,14 +8,11 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
 import {
   useBranchMembersQuery,
-  useClientsInfiniteQuery,
 } from "@/hooks/use-clients";
 import { useAllBranchesQuery } from "@/hooks/use-branches";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/error";
-import type { ClientItem } from "@/services/client-service";
 import { Switch } from "@/components/ui/switch";
 import { FieldGroup } from "@/components/ui/field";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -26,14 +23,7 @@ import {
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
+import { ClientSelect } from "@/components/clients/client-select";
 import { PhotoInput } from "@/components/work-orders/photo-input";
 import { CreateClientSheet } from "@/components/clients/create-client-sheet";
 import { AssigneeInput } from "@/components/work-orders/assignee-input";
@@ -80,24 +70,12 @@ export function CreateWorkOrderSheet({
 
   const { data: branches = [] } = useAllBranchesQuery();
   const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
-  const { data: clientPages } = useClientsInfiniteQuery({}, 100);
-  const clients = clientPages?.pages.flatMap((p) => p.data) ?? [];
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
   const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
   const [selfReport, setSelfReport] = useState(!canAssign);
   const [showCreateClient, setShowCreateClient] = useState(false);
-  const [clientSearch, setClientSearch] = useState("");
-  const debouncedClientSearch = useDebouncedValue(clientSearch);
-  const filteredClients = useMemo(() => {
-    const query = debouncedClientSearch.trim().toLowerCase();
-    return query
-      ? clients.filter((client) =>
-          clientLabel(client).toLowerCase().includes(query),
-        )
-      : clients;
-  }, [clients, debouncedClientSearch]);
 
   const form = useForm<CreateWorkOrderForm>({
     resolver: zodResolver(createWorkOrderSchema),
@@ -138,7 +116,6 @@ export function CreateWorkOrderSheet({
         paymentStatus: "NA",
       });
       setBeforeFile(null);
-      setClientSearch("");
       setAfterFile(null);
       setAfterPhotoError(null);
       setSelfReport(!canAssign);
@@ -287,31 +264,14 @@ export function CreateWorkOrderSheet({
             name="clientId"
             label="Client"
             required
-            renderInput={({ field, isInvalid }) => (
-              <Combobox
-                items={clients}
-                filteredItems={filteredClients}
-                itemToStringLabel={(client: ClientItem) => clientLabel(client)}
-                itemToStringValue={(client: ClientItem) => clientLabel(client)}
-                onInputValueChange={setClientSearch}
-                value={clients.find((cl) => cl.id === field.value) ?? null}
-                onValueChange={(cl) => field.onChange(cl ? cl.id : null)}
-              >
-                <ComboboxInput
-                  placeholder="Cari client..."
-                  aria-invalid={isInvalid}
-                />
-                <ComboboxContent>
-                  <ComboboxEmpty>Client tidak ditemukan.</ComboboxEmpty>
-                  <ComboboxList>
-                    {(cl) => (
-                      <ComboboxItem key={cl.id} value={cl}>
-                        {clientLabel(cl)}
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
+            renderInput={({ field, isInvalid, id }) => (
+              <ClientSelect
+                id={id}
+                value={field.value || undefined}
+                onChange={(clientId) => field.onChange(clientId ?? null)}
+                onBlur={field.onBlur}
+                invalid={isInvalid}
+              />
             )}
           />
           <button
