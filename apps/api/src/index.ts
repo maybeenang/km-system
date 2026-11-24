@@ -15,7 +15,6 @@ import attendancesRoutes from "./routes/attendances";
 import locationsRoutes from "./routes/locations";
 import closingsRoutes from "./routes/closings";
 import filesRoutes from "./routes/files";
-import allocationRoutes from "./routes/allocations";
 import type { AppEnv } from "./types/env";
 
 export const app = new Hono<AppEnv>();
@@ -60,7 +59,6 @@ app.route("/api/audit-logs", auditLogsRoutes);
 app.route("/api/attendances", attendancesRoutes);
 app.route("/api/locations", locationsRoutes);
 app.route("/api/closings", closingsRoutes);
-app.route("/api/allocations", allocationRoutes);
 app.route("/api/files", filesRoutes);
 
 export default app;

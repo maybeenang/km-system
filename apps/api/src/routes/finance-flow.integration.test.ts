@@ -60,17 +60,17 @@ describe("finance flow on migrated database", () => {
     const id = Number(work?.id);
     const previousPreview = await closingPreview(db, 1, previous);
     expect(await closeMonthlyPeriod(db, { branchId: 1, period: previous, userId, expected: previousPreview! })).toBeTruthy();
-    const before = await (await request(`/api/allocations?branchId=1&period=${previous}`, access)).json();
+    const before = sqlite.prepare("SELECT total_jobs, total_income, total_expense FROM monthly_closings WHERE branch_id=1 AND period=?").get(previous);
     expect((await request(`/api/work-orders/${id}/settle`, access, { method: "POST" })).status).toBe(200);
     expect((await request(`/api/work-orders/${id}`, access, json("PATCH", { paymentStatus: "HUTANG" }))).status).toBe(200);
     expect(sqlite.prepare("SELECT count(*) AS n FROM expenses WHERE work_order_id=?").get(id)?.n).toBe(0);
     expect((await request(`/api/work-orders/${id}/settle`, access, { method: "POST" })).status).toBe(200);
     expect(sqlite.prepare("SELECT transaction_date FROM expenses WHERE work_order_id=?").get(id)?.transaction_date).toBe(today);
-    expect(await (await request(`/api/allocations?branchId=1&period=${previous}`, access)).json()).toEqual(before);
+    expect(sqlite.prepare("SELECT total_jobs, total_income, total_expense FROM monthly_closings WHERE branch_id=1 AND period=?").get(previous)).toEqual(before);
     const currentPreview = await closingPreview(db, 1, period);
     expect(await closeMonthlyPeriod(db, { branchId: 1, period, userId, expected: currentPreview! })).toBeTruthy();
     expect((await request(`/api/work-orders/${id}`, access, json("PATCH", { paymentStatus: "HUTANG" }))).status).toBe(409);
-    expect(await (await request(`/api/allocations?branchId=1&period=${previous}`, access)).json()).toEqual(before);
+    expect(sqlite.prepare("SELECT total_jobs, total_income, total_expense FROM monthly_closings WHERE branch_id=1 AND period=?").get(previous)).toEqual(before);
   });
   it("creates direct paid work once and attributes income to the completion day", async () => {
     const access = await token();
@@ -97,15 +97,9 @@ describe("finance flow on migrated database", () => {
     expect((await request("/api/attendances/check-out", access, { method: "POST" })).status).toBe(200);
     expect(sqlite.prepare("SELECT count(*) AS n FROM attendances WHERE user_id=? AND status='CHECKED_OUT'").get(userId)?.n).toBe(2);
   });
-  it("creates a debt, counts completed work, records manual income and settlement, then snapshots allocation", async () => {
+  it("creates a debt, records manual income and settlement, then closes without allocation", async () => {
     const access = await token();
     const today = jakartaToday(); const period = today.slice(0, 7);
-    const configuration = { columns: [
-      { id: "makan", name: "Makan", expression: { type: "multiply", expression: { type: "jobs" }, numerator: 10000, denominator: 1 } },
-      { id: "zakat", name: "Zakat", expression: { type: "multiply", expression: { type: "income" }, numerator: 25, denominator: 1000 } },
-      { id: "rutin", name: "Rutin", expression: { type: "fixed", value: 150000 } },
-    ], pockets: [] };
-    expect((await request("/api/allocations", access, json("PUT", { branchId: 1, configuration, expectedRevision: null }))).status).toBe(200);
     const form = new FormData();
     for (const [key, value] of Object.entries({ branchId: "1", clientId: "1", plateNumber: "B TEST", totalAmount: "200000", paymentStatus: "HUTANG" })) form.append(key, value);
     form.append("before", new File(["before"], "before.jpg", { type: "image/jpeg" }));
@@ -119,9 +113,6 @@ describe("finance flow on migrated database", () => {
     const replay = await request("/api/work-orders", access, { method: "POST", headers: { "Idempotency-Key": key }, body: form });
     expect(replay.status).toBe(200);
     expect((await replay.json() as { data: { id: number } }).data.id).toBe(work.id);
-    let report = await request(`/api/allocations?branchId=1&period=${period}`, access);
-    let data = (await report.json() as { data: { result: { days: { jobs: number; income: number; columns: Record<string, number> }[] } } }).data;
-    expect(data.result.days.at(-1)).toMatchObject({ jobs: 1, income: 0, columns: { makan: 10000, rutin: 150000 } });
     const incomeBody = { branchId: 1, type: "INCOME", title: "Pemasukan manual", amount: 100000, transactionDate: today };
     const incomeKey = crypto.randomUUID();
     const incomeRequest = (body: unknown) => request("/api/expenses", access, { ...json("POST", body), headers: { "Content-Type": "application/json", "Idempotency-Key": incomeKey } });
@@ -130,14 +121,9 @@ describe("finance flow on migrated database", () => {
     expect((await incomeRequest({ ...incomeBody, amount: 100001 })).status).toBe(409);
     expect((await request(`/api/work-orders/${work.id}/settle`, access, { method: "POST" })).status).toBe(200);
     expect((await request(`/api/work-orders/${work.id}/settle`, access, { method: "POST" })).status).toBe(409);
-    report = await request(`/api/allocations?branchId=1&period=${period}`, access);
-    data = (await report.json() as { data: typeof data }).data;
-    expect(data.result.days.at(-1)).toMatchObject({ jobs: 1, income: 300000, columns: { makan: 10000, zakat: 7500, rutin: 150000 } });
     const preview = await closingPreview(db, 1, period);
     expect(await closeMonthlyPeriod(db, { branchId: 1, period, userId, expected: preview! })).toBeTruthy();
-    expect((await request("/api/allocations", access, json("PUT", { branchId: 1, configuration, expectedRevision: 1 }))).status).toBe(409);
-    const closed = await request(`/api/allocations?branchId=1&period=${period}`, access);
-    expect((await closed.json() as { data: { status: string } }).data.status).toBe("closed");
+    expect(sqlite.prepare("SELECT count(*) AS n FROM allocation_snapshots").get()?.n).toBe(0);
     expect(sqlite.prepare("SELECT count(*) AS n FROM expenses WHERE work_order_id=? AND type='INCOME'").get(work.id)?.n).toBe(1);
   });
 

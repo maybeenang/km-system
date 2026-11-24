@@ -346,149 +346,6 @@ function listPeriodsBetween(start, end) {
   return res;
 }
 
-// Exact port of packages/shared/src/allocation.ts calculator (BigInt rational arithmetic)
-function validateAllocationConfig(config) {
-  const validId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
-  if (!config || !Array.isArray(config.columns) || !Array.isArray(config.pockets))
-    throw new Error("Konfigurasi alokasi tidak valid");
-  const columns = new Map();
-  for (const col of config.columns) {
-    if (!col || !validId(col.id) || typeof col.name !== "string" || !col.name.trim() || columns.has(col.id))
-      throw new Error(`Kolom alokasi tidak valid: ${col?.id}`);
-    columns.set(col.id, col);
-  }
-  const deps = new Map();
-  const visit = (expr, refs) => {
-    if (!expr || typeof expr !== "object") throw new Error("Ekspresi alokasi tidak valid");
-    switch (expr.type) {
-      case "income":
-      case "jobs":
-        return;
-      case "fixed":
-        if (!Number.isSafeInteger(expr.value)) throw new Error("Nominal fixed tidak valid");
-        return;
-      case "column":
-        if (!columns.has(expr.id)) throw new Error(`Kolom tidak ditemukan: ${expr.id}`);
-        refs.add(expr.id);
-        return;
-      case "add":
-      case "subtract":
-        visit(expr.left, refs);
-        visit(expr.right, refs);
-        return;
-      case "multiply":
-        if (!Number.isSafeInteger(expr.numerator) || !Number.isSafeInteger(expr.denominator) || expr.denominator <= 0)
-          throw new Error("Pengali tidak valid");
-        visit(expr.expression, refs);
-        return;
-      default:
-        throw new Error(`Tipe ekspresi tidak didukung: ${expr.type}`);
-    }
-  };
-  for (const col of config.columns) {
-    const refs = new Set();
-    visit(col.expression, refs);
-    deps.set(col.id, refs);
-  }
-  const visiting = new Set();
-  const visited = new Set();
-  const order = [];
-  const walk = (id) => {
-    if (visiting.has(id)) throw new Error(`Siklus rumus alokasi pada ${id}`);
-    if (visited.has(id)) return;
-    visiting.add(id);
-    for (const r of deps.get(id)) walk(r);
-    visiting.delete(id);
-    visited.add(id);
-    order.push(id);
-  };
-  for (const id of columns.keys()) walk(id);
-  const assigned = new Set();
-  const pocketIds = new Set();
-  for (const p of config.pockets) {
-    if (!p || !validId(p.id) || pocketIds.has(p.id) || typeof p.name !== "string" || !p.name.trim() || !Array.isArray(p.columnIds))
-      throw new Error(`Kantong alokasi tidak valid: ${p?.id}`);
-    pocketIds.add(p.id);
-    for (const id of p.columnIds) {
-      if (!columns.has(id) || assigned.has(id))
-        throw new Error(`Kolom kantong tidak valid/duplikat: ${id}`);
-      assigned.add(id);
-    }
-  }
-  return order;
-}
-
-function roundFraction(n, d) {
-  const abs = n < 0n ? -n : n;
-  const mag = (abs * 2n + d) / (2n * d);
-  const res = n < 0n ? -mag : mag;
-  if (res > BigInt(Number.MAX_SAFE_INTEGER) || res < -BigInt(Number.MAX_SAFE_INTEGER))
-    throw new Error("Hasil alokasi melebihi batas aman");
-  return Number(res);
-}
-
-function calculateAllocationPeriod(period, config, incomeByDay, jobsByDay) {
-  const order = validateAllocationConfig(config);
-  const byId = new Map(config.columns.map((c) => [c.id, c]));
-  const [y, m] = period.split("-").map(Number);
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const totals = {
-    income: 0,
-    jobs: 0,
-    columns: Object.fromEntries(config.columns.map((c) => [c.id, 0])),
-    pockets: Object.fromEntries(config.pockets.map((p) => [p.id, 0])),
-  };
-  const days = [];
-  for (let d = 1; d <= daysInMonth; d++) {
-    const date = `${period}-${String(d).padStart(2, "0")}`;
-    const income = incomeByDay.get(date) ?? 0;
-    const jobs = jobsByDay.get(date) ?? 0;
-    const columns = {};
-    const evalExpr = (expr) => {
-      switch (expr.type) {
-        case "income":
-          return { n: BigInt(income), d: 1n };
-        case "jobs":
-          return { n: BigInt(jobs), d: 1n };
-        case "fixed":
-          return { n: BigInt(expr.value), d: 1n };
-        case "column":
-          return { n: BigInt(columns[expr.id]), d: 1n };
-        case "multiply": {
-          const a = evalExpr(expr.expression);
-          return {
-            n: a.n * BigInt(expr.numerator),
-            d: a.d * BigInt(expr.denominator),
-          };
-        }
-        case "add":
-        case "subtract": {
-          const a = evalExpr(expr.left);
-          const b = evalExpr(expr.right);
-          return {
-            n: a.n * b.d + (expr.type === "add" ? 1n : -1n) * b.n * a.d,
-            d: a.d * b.d,
-          };
-        }
-      }
-    };
-    for (const id of order) {
-      const f = evalExpr(byId.get(id).expression);
-      columns[id] = roundFraction(f.n, f.d);
-      totals.columns[id] += columns[id];
-    }
-    const pockets = {};
-    for (const p of config.pockets) {
-      pockets[p.id] = p.columnIds.reduce((acc, cid) => acc + columns[cid], 0);
-      totals.pockets[p.id] += pockets[p.id];
-    }
-    totals.income += income;
-    totals.jobs += jobs;
-    days.push({ date, income, jobs, columns, pockets });
-  }
-  return { days, totals };
-}
-
 function findLocalD1SqlitePath() {
   const dbDir = resolve(
     apiDir,
@@ -784,15 +641,6 @@ function buildMigrationPlan(config, master) {
       workOrders.push(...dayWos);
     }
 
-    // 4. Validate configured allocations
-    const allocations = new Map();
-    for (const [period, def] of Object.entries(bc.allocations ?? {})) {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
-        throw new Error(`Periode alokasi tidak valid di ${bc.name}: ${period}`);
-      validateAllocationConfig(def);
-      allocations.set(period, def);
-    }
-
     branchPlans.push({
       branchId: branchRow.id,
       branchName: branchRow.name,
@@ -803,7 +651,6 @@ function buildMigrationPlan(config, master) {
       adjustments,
       logGtSheet,
       sheetGtLog,
-      allocations,
     });
   }
 
@@ -864,16 +711,6 @@ function applyPlanToDatabase(db, config, master, plan) {
      (branch_id, created_by, request_key, type, title, amount, notes, category, transaction_date, created_at)
      VALUES (?, ?, ?, 'INCOME', ?, ?, 'Penyesuaian migrasi spreadsheet', 'Migrasi', ?, ?)`,
   );
-  const upsertAlloc = db.prepare(
-    `INSERT INTO allocation_configs (branch_id, period, definition, revision, updated_by)
-     VALUES (?, ?, ?, 1, ?)
-     ON CONFLICT(branch_id, period) DO UPDATE SET
-       definition = excluded.definition,
-       revision = allocation_configs.revision + 1,
-       updated_by = excluded.updated_by,
-       updated_at = CURRENT_TIMESTAMP`,
-  );
-
   let insertedWos = 0;
   let insertedExpenses = 0;
   for (const bp of plan.branchPlans) {
@@ -924,12 +761,6 @@ function applyPlanToDatabase(db, config, master, plan) {
       if (adjRes.changes > 0) insertedExpenses++;
     }
 
-    for (const [period, def] of [...bp.allocations.entries()].sort((a, b) =>
-      a[0].localeCompare(b[0]),
-    )) {
-      upsertAlloc.run(bp.branchId, period, JSON.stringify(def), master.createdBy.id);
-    }
-
     // Close all historical periods strictly before currentOpenPeriod
     for (const period of bp.periods) {
       if (period >= config.currentOpenPeriod) continue;
@@ -939,41 +770,6 @@ function applyPlanToDatabase(db, config, master, plan) {
         )
         .get(bp.branchId, period);
       if (alreadyClosed) continue;
-
-      const allocCfg = db
-        .prepare(
-          "SELECT id, period, revision, definition FROM allocation_configs WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1",
-        )
-        .get(bp.branchId, period);
-
-      let allocResultJson = null;
-      if (allocCfg) {
-        const incRows = db
-          .prepare(
-            `SELECT coalesce(transaction_date, date(created_at, '+7 hours')) AS day, amount
-             FROM expenses WHERE branch_id = ? AND type = 'INCOME'
-               AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?`,
-          )
-          .all(bp.branchId, period);
-        const jobRows = db
-          .prepare(
-            `SELECT date(completed_at, '+7 hours') AS day FROM work_orders
-             WHERE branch_id = ? AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?`,
-          )
-          .all(bp.branchId, period);
-        const incMap = new Map();
-        for (const r of incRows) incMap.set(r.day, (incMap.get(r.day) ?? 0) + r.amount);
-        const jobMap = new Map();
-        for (const r of jobRows) jobMap.set(r.day, (jobMap.get(r.day) ?? 0) + 1);
-        allocResultJson = JSON.stringify(
-          calculateAllocationPeriod(
-            period,
-            JSON.parse(allocCfg.definition),
-            incMap,
-            jobMap,
-          ),
-        );
-      }
 
       const closingRow = db
         .prepare(
@@ -997,20 +793,6 @@ function applyPlanToDatabase(db, config, master, plan) {
           bp.branchId,
           period,
         );
-
-      if (allocCfg && allocResultJson) {
-        db.prepare(
-          `INSERT INTO allocation_snapshots (closing_id, definition, result, config_id, config_period, config_revision)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        ).run(
-          closingRow.id,
-          allocCfg.definition,
-          allocResultJson,
-          allocCfg.id,
-          allocCfg.period,
-          allocCfg.revision,
-        );
-      }
 
       db.prepare(
         `UPDATE work_orders SET closing_payment_status = payment_status, closing_id = ?
@@ -1108,15 +890,6 @@ function exportChunkedSql(db, outDir) {
       "address",
       "created_at",
     ]),
-    ...buildInserts("allocation_configs", [
-      "id",
-      "branch_id",
-      "period",
-      "definition",
-      "revision",
-      "updated_by",
-      "updated_at",
-    ]),
     ...buildInserts("monthly_closings", [
       "id",
       "branch_id",
@@ -1130,19 +903,6 @@ function exportChunkedSql(db, outDir) {
       "closed_by",
       "closed_at",
     ]),
-    ...buildInserts(
-      "allocation_snapshots",
-      [
-        "closing_id",
-        "definition",
-        "result",
-        "version",
-        "config_id",
-        "config_period",
-        "config_revision",
-      ],
-      "closing_id",
-    ),
     ...db
       .prepare("SELECT id, start_period FROM automatic_closing_config")
       .all()
@@ -1310,42 +1070,6 @@ function printReport(config, plan) {
       console.log(
         `  ${p} [${closedTag}] | jobs=${String(s.jobs).padStart(3)} (log=${String(s.log).padStart(3)}, sum=${String(s.sum).padStart(3)}) | LUNAS=${String(s.lunas).padStart(3)} HUTANG=${String(s.hutang).padStart(2)} NA=${String(s.na).padStart(2)} | kas=Rp${cash.toLocaleString("id-ID").padStart(10)} (adj=+${s.adjCash.toLocaleString("id-ID")}) | piutang=Rp${s.recRp.toLocaleString("id-ID")}`,
       );
-      if (bp.allocations.size > 0) {
-        // Preview allocation if configured for <= p
-        const cfgPeriod = [...bp.allocations.keys()]
-          .filter((k) => k <= p)
-          .sort()
-          .at(-1);
-        if (cfgPeriod) {
-          const incMap = new Map();
-          const jobMap = new Map();
-          for (const w of bp.workOrders) {
-            if (w.dateJakarta.slice(0, 7) !== p) continue;
-            jobMap.set(w.dateJakarta, (jobMap.get(w.dateJakarta) ?? 0) + 1);
-            if (w.paymentStatus === "LUNAS")
-              incMap.set(
-                w.dateJakarta,
-                (incMap.get(w.dateJakarta) ?? 0) + w.totalAmount,
-              );
-          }
-          for (const adj of bp.adjustments) {
-            if (adj.dateJakarta.slice(0, 7) !== p) continue;
-            incMap.set(
-              adj.dateJakarta,
-              (incMap.get(adj.dateJakarta) ?? 0) + adj.amount,
-            );
-          }
-          const alloc = calculateAllocationPeriod(
-            p,
-            bp.allocations.get(cfgPeriod),
-            incMap,
-            jobMap,
-          );
-          console.log(
-            `    Alokasi (cfg ${cfgPeriod}): ${JSON.stringify(alloc.totals.columns)}`,
-          );
-        }
-      }
     }
     console.log(
       `  TOTAL ${bp.branchName}: jobs=${bJobs} | kas=Rp${bCash.toLocaleString("id-ID")} | piutang=${bRecCnt} WO (Rp${bRec.toLocaleString("id-ID")})`,

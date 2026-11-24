@@ -3,15 +3,11 @@ import type { ProfitSummary } from "@/services/expense-service";
 import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SurfaceCard } from "@/components/ui/surface-card";
-import { FinanceAllocationSummary } from "@/components/expenses/finance-allocation-summary";
 
 type Props = {
   profit?: ProfitSummary;
   validRange: boolean;
   branchName?: string;
-  branchId?: number;
-  startDate: string;
-  endDate: string;
   showReceivables: boolean;
   receivables: {
     isError: boolean;
@@ -23,9 +19,6 @@ export function FinanceCashSummary({
   profit,
   validRange,
   branchName,
-  branchId,
-  startDate,
-  endDate,
   showReceivables,
   receivables,
 }: Props) {
@@ -91,7 +84,6 @@ export function FinanceCashSummary({
             </span>
           </div>
         )}
-        {validRange && <FinanceAllocationSummary branchId={branchId} startDate={startDate} endDate={endDate} />}
       </SurfaceCard>
     </div>
   );

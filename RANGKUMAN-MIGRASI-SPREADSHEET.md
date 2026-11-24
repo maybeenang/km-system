@@ -1,5 +1,7 @@
 # Rangkuman migrasi data spreadsheet
 
+> Pembaruan 24 November 2026: alokasi dinonaktifkan. Bagian historis di bawah mencatat keputusan saat migrasi sebelumnya; migrasi saat ini tidak membaca konfigurasi atau menghasilkan snapshot alokasi.
+
 Status: **rencana; belum diimplementasikan dan belum ada data spreadsheet yang diimpor**. Dokumen ini mencatat keputusan pengguna dan hal yang perlu diperiksa setelah file tersedia.
 
 ## Sumber data

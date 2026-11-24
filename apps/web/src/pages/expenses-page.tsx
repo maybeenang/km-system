@@ -14,7 +14,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
 import { FinanceTransactionsPanel } from "@/components/expenses/finance-transactions-panel";
 import { ClosingsPanel } from "@/components/expenses/closings-panel";
-import { AllocationReport } from "@/components/expenses/allocation-report";
 import { ClosedPeriodSheet } from "@/components/expenses/closed-period-sheet";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CreateExpenseSheet } from "@/components/expenses/create-expense-sheet";
@@ -45,9 +44,7 @@ export function ExpensesPage() {
   const typeParam = params.get("type");
   const tabParam = params.get("tab");
   const activeTab =
-    tabParam === "allocation" && canViewProfit
-      ? "allocation"
-      : tabParam === "receivables" && canViewList
+    tabParam === "receivables" && canViewList
         ? "receivables"
         : tabParam === "closings" && canViewProfit
           ? "closings"
@@ -157,9 +154,6 @@ export function ExpensesPage() {
               <TabsTrigger value="receivables">Piutang</TabsTrigger>
             )}
             {canViewProfit && (
-              <TabsTrigger value="allocation">Alokasi</TabsTrigger>
-            )}
-            {canViewProfit && (
               <TabsTrigger value="closings">Tutup buku</TabsTrigger>
             )}
           </TabsList>
@@ -204,17 +198,6 @@ export function ExpensesPage() {
               }}
             />
           )}
-          {activeTab === "allocation" &&
-            (selectedBranchId ? (
-              <AllocationReport
-                branchId={selectedBranchId}
-                period={currentMonth}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Pilih satu cabang untuk melihat alokasi.
-              </p>
-            ))}
         </div>
       </div>
 

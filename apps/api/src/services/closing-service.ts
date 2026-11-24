@@ -2,15 +2,18 @@ import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { expenses, monthlyClosings } from "../db/schema";
-import {
-  allocationDefinitionSql,
-  allocationRevisionSql,
-  allocationIncomeSql,
-  allocationJobsSql,
-  calculatePeriod,
-  getAllocationInputs,
-} from "./allocation-service";
-import type { AllocationConfiguration } from "@bengkel/shared";
+
+// Fingerprints preserve closing consistency when individual income rows or jobs
+// change without changing the totals in the preview.
+const closingIncomeSql = `SELECT coalesce(json_group_array(json_array(id, day, amount)), '[]') AS value FROM (
+  SELECT id, coalesce(transaction_date, date(created_at, '+7 hours')) AS day, amount
+  FROM expenses WHERE branch_id = ? AND type = 'INCOME'
+  AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ? ORDER BY id
+)`;
+const closingJobsSql = `SELECT coalesce(json_group_array(json_array(id, day)), '[]') AS value FROM (
+  SELECT id, date(completed_at, '+7 hours') AS day FROM work_orders
+  WHERE branch_id = ? AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ? ORDER BY id
+)`;
 
 export async function listClosingTransactions(
   db: DrizzleD1Database,
@@ -212,41 +215,17 @@ export async function closeMonthlyPeriod(
   },
 ) {
   const { branchId, period, userId, expected } = params;
-  const allocation = await getAllocationInputs(db, branchId, period);
-  const allocationResult = allocation.definition
-    ? JSON.stringify(
-        calculatePeriod(
-          period,
-          JSON.parse(allocation.definition) as AllocationConfiguration,
-          allocation.income,
-          allocation.jobs,
-          `${period}-31`,
-        ),
-      )
-    : null;
+  const [incomeRows, jobRows] = await Promise.all([
+    db.prepare(closingIncomeSql).bind(branchId, period).first<{ value: string }>(),
+    db.prepare(closingJobsSql).bind(branchId, period).first<{ value: string }>(),
+  ]);
   // The guard, snapshot, assignment and audit run as one D1 transaction.
   const statements = [
-    db
-      .prepare(
-        `INSERT INTO audit_logs (user_id, action, entity, payload)
-      SELECT NULL, CASE WHEN (${allocationDefinitionSql}) IS ? AND (${allocationRevisionSql}) IS ? AND (${allocationIncomeSql}) = ? AND (${allocationJobsSql}) = ?
-      THEN 'ALLOCATION_GUARD' ELSE NULL END, 'monthly_closings', ?`,
-      )
-      .bind(
-        branchId,
-        period,
-        allocation.definition,
-        branchId,
-        period,
-        allocation.revisionFingerprint,
-        branchId,
-        period,
-        allocation.income,
-        branchId,
-        period,
-        allocation.jobs,
-        JSON.stringify({ branchId, period }),
-      ),
+    db.prepare(
+      `INSERT INTO audit_logs (user_id, action, entity, payload)
+      SELECT NULL, CASE WHEN (${closingIncomeSql}) = ? AND (${closingJobsSql}) = ?
+      THEN 'CLOSING_INPUT_GUARD' ELSE NULL END, 'monthly_closings', ?`,
+    ).bind(branchId, period, incomeRows?.value ?? "[]", branchId, period, jobRows?.value ?? "[]", JSON.stringify({ branchId, period })),
     db
       .prepare(
         `INSERT INTO audit_logs (user_id, action, entity, payload)
@@ -293,16 +272,6 @@ export async function closeMonthlyPeriod(
         branchId,
         period,
       ),
-    ...(allocation.definition && allocationResult
-      ? [
-          db
-            .prepare(
-              `INSERT INTO allocation_snapshots (closing_id, definition, result, config_id, config_period, config_revision)
-      SELECT id, ?, ?, ?, ?, ? FROM monthly_closings WHERE branch_id = ? AND period = ?`,
-            )
-            .bind(allocation.definition, allocationResult, allocation.configId, allocation.configPeriod, allocation.configRevision, branchId, period),
-        ]
-      : []),
     db
       .prepare(
         `UPDATE work_orders SET closing_payment_status = payment_status, closing_id = (SELECT id FROM monthly_closings WHERE branch_id = ? AND period = ? ORDER BY id DESC LIMIT 1)

@@ -8,7 +8,6 @@ import {
   runAutomaticClosings,
 } from "./automatic-closing-service";
 import { closeMonthlyPeriod, closingPreview } from "./closing-service";
-import { getAllocationReport } from "./allocation-service";
 
 let sqlite: InstanceType<typeof DatabaseSync>;
 let db: D1Database;
@@ -116,87 +115,14 @@ afterEach(() => {
 });
 
 describe("automatic monthly closing", () => {
-  it("snapshots daily allocations from separate payment and completion dates", async () => {
-    const definition = JSON.stringify({
-      columns: [
-        {
-          id: "rutin",
-          name: "Rutin",
-          expression: { type: "fixed", value: 150 },
-        },
-        {
-          id: "makan",
-          name: "Makan",
-          expression: {
-            type: "multiply",
-            expression: { type: "jobs" },
-            numerator: 10,
-            denominator: 1,
-          },
-        },
-        {
-          id: "sisa",
-          name: "Sisa",
-          expression: {
-            type: "subtract",
-            left: { type: "income" },
-            right: { type: "column", id: "rutin" },
-          },
-        },
-      ],
-      pockets: [],
-    });
-    sqlite
-      .prepare(
-        "INSERT INTO allocation_configs (branch_id, period, definition, updated_by) VALUES (1, '2026-01', ?, 1)",
-      )
-      .run(definition);
-    sqlite.exec(`INSERT INTO work_orders (id, branch_id, work_status, completed_at, created_at) VALUES (2, 1, 'DONE', '2026-01-02 03:00:00', '2026-01-02');
-      INSERT INTO expenses (id, branch_id, type, amount, transaction_date, created_at) VALUES (2, 1, 'INCOME', 600, '2026-01-10', '2026-01-10');`);
+  it("closes without calculating or saving allocation even if an old configuration exists", async () => {
+    sqlite.exec(`INSERT INTO allocation_configs (branch_id,period,definition,updated_by) VALUES (1,'2026-01','invalid legacy config',1)`);
     const preview = await closingPreview(db, 1, "2026-01");
-    expect(
-      await closeMonthlyPeriod(db, {
-        branchId: 1,
-        period: "2026-01",
-        userId: 1,
-        expected: preview!,
-      }),
-    ).toBeTruthy();
-    const before = await getAllocationReport(db, 1, "2026-01", "2026-02-01");
-    expect(before.status).toBe("closed");
-    const result = before.result as {
-      days: {
-        date: string;
-        income: number;
-        jobs: number;
-        columns: Record<string, number>;
-      }[];
-      totals: { columns: Record<string, number> };
-    };
-    expect(result.days).toHaveLength(31);
-    expect(result.days[1]).toMatchObject({
-      date: "2026-01-02",
-      income: 0,
-      jobs: 1,
-      columns: { rutin: 150, makan: 10, sisa: -150 },
-    });
-    expect(result.days[9]).toMatchObject({
-      date: "2026-01-10",
-      income: 600,
-      jobs: 0,
-      columns: { rutin: 150, sisa: 450 },
-    });
-    expect(result.totals.columns.rutin).toBe(4650);
-    expect(sqlite.prepare("SELECT config_period, config_revision FROM allocation_snapshots").get()).toMatchObject({ config_period: "2026-01", config_revision: 1 });
-    sqlite.exec(
-      "UPDATE allocation_configs SET definition = '{\"columns\":[],\"pockets\":[]}' WHERE branch_id = 1; UPDATE expenses SET amount = 999 WHERE id = 2; UPDATE work_orders SET completed_at = '2026-01-03' WHERE id = 2;",
-    );
-    expect(await getAllocationReport(db, 1, "2026-01", "2026-02-01")).toEqual(
-      before,
-    );
+    expect(await closeMonthlyPeriod(db, { branchId: 1, period: "2026-01", userId: 1, expected: preview! })).toBeTruthy();
+    expect(sqlite.prepare("SELECT count(*) AS n FROM allocation_snapshots").get()?.n).toBe(0);
   });
 
-  it("rejects a closing if allocation inputs change after they are read even when the total stays equal", async () => {
+  it("rejects a closing if income details change after they are read even when the total stays equal", async () => {
     sqlite.exec(`INSERT INTO expenses (id, branch_id, type, amount, transaction_date, created_at) VALUES
       (2, 1, 'INCOME', 100, '2026-01-01', '2026-01-01'), (3, 1, 'INCOME', 200, '2026-01-02', '2026-01-02');`);
     const preview = await closingPreview(db, 1, "2026-01");
@@ -222,14 +148,6 @@ describe("automatic monthly closing", () => {
         )
         .get()?.n,
     ).toBe(0);
-  });
-  it("rejects a closing when configuration revision changes even if its definition is identical", async () => {
-    sqlite.exec(`INSERT INTO allocation_configs (branch_id,period,definition,updated_by) VALUES (1,'2026-01','{"columns":[],"pockets":[]}',1)`);
-    const preview = await closingPreview(db, 1, "2026-01");
-    const originalBatch = db.batch.bind(db);
-    db.batch = async (statements) => { sqlite.exec("UPDATE allocation_configs SET revision=revision+1 WHERE branch_id=1 AND period='2026-01'"); return originalBatch(statements); };
-    expect(await closeMonthlyPeriod(db, { branchId: 1, period: "2026-01", userId: 1, expected: preview! })).toBeNull();
-    expect(sqlite.prepare("SELECT count(*) AS n FROM monthly_closings WHERE branch_id=1 AND period='2026-01'").get()?.n).toBe(0);
   });
   it("preserves existing closing references through the migration", () => {
     expect(

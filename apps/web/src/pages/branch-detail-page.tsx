@@ -3,7 +3,6 @@ import { useBranchQuery, useDeleteBranchMutation } from "@/hooks/use-branches";
 import { useAllUsersQuery, useUpdateUserMutation } from "@/hooks/use-users";
 import { getApiErrorMessage } from "@/lib/error";
 import { BranchDetailsForm } from "@/components/branches/branch-details-form";
-import { AllocationEditor } from "@/components/branches/allocation-editor";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,7 +53,6 @@ export function BranchDetailPage() {
               </h1>
             </div>
             <BranchDetailsForm key={branch.data.id} branch={branch.data} />
-            <AllocationEditor branchId={branch.data.id} />
             <section className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <h2 className="text-base font-bold">User cabang</h2>

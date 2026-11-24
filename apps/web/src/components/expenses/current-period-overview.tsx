@@ -1,7 +1,6 @@
 import { CalendarClock } from "lucide-react";
 import { Bar, BarChart, XAxis } from "recharts";
 import { useCurrentCashFlow } from "@/hooks/use-expenses";
-import { useAllocationReport } from "@/hooks/use-allocations";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SurfaceCard } from "@/components/ui/surface-card";
@@ -25,10 +24,6 @@ export function CurrentPeriodOverview({
   branchName: string;
 }) {
   const report = useCurrentCashFlow(branchId);
-  const allocation = useAllocationReport(
-    branchId,
-    report.data?.endDate.slice(0, 7) ?? "",
-  );
   if (report.isLoading)
     return (
       <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -211,55 +206,6 @@ export function CurrentPeriodOverview({
           Hanya transaksi kas yang sudah tercatat. Piutang belum termasuk
           pemasukan.
         </p>
-      </SurfaceCard>
-      <SurfaceCard className="flex flex-col gap-3 p-4">
-        <div>
-          <h3 className="font-display text-xl font-bold">Alokasi periode berjalan</h3>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Total setiap kolom dari tanggal 1 sampai {formatDate(endDate)}.
-          </p>
-        </div>
-        {allocation.isLoading && (
-          <p className="text-sm text-muted-foreground">Memuat alokasi...</p>
-        )}
-        {allocation.isError && (
-          <Alert variant="destructive"><AlertDescription>Gagal memuat alokasi.</AlertDescription></Alert>
-        )}
-        {allocation.data && !allocation.data.result && (
-          <p className="text-sm text-muted-foreground">
-            {allocation.data.status === "unavailable"
-              ? "Alokasi tidak tersedia untuk periode ini."
-              : "Konfigurasi alokasi belum disiapkan untuk cabang ini."}
-          </p>
-        )}
-        {allocation.data?.result && allocation.data.configuration && (
-          <>
-            {allocation.data.configuration.columns.length === 0 && (
-              <p className="text-sm text-muted-foreground">Belum ada kolom alokasi.</p>
-            )}
-            <div className="divide-y divide-border">
-              {allocation.data.configuration.columns.map((column) => (
-                <div key={column.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span>{column.name}</span>
-                  <strong className="shrink-0 font-display text-lg tabular-nums">
-                    {formatRupiah(allocation.data!.result!.totals.columns[column.id])}
-                  </strong>
-                </div>
-              ))}
-              {allocation.data.configuration.pockets.map((pocket) => (
-                <div key={pocket.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span className="font-semibold">{pocket.name}</span>
-                  <strong className="shrink-0 font-display text-lg tabular-nums">
-                    {formatRupiah(allocation.data!.result!.totals.pockets[pocket.id])}
-                  </strong>
-                </div>
-              ))}
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Kantong mengelompokkan kolom. Alokasi tidak otomatis menjadi pengeluaran kas.
-            </p>
-          </>
-        )}
       </SurfaceCard>
     </div>
   );

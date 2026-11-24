@@ -1,5 +1,13 @@
 # PROGRESS.md — bengkel-erp
 
+## Penonaktifan alokasi dan migrasi ulang produksi — 24 November 2026
+
+- Alokasi dilepas dari seluruh tampilan aktif, pendaftaran `/api/allocations`, dan proses tutup buku; kalkulator, service, route, komponen, skema dan kode terkait tetap disimpan untuk kemungkinan pemakaian kembali. Guard konsistensi transaksi dan pekerjaan tutup buku tetap ada secara terpisah dari alokasi. Dokumentasi endpoint diperbarui.
+- Konfigurasi privat dan skrip migrasi spreadsheet tidak lagi menghitung atau mengekspor alokasi. D1 lokal dikembalikan ke snapshot dasar 3 cabang/9 user, di-seed ulang, lalu diimpor dari spreadsheet; ekspor SQL dibuat ulang. Hasil lokal: 636 client, 6.685 WO, 6.517 transaksi, 55 tutup buku, 6.317 snapshot WO, 0 konfigurasi dan 0 snapshot alokasi; kas masuk Rp1.304.850.000 dan piutang 221 WO/Rp44.000.000. Integrity check `ok` dan foreign key kosong.
+- D1 produksi `bengkel-db-prod` dikosongkan dan diimpor ulang dari bootstrap yang mempertahankan ID dan 52 file SQL. Percobaan pertama berhenti karena bootstrap generik membuat ID baru; reset dan impor diulangi dengan ID identik, lalu jumlah di atas dan foreign key kosong diverifikasi pada produksi. Bucket R2 tidak direset.
+- Worker `bengkel-api-prod` dideploy (version `bbaa1e17-01c1-441f-a22e-61b1502e8973`); Pages `km-web` dideploy ulang dengan `VITE_API_URL=https://km-api.maybeenang.dev`. Domain web mengembalikan 200 dengan asset baru, health API 200, dan endpoint alokasi 404. Interaksi login/PWA dan tutup buku langsung belum diperiksa.
+- Typecheck shared/API/web dan Hono CLI routes lulus. Atas izin eksplisit pengguna, build web dijalankan dan berhasil; Vite mengeluarkan peringatan ukuran bundle. Test suite tidak dijalankan sesuai aturan verifikasi repository.
+
 ## Penyiapan & deployment produksi Cloudflare — 23 November 2026
 
 - Database D1 produksi `bengkel-db-prod` (`20514831-a4e2-45bf-b056-b5c6aa1500a4`, region APAC) dibuat dan menerima seluruh 25 migrasi Drizzle (`0000`–`0024`), `apps/api/.private/bootstrap.sql`, serta 52 file SQL migrasi spreadsheet (`branches`: `3`, `users`: `9`, `clients`: `636`, `work_orders`: `6.685`, `expenses`: `6.517`, `monthly_closings`: `55`, `allocation_snapshots`: `55`, `allocation_configs`: `7`; `PRAGMA foreign_key_check` kosong).
