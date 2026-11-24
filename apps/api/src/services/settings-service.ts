@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { AppDb } from "../db/client";
 import { settingKeys, settingValues } from "../db/schema";
 import { logAudit } from "../lib/audit";
 
@@ -24,7 +24,7 @@ function parseSettingValue(
 }
 
 export async function listSettings(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: { branchId: number | null; group?: string; keysList: string[] | null }
 ) {
   const keyConditions = [];
@@ -83,7 +83,7 @@ export async function listSettings(
 }
 
 export async function getSettingByKey(
-  db: DrizzleD1Database,
+  db: AppDb,
   key: string,
   branchId: number | null
 ) {
@@ -132,7 +132,7 @@ export async function getSettingByKey(
 }
 
 export async function deleteSettingKey(
-  db: DrizzleD1Database,
+  db: AppDb,
   actorId: number,
   key: string
 ) {
@@ -162,7 +162,7 @@ export async function deleteSettingKey(
 }
 
 export async function listSettingOverrides(
-  db: DrizzleD1Database,
+  db: AppDb,
   keysList: string[] | null,
   branchId: number,
 ) {
@@ -184,7 +184,7 @@ export async function listSettingOverrides(
 }
 
 export async function deleteSettingValue(
-  db: DrizzleD1Database,
+  db: AppDb,
   actorId: number,
   params: { key: string; branchId: number }
 ) {
@@ -224,7 +224,7 @@ export async function deleteSettingValue(
 }
 
 export async function createSettingKey(
-  db: DrizzleD1Database,
+  db: AppDb,
   actorId: number,
   body: {
     key: string;
@@ -256,7 +256,7 @@ export async function createSettingKey(
 }
 
 export async function getBasePrice(
-  db: DrizzleD1Database,
+  db: AppDb,
   branchId: number | null
 ): Promise<number> {
   const setting = await getSettingByKey(db, "base_price", branchId);
@@ -265,7 +265,7 @@ export async function getBasePrice(
 }
 
 export async function upsertSettingValue(
-  db: DrizzleD1Database,
+  db: AppDb,
   actorId: number,
   params: { key: string; branchId: number | null; value: string }
 ) {

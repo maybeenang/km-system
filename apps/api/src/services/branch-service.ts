@@ -1,11 +1,11 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { AppDb } from "../db/client";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { branches, userBranches, users } from "../db/schema";
 import { logAudit } from "../lib/audit";
 
 export async function listBranches(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -33,10 +33,7 @@ export async function listBranches(
   return buildPaginatedResponse(rows, params.limit);
 }
 
-export async function listBranchMembers(
-  db: DrizzleD1Database,
-  branchId: number,
-) {
+export async function listBranchMembers(db: AppDb, branchId: number) {
   const rows = await db
     .select({
       id: users.id,
@@ -54,11 +51,7 @@ export async function listBranchMembers(
   return rows;
 }
 
-export async function createBranch(
-  db: DrizzleD1Database,
-  userId: number,
-  name: string,
-) {
+export async function createBranch(db: AppDb, userId: number, name: string) {
   const [created] = await db.insert(branches).values({ name, sortOrder: sql`coalesce((select max(sort_order) + 1 from branches), 1)` }).returning();
   await logAudit(db, {
     userId,
@@ -71,7 +64,7 @@ export async function createBranch(
 }
 
 export async function updateBranch(
-  db: DrizzleD1Database,
+  db: AppDb,
   id: number,
   userId: number,
   name: string,
@@ -94,11 +87,7 @@ export async function updateBranch(
   return updated;
 }
 
-export async function deleteBranch(
-  db: DrizzleD1Database,
-  id: number,
-  userId: number,
-) {
+export async function deleteBranch(db: AppDb, id: number, userId: number) {
   const [deleted] = await db
     .delete(branches)
     .where(eq(branches.id, id))

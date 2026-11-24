@@ -1,8 +1,8 @@
 function formatUtcDateTime(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+  return new Date(ms).toISOString().slice(0, 19) + "Z";
 }
 
-/** Converts a Jakarta calendar date (YYYY-MM-DD) start (00:00:00 WIB) to a UTC SQLite datetime string. */
+/** Converts a Jakarta calendar date (YYYY-MM-DD) start (00:00:00 WIB) to a UTC ISO timestamp string. */
 export function wibDateStartUtc(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   return formatUtcDateTime(
@@ -10,7 +10,7 @@ export function wibDateStartUtc(date: string): string {
   );
 }
 
-/** Converts a Jakarta calendar date (YYYY-MM-DD) end (next day 00:00:00 WIB) to an exclusive UTC SQLite datetime bound. */
+/** Converts a Jakarta calendar date (YYYY-MM-DD) end (next day 00:00:00 WIB) to an exclusive UTC ISO timestamp bound. */
 export function wibDateEndExclusiveUtc(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   return formatUtcDateTime(Date.UTC(year, month - 1, day, 17, 0, 0));

@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS, paginationQuerySchema, branchUpdateSchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
@@ -27,7 +26,7 @@ branchesRoute.get(
   async (c) => {
     const user = c.get("user");
     const { cursor, limit } = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const canViewAll =
       user.roleName === "super-admin" ||
@@ -59,7 +58,7 @@ branchesRoute.get(
     )
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
 
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     return c.json({ data: await listBranchMembers(db, id) });
   },
 );
@@ -71,7 +70,7 @@ branchesRoute.post(
   async (c) => {
     const { name } = c.req.valid("json");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const created = await createBranch(db, Number(user.sub), name);
     return c.json({ data: created }, 201);
@@ -88,7 +87,7 @@ branchesRoute.patch(
 
     const { name, sortOrder } = c.req.valid("json");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const updated = await updateBranch(db, id, Number(user.sub), name, sortOrder);
     if (!updated) return c.json({ error: "Branch not found" }, 404);
@@ -104,7 +103,7 @@ branchesRoute.delete(
     if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const deleted = await deleteBranch(db, id, Number(user.sub));
     if (!deleted) return c.json({ error: "Branch not found" }, 404);

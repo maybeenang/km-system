@@ -1,140 +1,80 @@
-// @ts-expect-error Workers typecheck does not include Node's built-in SQLite types.
-import { DatabaseSync } from "node:sqlite";
-// @ts-expect-error Workers typecheck does not include Node's built-in filesystem types.
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestPg } from "../test-helpers/pglite";
 import {
   jakartaClosingDate,
   runAutomaticClosings,
 } from "./automatic-closing-service";
 import { closeMonthlyPeriod, closingPreview } from "./closing-service";
 
-let sqlite: InstanceType<typeof DatabaseSync>;
-let db: D1Database;
-function statement(query: string, values: unknown[] = []) {
-  return {
-    bind(...next: unknown[]) {
-      return statement(query, next);
-    },
-    async first() {
-      return sqlite.prepare(query).get(...values) ?? null;
-    },
-    async all() {
-      return { results: sqlite.prepare(query).all(...values) };
-    },
-    async run() {
-      const result = sqlite.prepare(query).run(...values);
-      return { meta: { changes: Number(result.changes) } };
-    },
-    execute() {
-      const result = sqlite.prepare(query).run(...values);
-      return { meta: { changes: Number(result.changes) } };
-    },
-  };
-}
+let pg: Awaited<ReturnType<typeof createTestPg>>;
 const scheduled = Date.parse("2026-01-31T17:00:00Z");
 
-beforeEach(() => {
-  sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`PRAGMA foreign_keys = ON;
-    CREATE TABLE branches (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL);
-    CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT);
-    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role_id INTEGER NOT NULL REFERENCES roles(id), is_active INTEGER NOT NULL);
-    CREATE TABLE monthly_closings (id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER NOT NULL REFERENCES branches(id), period TEXT NOT NULL, total_jobs INTEGER NOT NULL DEFAULT 0, total_income INTEGER NOT NULL DEFAULT 0, total_expense INTEGER NOT NULL DEFAULT 0, net_profit INTEGER NOT NULL DEFAULT 0, closed_by INTEGER NOT NULL REFERENCES users(id), closed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE work_orders (id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id), closing_id INTEGER REFERENCES monthly_closings(id) ON DELETE SET NULL, work_status TEXT NOT NULL, completed_at TEXT, created_at TEXT NOT NULL);
-    CREATE TABLE expenses (id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id), closing_id INTEGER REFERENCES monthly_closings(id) ON DELETE SET NULL, type TEXT NOT NULL, amount INTEGER NOT NULL, transaction_date TEXT, created_at TEXT NOT NULL);
-    CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, payload TEXT);
-    INSERT INTO branches VALUES (1, '2025-01-01'), (2, '2025-01-01');
-    INSERT INTO roles VALUES (1, 'owner', NULL);
-    INSERT INTO users VALUES (1, 'Owner', 'owner', 'hash', 1, 1);
+beforeEach(async () => {
+  pg = await createTestPg({ seed: true });
+  await pg.pglite.exec(`
+    UPDATE branches SET created_at = '2025-01-01T00:00:00Z' WHERE id = 1;
+    INSERT INTO branches (id, name, created_at) VALUES (2, 'Cabang 2', '2025-01-01T00:00:00Z');
+    SELECT setval(pg_get_serial_sequence('branches', 'id'), 2, true);
+    INSERT INTO clients (id, name) VALUES (1, 'Client');
+    SELECT setval(pg_get_serial_sequence('clients', 'id'), 1, true);
     INSERT INTO monthly_closings (id, branch_id, period, closed_by) VALUES (1, 1, '2025-12', 1);
-    INSERT INTO work_orders VALUES (1, 1, 1, 'DONE', '2025-12-03', '2025-12-01');
-    INSERT INTO expenses VALUES (1, 1, 1, 'INCOME', 100, '2025-12-03', '2025-12-03');`);
-  sqlite.exec(
-    readFileSync(
-      new URL("../../drizzle/0014_cuddly_the_enforcers.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(`ALTER TABLE branches ADD COLUMN name TEXT;
-    UPDATE branches SET name = 'Cabang ' || id;
-    CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT NOT NULL, showroom_name TEXT);
-    INSERT INTO clients VALUES (1, 'Client', NULL);
-    ALTER TABLE work_orders ADD COLUMN client_id INTEGER DEFAULT 1;
-    ALTER TABLE work_orders ADD COLUMN plate_number TEXT DEFAULT '';
-    ALTER TABLE work_orders ADD COLUMN vehicle_info TEXT;
-    ALTER TABLE work_orders ADD COLUMN description TEXT;
-    ALTER TABLE work_orders ADD COLUMN total_amount INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE work_orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'NA';
-    ALTER TABLE expenses ADD COLUMN work_order_id INTEGER;
-    ALTER TABLE expenses ADD COLUMN created_by INTEGER;`);
-  sqlite.exec(
-    readFileSync(
-      new URL("../../drizzle/0017_silky_vision.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(
-    readFileSync(
-      new URL("../../drizzle/0018_yellow_spectrum.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(
-    readFileSync(
-      new URL("../../drizzle/0019_tense_marvel_apes.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(
-    readFileSync(
-      new URL("../../drizzle/0020_tricky_avengers.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(readFileSync(new URL("../../drizzle/0022_tiresome_vulcan.sql", import.meta.url), "utf8"));
-  sqlite.exec("UPDATE automatic_closing_config SET start_period = '2026-01'");
-  db = {
-    prepare: (query: string) => statement(query),
-    batch: async (items: Array<{ execute(): unknown }>) => {
-      sqlite.exec("BEGIN");
-      try {
-        const results = items.map((item) => item.execute());
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  } as unknown as D1Database;
+    SELECT setval(pg_get_serial_sequence('monthly_closings', 'id'), 1, true);
+    INSERT INTO work_orders (id, branch_id, client_id, created_by, closing_id, work_status, completed_at, created_at)
+      VALUES (1, 1, 1, 1, 1, 'DONE', '2025-12-03T00:00:00Z', '2025-12-01T00:00:00Z');
+    SELECT setval(pg_get_serial_sequence('work_orders', 'id'), 1, true);
+    INSERT INTO expenses (id, branch_id, created_by, closing_id, type, title, amount, transaction_date, created_at)
+      VALUES (1, 1, 1, 1, 'INCOME', 'Seed', 100, '2025-12-03', '2025-12-03T00:00:00Z');
+    SELECT setval(pg_get_serial_sequence('expenses', 'id'), 1, true);
+    UPDATE automatic_closing_config SET start_period = '2026-01';
+  `);
 });
-afterEach(() => {
+
+afterEach(async () => {
   vi.restoreAllMocks();
-  sqlite.close();
+  await pg.close();
 });
 
 describe("automatic monthly closing", () => {
   it("closes without calculating or saving allocation even if an old configuration exists", async () => {
-    sqlite.exec(`INSERT INTO allocation_configs (branch_id,period,definition,updated_by) VALUES (1,'2026-01','invalid legacy config',1)`);
-    const preview = await closingPreview(db, 1, "2026-01");
-    expect(await closeMonthlyPeriod(db, { branchId: 1, period: "2026-01", userId: 1, expected: preview! })).toBeTruthy();
-    expect(sqlite.prepare("SELECT count(*) AS n FROM allocation_snapshots").get()?.n).toBe(0);
+    await pg.pglite.exec(
+      "INSERT INTO allocation_configs (branch_id, period, definition, updated_by) VALUES (1, '2026-01', 'invalid legacy config', 1)",
+    );
+    const preview = await closingPreview(pg.db, 1, "2026-01");
+    expect(
+      await closeMonthlyPeriod(pg.db, {
+        branchId: 1,
+        period: "2026-01",
+        userId: 1,
+        expected: preview!,
+      }),
+    ).toBeTruthy();
+    expect(
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM allocation_snapshots",
+        )
+      ).rows[0].n,
+    ).toBe(0);
   });
 
   it("rejects a closing if income details change after they are read even when the total stays equal", async () => {
-    sqlite.exec(`INSERT INTO expenses (id, branch_id, type, amount, transaction_date, created_at) VALUES
-      (2, 1, 'INCOME', 100, '2026-01-01', '2026-01-01'), (3, 1, 'INCOME', 200, '2026-01-02', '2026-01-02');`);
-    const preview = await closingPreview(db, 1, "2026-01");
-    const originalBatch = db.batch.bind(db);
-    db.batch = async (statements) => {
-      sqlite.exec(
+    await pg.pglite.exec(`
+      INSERT INTO expenses (id, branch_id, created_by, type, title, amount, transaction_date, created_at) VALUES
+        (2, 1, 1, 'INCOME', 'A', 100, '2026-01-01', '2026-01-01T00:00:00Z'),
+        (3, 1, 1, 'INCOME', 'B', 200, '2026-01-02', '2026-01-02T00:00:00Z');
+      SELECT setval(pg_get_serial_sequence('expenses', 'id'), 3, true);
+    `);
+    const preview = await closingPreview(pg.db, 1, "2026-01");
+    const originalTx = pg.db.transaction.bind(pg.db);
+    pg.db.transaction = (async (fn: Parameters<typeof originalTx>[0]) => {
+      await pg.pglite.exec(
         "UPDATE expenses SET amount = CASE id WHEN 2 THEN 200 WHEN 3 THEN 100 END WHERE id IN (2, 3)",
       );
-      return originalBatch(statements);
-    };
+      return originalTx(fn);
+    }) as typeof originalTx;
+
     expect(
-      await closeMonthlyPeriod(db, {
+      await closeMonthlyPeriod(pg.db, {
         branchId: 1,
         period: "2026-01",
         userId: 1,
@@ -142,24 +82,31 @@ describe("automatic monthly closing", () => {
       }),
     ).toBeNull();
     expect(
-      sqlite
-        .prepare(
-          "SELECT count(*) AS n FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
         )
-        .get()?.n,
+      ).rows[0].n,
     ).toBe(0);
   });
-  it("preserves existing closing references through the migration", () => {
+
+  it("preserves existing closing references through the migration", async () => {
     expect(
-      sqlite.prepare("SELECT closing_id FROM work_orders WHERE id = 1").get()
-        ?.closing_id,
+      (
+        await pg.pglite.query<{ closing_id: number }>(
+          "SELECT closing_id FROM work_orders WHERE id = 1",
+        )
+      ).rows[0].closing_id,
     ).toBe(1);
     expect(
-      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 1").get()
-        ?.closing_id,
+      (
+        await pg.pglite.query<{ closing_id: number }>(
+          "SELECT closing_id FROM expenses WHERE id = 1",
+        )
+      ).rows[0].closing_id,
     ).toBe(1);
-    expect(sqlite.prepare("PRAGMA foreign_key_check").all()).toHaveLength(0);
   });
+
   it("uses Jakarta month boundaries, including the year change", () => {
     expect(jakartaClosingDate(Date.parse("2025-12-31T17:00:00Z"))).toEqual({
       day: 1,
@@ -167,71 +114,96 @@ describe("automatic monthly closing", () => {
     });
     expect(jakartaClosingDate(Date.parse("2026-01-31T16:59:59Z")).day).toBe(31);
   });
+
   it("closes every branch once, links records and audits as the system", async () => {
-    sqlite.exec(
-      "INSERT INTO work_orders (id, branch_id, closing_id, work_status, completed_at, created_at) VALUES (2, 1, NULL, 'DONE', '2026-01-31 16:59:00', '2026-01-01'); INSERT INTO expenses (id, branch_id, closing_id, type, amount, transaction_date, created_at) VALUES (2, 1, NULL, 'INCOME', 200, '2026-01-15', '2026-01-15');",
-    );
-    await runAutomaticClosings(db, scheduled);
-    await runAutomaticClosings(db, scheduled);
+    await pg.pglite.exec(`
+      INSERT INTO work_orders (id, branch_id, client_id, created_by, closing_id, work_status, completed_at, created_at)
+        VALUES (2, 1, 1, 1, NULL, 'DONE', '2026-01-31T16:59:00Z', '2026-01-01T00:00:00Z');
+      SELECT setval(pg_get_serial_sequence('work_orders', 'id'), 2, true);
+      INSERT INTO expenses (id, branch_id, created_by, closing_id, type, title, amount, transaction_date, created_at)
+        VALUES (2, 1, 1, NULL, 'INCOME', 'WO 2', 200, '2026-01-15', '2026-01-15T00:00:00Z');
+      SELECT setval(pg_get_serial_sequence('expenses', 'id'), 2, true);
+    `);
+    await runAutomaticClosings(pg.db, scheduled);
+    await runAutomaticClosings(pg.db, scheduled);
     expect(
-      sqlite
-        .prepare(
-          "SELECT count(*) AS n FROM monthly_closings WHERE period = '2026-01'",
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM monthly_closings WHERE period = '2026-01'",
         )
-        .get()?.n,
+      ).rows[0].n,
     ).toBe(2);
-    const row = sqlite
-      .prepare(
+    const row = (
+      await pg.pglite.query<{
+        id: number;
+        closed_by: number;
+        total_jobs: number;
+        total_income: number;
+      }>(
         "SELECT id, closed_by, total_jobs, total_income FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
       )
-      .get();
+    ).rows[0];
     expect(row).toMatchObject({
       closed_by: 2,
       total_jobs: 1,
       total_income: 200,
     });
     expect(
-      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 2").get()
-        ?.closing_id,
-    ).toBe(row?.id);
-    expect(
-      sqlite.prepare("SELECT closing_id FROM work_orders WHERE id = 2").get()
-        ?.closing_id,
-    ).toBe(row?.id);
-    expect(
-      sqlite
-        .prepare(
-          "SELECT user_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ?",
+      (
+        await pg.pglite.query<{ closing_id: number }>(
+          "SELECT closing_id FROM expenses WHERE id = 2",
         )
-        .get(row?.id)?.user_id,
+      ).rows[0].closing_id,
+    ).toBe(row.id);
+    expect(
+      (
+        await pg.pglite.query<{ closing_id: number }>(
+          "SELECT closing_id FROM work_orders WHERE id = 2",
+        )
+      ).rows[0].closing_id,
+    ).toBe(row.id);
+    expect(
+      (
+        await pg.pglite.query<{ user_id: number | null }>(
+          "SELECT user_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = $1",
+          [row.id],
+        )
+      ).rows[0].user_id,
     ).toBeNull();
   });
+
   it("keeps closing details unchanged when client and payment data change later", async () => {
-    sqlite.exec(`UPDATE clients SET name = 'Nama awal', showroom_name = 'Showroom awal' WHERE id = 1;
-      INSERT INTO work_orders (id, branch_id, work_status, completed_at, created_at, client_id, plate_number, vehicle_info, payment_status)
-      VALUES (2, 1, 'DONE', '2026-01-15', '2026-01-15', 1, 'B 1234 AA', 'Mobil awal', 'HUTANG');
-      INSERT INTO expenses (id, branch_id, type, amount, transaction_date, created_at, work_order_id)
-      VALUES (2, 1, 'INCOME', 200, '2026-01-15', '2026-01-15', 2);`);
-    await runAutomaticClosings(db, scheduled);
-    sqlite.exec(
-      "UPDATE clients SET name = 'Nama baru', showroom_name = 'Showroom baru' WHERE id = 1; UPDATE work_orders SET payment_status = 'LUNAS', plate_number = 'B 9999 ZZ', vehicle_info = 'Mobil baru' WHERE id = 2; UPDATE branches SET name = 'Cabang baru' WHERE id = 1;",
-    );
+    await pg.pglite.exec(`
+      UPDATE clients SET name = 'Nama awal', showroom_name = 'Showroom awal' WHERE id = 1;
+      INSERT INTO work_orders (id, branch_id, created_by, work_status, completed_at, created_at, client_id, plate_number, vehicle_info, payment_status)
+        VALUES (2, 1, 1, 'DONE', '2026-01-15T00:00:00Z', '2026-01-15T00:00:00Z', 1, 'B 1234 AA', 'Mobil awal', 'HUTANG');
+      SELECT setval(pg_get_serial_sequence('work_orders', 'id'), 2, true);
+      INSERT INTO expenses (id, branch_id, created_by, type, title, amount, transaction_date, created_at, work_order_id)
+        VALUES (2, 1, 1, 'INCOME', 'WO 2', 200, '2026-01-15', '2026-01-15T00:00:00Z', 2);
+      SELECT setval(pg_get_serial_sequence('expenses', 'id'), 2, true);
+    `);
+    await runAutomaticClosings(pg.db, scheduled);
+    await pg.pglite.exec(`
+      UPDATE clients SET name = 'Nama baru', showroom_name = 'Showroom baru' WHERE id = 1;
+      UPDATE work_orders SET payment_status = 'LUNAS', plate_number = 'B 9999 ZZ', vehicle_info = 'Mobil baru' WHERE id = 2;
+      UPDATE branches SET name = 'Cabang baru' WHERE id = 1;
+    `);
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query(
           "SELECT branch_name_snapshot, detail_snapshot_version FROM monthly_closings WHERE branch_id = 1 AND period = '2026-01'",
         )
-        .get(),
+      ).rows[0],
     ).toMatchObject({
-      branch_name_snapshot: "Cabang 1",
+      branch_name_snapshot: "Cabang Pusat",
       detail_snapshot_version: 2,
     });
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query(
           "SELECT closing_client_name, closing_showroom_name, closing_plate_number, closing_vehicle_info FROM expenses WHERE id = 2",
         )
-        .get(),
+      ).rows[0],
     ).toMatchObject({
       closing_client_name: "Nama awal",
       closing_showroom_name: "Showroom awal",
@@ -239,16 +211,18 @@ describe("automatic monthly closing", () => {
       closing_vehicle_info: "Mobil awal",
     });
     expect(
-      sqlite
-        .prepare("SELECT closing_payment_status FROM work_orders WHERE id = 2")
-        .get(),
+      (
+        await pg.pglite.query(
+          "SELECT closing_payment_status FROM work_orders WHERE id = 2",
+        )
+      ).rows[0],
     ).toMatchObject({ closing_payment_status: "HUTANG" });
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query(
           "SELECT client_name, showroom_name, plate_number, vehicle_info, payment_status FROM closing_work_order_snapshots WHERE work_order_id = 2",
         )
-        .get(),
+      ).rows[0],
     ).toMatchObject({
       client_name: "Nama awal",
       showroom_name: "Showroom awal",
@@ -257,56 +231,63 @@ describe("automatic monthly closing", () => {
       payment_status: "HUTANG",
     });
   });
+
   it("retries a blocked branch while allowing another branch to close", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    sqlite.exec(
-      "INSERT INTO work_orders (id, branch_id, closing_id, work_status, completed_at, created_at) VALUES (2, 1, NULL, 'DONE', NULL, '2026-01-01')",
-    );
-    await runAutomaticClosings(db, scheduled);
+    await pg.pglite.exec(`
+      INSERT INTO work_orders (id, branch_id, client_id, created_by, closing_id, work_status, completed_at, created_at)
+        VALUES (2, 1, 1, 1, NULL, 'DONE', NULL, '2026-01-01T00:00:00Z');
+      SELECT setval(pg_get_serial_sequence('work_orders', 'id'), 2, true);
+    `);
+    await runAutomaticClosings(pg.db, scheduled);
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query<{ last_error: string }>(
           "SELECT last_error FROM automatic_closing_jobs WHERE branch_id = 1",
         )
-        .get()?.last_error,
+      ).rows[0].last_error,
     ).toContain("tanpa tanggal");
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query<{ status: string }>(
           "SELECT status FROM automatic_closing_jobs WHERE branch_id = 2",
         )
-        .get()?.status,
+      ).rows[0].status,
     ).toBe("DONE");
-    sqlite.exec(
-      "UPDATE work_orders SET completed_at = '2026-01-02' WHERE id = 2",
+    await pg.pglite.exec(
+      "UPDATE work_orders SET completed_at = '2026-01-02T00:00:00Z' WHERE id = 2",
     );
-    await runAutomaticClosings(db, scheduled + 86400000);
+    await runAutomaticClosings(pg.db, scheduled + 86400000);
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query<{ status: string }>(
           "SELECT status FROM automatic_closing_jobs WHERE branch_id = 1",
         )
-        .get()?.status,
+      ).rows[0].status,
     ).toBe("DONE");
   });
+
   it("catches up missed months since activation without closing older history", async () => {
-    await runAutomaticClosings(db, Date.parse("2026-03-03T17:00:00Z"));
+    await runAutomaticClosings(pg.db, Date.parse("2026-03-03T17:00:00Z"));
     expect(
-      sqlite
-        .prepare(
+      (
+        await pg.pglite.query(
           "SELECT period FROM monthly_closings WHERE branch_id = 2 ORDER BY period",
         )
-        .all(),
+      ).rows,
     ).toEqual([{ period: "2026-01" }, { period: "2026-02" }]);
   });
+
   it("does not archive partial data when totals change after the preview", async () => {
-    const preview = await closingPreview(db, 1, "2026-01");
+    const preview = await closingPreview(pg.db, 1, "2026-01");
     expect(preview).not.toBeNull();
-    sqlite.exec(
-      "INSERT INTO expenses (id, branch_id, closing_id, type, amount, transaction_date, created_at) VALUES (2, 1, NULL, 'INCOME', 300, '2026-01-15', '2026-01-15')",
-    );
+    await pg.pglite.exec(`
+      INSERT INTO expenses (id, branch_id, created_by, closing_id, type, title, amount, transaction_date, created_at)
+        VALUES (2, 1, 1, NULL, 'INCOME', 'Inc', 300, '2026-01-15', '2026-01-15T00:00:00Z');
+      SELECT setval(pg_get_serial_sequence('expenses', 'id'), 2, true);
+    `);
     expect(
-      await closeMonthlyPeriod(db, {
+      await closeMonthlyPeriod(pg.db, {
         branchId: 1,
         period: "2026-01",
         userId: 2,
@@ -314,15 +295,18 @@ describe("automatic monthly closing", () => {
       }),
     ).toBeNull();
     expect(
-      sqlite
-        .prepare(
-          "SELECT count(*) AS n FROM monthly_closings WHERE period = '2026-01'",
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM monthly_closings WHERE period = '2026-01'",
         )
-        .get()?.n,
+      ).rows[0].n,
     ).toBe(0);
     expect(
-      sqlite.prepare("SELECT closing_id FROM expenses WHERE id = 2").get()
-        ?.closing_id,
+      (
+        await pg.pglite.query<{ closing_id: number | null }>(
+          "SELECT closing_id FROM expenses WHERE id = 2",
+        )
+      ).rows[0].closing_id,
     ).toBeNull();
   });
 });

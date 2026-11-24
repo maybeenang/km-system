@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { drizzle } from "drizzle-orm/d1";
+import { createRequestDb, getPgErrorCode } from "./db/client";
 import { permissions } from "./db/schema";
 import authRoutes from "./routes/auth";
 import branchesRoutes from "./routes/branches";
@@ -36,9 +36,23 @@ app.use(
   }),
 );
 
+app.use("*", async (c, next) => {
+  if (c.env.__TEST_DB) {
+    c.set("db", c.env.__TEST_DB);
+    await next();
+    return;
+  }
+  const { db, close } = createRequestDb(c.env);
+  c.set("db", db);
+  try {
+    await next();
+  } finally {
+    await close();
+  }
+});
+
 app.get("/api/health", async (c) => {
-  const db = drizzle(c.env.DB);
-  const rows = await db.select().from(permissions);
+  const rows = await c.get("db").select().from(permissions);
 
   return c.json({
     ok: true,
@@ -63,11 +77,15 @@ app.route("/api/files", filesRoutes);
 
 app.onError((err, c) => {
   console.error(err);
-  if (/D1_ERROR.*limit/i.test(err.message)) {
+  const code = getPgErrorCode(err);
+  if (
+    code &&
+    ["53300", "57P01", "57P02", "57P03", "08001", "08006"].includes(code)
+  ) {
     return c.json(
       {
         error:
-          "Batas harian database sedang tercapai. Coba lagi nanti atau hubungi admin.",
+          "Koneksi database sedang sibuk atau terputus. Coba lagi sesaat.",
       },
       503,
     );

@@ -1,5 +1,5 @@
 import { eq, or, sql } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { AppDb } from "../db/client";
 import { SignJWT } from "jose";
 import { verifyPassword } from "../lib/password";
 import {
@@ -11,7 +11,7 @@ import {
   userBranches,
 } from "../db/schema";
 
-export async function buildUserSession(db: DrizzleD1Database, userId: number) {
+export async function buildUserSession(db: AppDb, userId: number) {
   const [userRow] = await db
     .select({
       id: users.id,
@@ -110,7 +110,7 @@ export async function signTokens(
 }
 
 export async function authenticateUserWithStatus(
-  db: DrizzleD1Database,
+  db: AppDb,
   username: string,
   password: string,
 ) {
@@ -159,7 +159,7 @@ export async function authenticateUserWithStatus(
 }
 
 export async function authenticateUser(
-  db: DrizzleD1Database,
+  db: AppDb,
   username: string,
   password: string,
 ) {

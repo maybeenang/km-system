@@ -1,5 +1,14 @@
 # PROGRESS.md — bengkel-erp
 
+## Cutover penuh ke PostgreSQL 16 & Cloudflare Hyperdrive — 24 November 2026
+
+- Memindahkan seluruh backend `@bengkel/api` dari Cloudflare D1 (SQLite) ke PostgreSQL 16 (Sumobase) dengan driver `pg` (`node-postgres`), `drizzle-orm/node-postgres`, serta `compatibility_flags = ["nodejs_compat"]`; detail rencana, checklist TODO per fase, rekonsiliasi, dan panduan operasional terdokumentasi di `MIGRASI-D1-KE-POSTGRESQL.md`.
+- Menulis ulang seluruh 26 tabel & index performa di `apps/api/src/db/schema.ts` ke `drizzle-orm/pg-core`, menghasilkan baseline migrasi `apps/api/drizzle/0000_perfect_jean_grey.sql`, memperbarui `apps/api/src/db/seed.sql` untuk PostgreSQL, serta mengonversi seluruh routes, services, middlewares, dan helpers (`apps/api/src/db/client.ts` dengan pool request `max: 2` dan parser `int8`/`numeric`/`timestamp`).
+- Mem-port seluruh 12 file test database/integration & `apps/api/src/routes/routes.test.ts` ke `@electric-sql/pglite` (`apps/api/src/test-helpers/pglite.ts`). Verifikasi: `tsc --noEmit` (`shared`, `api`, `web`) lulus tanpa error, `apps/api` Vitest **15 files / 86 tests passed**, dan `apps/web` Vitest **10 files / 24 tests passed**.
+- Membuat `apps/api/scripts/migrate-pg.mjs` (idempoten via `schema_migrations`, retry koneksi Supavisor, opsi `--seed`) dan `apps/api/scripts/migrate-sqlite-to-pg.mjs` (transfer seluruh 26 tabel secara atomik + reset 16 sequence `setval` + rekonsiliasi jumlah & nominal keuangan).
+- Mengekspor D1 produksi (`bengkel-db-prod`) secara penuh ke `apps/api/.private/prod-before-pg-cutover.sql` dan memigrasikannya ke PostgreSQL Sumobase dengan rekonsiliasi 100% cocok: **644** klien, **6.708** work orders (total **Rp1.340.600.000**), **6.362** transaksi (`INCOME` **Rp1.273.650.000**, `EXPENSE` **Rp200.000**), **55** tutup buku, **6.317** snapshot pekerjaan (**Rp1.235.250.000**), dan **64** audit logs. D1 remote tetap dibiarkan utuh sebagai backup historis.
+- Mengonfigurasi Cloudflare Hyperdrive `bengkel-pg-prod` (`fb629b98e3a74c34a041281503c18d0f`) pada `apps/api/wrangler.toml` (menggantikan binding D1) dan men-deploy `bengkel-api-prod` (Version ID `b5344093-d42a-493b-8aef-c60e01c3cfd8`, domain `km-api.maybeenang.dev`). Probe live endpoint produksi terverifikasi (`GET /api/health` -> `200` dengan `permissionsCount: 14`; `POST /api/auth/login` negative tests -> `401`) dan audit repo tidak menemukan kebocoran kredensial.
+
 ## Optimasi kuota Cloudflare Free Tier & migrasi password Web Crypto — 24 November 2026
 
 - Mengganti hashing password baru dan ganti sandi dari `bcryptjs` ke Web Crypto `PBKDF2-HMAC-SHA256` (`100_000` iterasi, `apps/api/src/lib/password.ts`) agar login tidak melampaui batas CPU 10 ms Workers Free Tier; verifikasi login (`auth-service.ts` + `POST /api/auth/login`) tetap menerima hash bcrypt lama dan melakukan auto-rehash ke PBKDF2 saat login berhasil.

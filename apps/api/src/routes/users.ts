@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { createUser, listUsers, updateUser } from "../services/user-service";
@@ -44,14 +43,14 @@ usersRoute.use(
 
 usersRoute.get("/", zValidator("query", paginationQuerySchema), async (c) => {
   const query = c.req.valid("query");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   return c.json(await listUsers(db, query));
 });
 
 usersRoute.post("/", zValidator("json", createUserSchema), async (c) => {
   const body = c.req.valid("json");
   const actor = c.get("user");
-  const res = await createUser(c.env.DB, Number(actor.sub), body);
+  const res = await createUser(c.get("db"), Number(actor.sub), body);
   if (res.conflict) return c.json({ error: "Username sudah digunakan" }, 409);
   return c.json({ data: res.data }, 201);
 });
@@ -62,7 +61,7 @@ usersRoute.patch("/:id", zValidator("json", updateUserSchema), async (c) => {
 
   const body = c.req.valid("json");
   const actor = c.get("user");
-  const updated = await updateUser(c.env.DB, id, Number(actor.sub), body);
+  const updated = await updateUser(c.get("db"), id, Number(actor.sub), body);
   if (!updated) return c.json({ error: "User not found" }, 404);
   return c.json({ data: updated });
 });

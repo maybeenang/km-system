@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { SignJWT } from "jose";
 import { PERMISSIONS, buildPaginatedResponse } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "./auth";
+import { createTestPg } from "../test-helpers/pglite";
+import type { AppDb } from "../db/client";
 import type { AppEnv } from "../types/env";
 
 const sessionData = vi.hoisted(() => ({
@@ -15,6 +17,7 @@ vi.mock("../services/auth-service", () => ({
     username: "superadmin",
     name: "Super Admin",
     phone: null,
+    email: null,
     tokenVersion: 0,
     roleId: 1,
     roleName: sessionData.roleName,
@@ -24,12 +27,31 @@ vi.mock("../services/auth-service", () => ({
 }));
 
 const JWT_SECRET = "test-secret-key-for-vitest";
-const DB = {
-  prepare: () => ({ bind: () => ({ first: async () => ({ id: "session" }) }) }),
-} as unknown as D1Database;
+let pg: Awaited<ReturnType<typeof createTestPg>>;
+let db: AppDb;
+
+beforeAll(async () => {
+  pg = await createTestPg({ seed: true });
+  db = pg.db;
+});
+
+beforeEach(async () => {
+  await pg.pglite.exec("DELETE FROM auth_sessions");
+  await pg.pglite.query(
+    "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ('session', (SELECT id FROM users WHERE username = 'superadmin'), 9999999999)",
+  );
+});
+
+afterAll(async () => {
+  await pg.close();
+});
 
 function createTestApp() {
   const app = new Hono<AppEnv>();
+  app.use("*", async (c, next) => {
+    c.set("db", c.env.__TEST_DB!);
+    await next();
+  });
   app.get("/protected", authMiddleware, (c) => {
     return c.json({ user: c.get("user") });
   });
@@ -70,7 +92,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/protected",
       {},
-      { JWT_SECRET, DB: {} as D1Database },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(401);
   });
@@ -80,7 +102,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/protected",
       { headers: { Authorization: "Bearer invalid.token.here" } },
-      { JWT_SECRET, DB },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(401);
   });
@@ -88,13 +110,11 @@ describe("authMiddleware & requirePermission", () => {
   it("rejects an otherwise valid token when its session is revoked", async () => {
     const app = createTestApp();
     const token = await signTestToken([PERMISSIONS.WO_CREATE]);
-    const revokedDb = {
-      prepare: () => ({ bind: () => ({ first: async () => null }) }),
-    } as unknown as D1Database;
+    await pg.pglite.exec("DELETE FROM auth_sessions");
     const res = await app.request(
       "/protected",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB: revokedDb },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(401);
   });
@@ -105,7 +125,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/protected",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { user: { username: string } };
@@ -118,7 +138,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/admin-only",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(403);
   });
@@ -129,7 +149,7 @@ describe("authMiddleware & requirePermission", () => {
     const res = await app.request(
       "/admin-only",
       { headers: { Authorization: `Bearer ${token}` } },
-      { JWT_SECRET, DB },
+      { JWT_SECRET, __TEST_DB: db },
     );
     expect(res.status).toBe(200);
   });

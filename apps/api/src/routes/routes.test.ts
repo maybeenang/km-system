@@ -1,9 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import bcrypt from "bcryptjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignJWT } from "jose";
 import { PERMISSIONS } from "@bengkel/shared";
+import { createTestPg } from "../test-helpers/pglite";
 
-const mockQueue: unknown[] = [];
 const routeUser = vi.hoisted(() => ({
   current: null as null | {
     id: number;
@@ -32,80 +31,17 @@ vi.mock("../services/auth-service", async (importOriginal) => {
   };
 });
 
-function createChain(result: unknown) {
-  const chain: Record<string, unknown> = {
-    from: () => chain,
-    innerJoin: () => chain,
-    leftJoin: () => chain,
-    where: () => chain,
-    orderBy: () => chain,
-    groupBy: () => chain,
-    limit: () => chain,
-    values: () => chain,
-    set: () => chain,
-    returning: () => Promise.resolve(result),
-    then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-      Promise.resolve(result).then(resolve, reject),
-  };
-  return chain;
-}
-
-const mockDb = {
-  select: (fields?: Record<string, unknown>) =>
-    fields &&
-    Object.keys(fields).length === 2 &&
-    "isActive" in fields &&
-    "tokenVersion" in fields
-      ? createChain([{ isActive: true, tokenVersion: 0 }])
-      : createChain(mockQueue.shift() ?? []),
-  insert: () => createChain(mockQueue.shift() ?? []),
-  update: () => createChain(mockQueue.shift() ?? []),
-  delete: () => createChain(mockQueue.shift() ?? []),
-  all: async () => mockQueue.shift() ?? [],
-  batch: async (statements: PromiseLike<unknown>[]) => Promise.all(statements),
-};
-
-vi.mock("drizzle-orm/d1", () => ({
-  drizzle: () => mockDb,
-}));
-
 import { app } from "../index";
 
-const ENV = {
-  JWT_SECRET: "test-secret-key-for-vitest",
-  DB: {
-    prepare: (query: string) => ({
-      bind: () => ({
-        query,
-        first: async () => {
-          if (query.includes("INSERT INTO password_recovery_rate_limits"))
-            return { key: "test" };
-          if (query.includes("auth_sessions")) return { id: "test-session" };
-          const result = mockQueue.shift();
-          return Array.isArray(result) ? (result[0] ?? null) : (result ?? null);
-        },
-        run: async () => ({}),
-      }),
-    }),
-    batch: async (statements: { query?: string }[]) => {
-      const userMutation = /^(INSERT INTO users|UPDATE users SET)/.test(
-        statements[0]?.query ?? "",
-      );
-      if (userMutation)
-        return statements.map(() => ({ results: mockQueue.shift() ?? [] }));
-      return statements.map((_, index) => ({
-        results: index === 1 ? [{ id: 2 }] : [],
-      }));
-    },
-  } as unknown as D1Database,
-};
+const JWT_SECRET = "test-secret-key-for-vitest";
+let pg: Awaited<ReturnType<typeof createTestPg>>;
 
 async function makeToken(
   permissions: string[] = Object.values(PERMISSIONS),
   branchIds = [1],
   roleName = "super-admin",
 ) {
-  const secret = new TextEncoder().encode(ENV.JWT_SECRET);
+  const secret = new TextEncoder().encode(JWT_SECRET);
   return new SignJWT({
     sub: "1",
     type: "access",
@@ -144,48 +80,65 @@ function req(path: string, init: RequestInit = {}, token?: string) {
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  return app.request(path, { ...init, headers }, ENV);
+  return app.request(
+    path,
+    { ...init, headers },
+    { JWT_SECRET, __TEST_DB: pg.db },
+  );
 }
 
-beforeEach(() => {
-  mockQueue.length = 0;
+async function seedClient(name = "Budi"): Promise<number> {
+  const res = await pg.pglite.query<{ id: number }>(
+    "INSERT INTO clients (name, phone) VALUES ($1, $2) RETURNING id",
+    [name, "0812345"],
+  );
+  return res.rows[0]!.id;
+}
+
+async function seedEmployee(
+  username: string,
+  branchId = 1,
+  isActive = true,
+): Promise<number> {
+  const res = await pg.pglite.query<{ id: number }>(
+    `INSERT INTO users (name, username, password_hash, role_id, is_active)
+     VALUES ($1, $2, 'hash', 3, $3) RETURNING id`,
+    [username, username, isActive],
+  );
+  const userId = res.rows[0]!.id;
+  await pg.pglite.query(
+    "INSERT INTO user_branches (user_id, branch_id) VALUES ($1, $2)",
+    [userId, branchId],
+  );
+  return userId;
+}
+
+beforeEach(async () => {
+  pg = await createTestPg({ seed: true });
+  await pg.pglite.exec(
+    "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ('test-session', 1, 9999999999);",
+  );
+});
+
+afterEach(async () => {
+  routeUser.current = null;
+  await pg.close();
 });
 
 describe("Health", () => {
   it("GET /api/health", async () => {
-    mockQueue.push([{ id: 1 }, { id: 2 }]);
     const res = await req("/api/health");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       ok: true,
       service: "@bengkel/api",
-      permissionsCount: 2,
+      permissionsCount: 14,
     });
   });
 });
 
 describe("Auth Routes", () => {
   it("POST /api/auth/login - success", async () => {
-    const hash = bcrypt.hashSync("password123", 1);
-    mockQueue.push(
-      [{ id: 1, passwordHash: hash, isActive: true }],
-      [
-        {
-          id: 1,
-          name: "Super Admin",
-          username: "superadmin",
-          phone: "0812",
-          tokenVersion: 0,
-          roleId: 1,
-          roleName: "super-admin",
-          isActive: true,
-        },
-      ],
-      [{ slug: "wo-create" }],
-      [{ slug: "cms-manage_access" }],
-      [{ branchId: 1 }],
-    );
-
     const res = await req("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({
@@ -206,31 +159,12 @@ describe("Auth Routes", () => {
     const cookieMatch = setCookieHeader.match(/refresh_token=([^;]+)/);
     expect(cookieMatch?.[1]).toBeTruthy();
 
-    // Test POST /api/auth/refresh via Cookie
-    mockQueue.push(
-      [
-        {
-          id: 1,
-          name: "Super Admin",
-          username: "superadmin",
-          phone: "0812",
-          tokenVersion: 0,
-          roleId: 1,
-          roleName: "super-admin",
-          isActive: true,
-        },
-      ],
-      [{ slug: "wo-create" }],
-      [{ slug: "cms-manage_access" }],
-      [{ branchId: 1 }],
-    );
     const refreshRes = await req("/api/auth/refresh", {
       method: "POST",
       headers: { Cookie: `refresh_token=${cookieMatch![1]}` },
     });
     expect(refreshRes.status).toBe(200);
 
-    // Invalid refresh token -> 401
     expect(
       (
         await req("/api/auth/refresh", {
@@ -240,23 +174,22 @@ describe("Auth Routes", () => {
       ).status,
     ).toBe(401);
 
-    // Logout clears cookie
     const logoutRes = await req("/api/auth/logout", { method: "POST" });
     expect(logoutRes.status).toBe(200);
   });
 
   it("POST /api/auth/login - inactive user returns 401", async () => {
-    mockQueue.push([{ id: 1, isActive: false, passwordHash: "x" }]);
     const res = await req("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username: "x", password: "y" }),
+      body: JSON.stringify({
+        username: "__system_automatic_closing__",
+        password: "y",
+      }),
     });
     expect(res.status).toBe(401);
   });
 
   it("POST /api/auth/login - wrong password returns 401", async () => {
-    const hash = bcrypt.hashSync("correct", 1);
-    mockQueue.push([{ id: 1, isActive: true, passwordHash: hash }]);
     const res = await req("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ username: "superadmin", password: "wrong" }),
@@ -274,13 +207,12 @@ describe("Auth Routes", () => {
 describe("Branches Routes", () => {
   it("GET /api/branches - branch-view_all", async () => {
     const token = await makeToken([PERMISSIONS.BRANCH_VIEW_ALL]);
-    mockQueue.push([{ id: 1, name: "Pusat" }]);
     const res = await req("/api/branches?cursor=10&limit=10", {}, token);
     expect(res.status).toBe(200);
   });
 
   it("GET /api/branches - scoped empty branchIds", async () => {
-    const token = await makeToken([], []);
+    const token = await makeToken([], [], "karyawan");
     const res = await req("/api/branches", {}, token);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -292,7 +224,6 @@ describe("Branches Routes", () => {
 
   it("GET /api/branches - scoped branchIds", async () => {
     const token = await makeToken([], [1]);
-    mockQueue.push([{ id: 1, name: "Pusat" }]);
     const res = await req("/api/branches", {}, token);
     expect(res.status).toBe(200);
   });
@@ -300,13 +231,13 @@ describe("Branches Routes", () => {
   it("POST/PATCH/DELETE /api/branches", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
-    mockQueue.push([{ id: 2, name: "Selatan" }]);
     const createRes = await req(
       "/api/branches",
       { method: "POST", body: JSON.stringify({ name: "Selatan" }) },
       token,
     );
     expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { data: { id: number } };
 
     expect(
       (
@@ -318,7 +249,6 @@ describe("Branches Routes", () => {
       ).status,
     ).toBe(400);
 
-    mockQueue.push([]);
     expect(
       (
         await req(
@@ -329,11 +259,10 @@ describe("Branches Routes", () => {
       ).status,
     ).toBe(404);
 
-    mockQueue.push([{ id: 2, name: "Barat" }]);
     expect(
       (
         await req(
-          "/api/branches/2",
+          `/api/branches/${created.data.id}`,
           { method: "PATCH", body: JSON.stringify({ name: "Barat" }) },
           token,
         )
@@ -344,23 +273,28 @@ describe("Branches Routes", () => {
       (await req("/api/branches/abc", { method: "DELETE" }, token)).status,
     ).toBe(400);
 
-    mockQueue.push([]);
     expect(
       (await req("/api/branches/99", { method: "DELETE" }, token)).status,
     ).toBe(404);
 
-    mockQueue.push([{ id: 2 }]);
     expect(
-      (await req("/api/branches/2", { method: "DELETE" }, token)).status,
+      (
+        await req(
+          `/api/branches/${created.data.id}`,
+          { method: "DELETE" },
+          token,
+        )
+      ).status,
     ).toBe(200);
   });
 });
 
 describe("Clients Routes", () => {
   it("rejects client edits without assignment or access management permission", async () => {
+    const clientId = await seedClient("Budi");
     const token = await makeToken([], [1], "karyawan");
     const response = await req(
-      "/api/clients/1",
+      `/api/clients/${clientId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ name: "Changed" }),
@@ -371,26 +305,21 @@ describe("Clients Routes", () => {
   });
 
   it("GET/POST/PATCH/DELETE /api/clients", async () => {
+    await seedClient("Budi");
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
-    mockQueue.push([{ id: 1, name: "Budi" }]);
     expect((await req("/api/clients?q=Budi&cursor=5", {}, token)).status).toBe(
       200,
     );
-
-    mockQueue.push([{ id: 1, name: "Budi" }]);
     expect((await req("/api/clients", {}, token)).status).toBe(200);
 
-    mockQueue.push([{ id: 2, name: "Andi" }]);
-    expect(
-      (
-        await req(
-          "/api/clients",
-          { method: "POST", body: JSON.stringify({ name: "Andi" }) },
-          token,
-        )
-      ).status,
-    ).toBe(201);
+    const createRes = await req(
+      "/api/clients",
+      { method: "POST", body: JSON.stringify({ name: "Andi" }) },
+      token,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { data: { id: number } };
 
     expect(
       (
@@ -401,7 +330,7 @@ describe("Clients Routes", () => {
         )
       ).status,
     ).toBe(400);
-    mockQueue.push([]);
+
     expect(
       (
         await req(
@@ -411,11 +340,11 @@ describe("Clients Routes", () => {
         )
       ).status,
     ).toBe(404);
-    mockQueue.push([{ id: 2, name: "Andi2" }]);
+
     expect(
       (
         await req(
-          "/api/clients/2",
+          `/api/clients/${created.data.id}`,
           { method: "PATCH", body: JSON.stringify({ name: "Andi2" }) },
           token,
         )
@@ -425,13 +354,19 @@ describe("Clients Routes", () => {
     expect(
       (await req("/api/clients/abc", { method: "DELETE" }, token)).status,
     ).toBe(400);
-    mockQueue.push([], []);
+
     expect(
       (await req("/api/clients/99", { method: "DELETE" }, token)).status,
     ).toBe(404);
-    mockQueue.push([], [{ id: 2 }]);
+
     expect(
-      (await req("/api/clients/2", { method: "DELETE" }, token)).status,
+      (
+        await req(
+          `/api/clients/${created.data.id}`,
+          { method: "DELETE" },
+          token,
+        )
+      ).status,
     ).toBe(200);
   });
 });
@@ -440,13 +375,7 @@ describe("RBAC Routes", () => {
   it("GET roles, permissions, PUT role permissions", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
-    mockQueue.push(
-      [{ id: 1, name: "super-admin" }],
-      [{ roleId: 1, permissionId: 1 }],
-    );
     expect((await req("/api/rbac/roles", {}, token)).status).toBe(200);
-
-    mockQueue.push([{ id: 1, slug: "wo-create" }]);
     expect((await req("/api/rbac/permissions", {}, token)).status).toBe(200);
 
     expect(
@@ -459,7 +388,6 @@ describe("RBAC Routes", () => {
       ).status,
     ).toBe(400);
 
-    mockQueue.push([]);
     expect(
       (
         await req(
@@ -470,11 +398,10 @@ describe("RBAC Routes", () => {
       ).status,
     ).toBe(404);
 
-    mockQueue.push([{ id: 1 }], [], []);
     expect(
       (
         await req(
-          "/api/rbac/roles/1/permissions",
+          "/api/rbac/roles/3/permissions",
           { method: "PUT", body: JSON.stringify({ permissionIds: [1] }) },
           token,
         )
@@ -491,7 +418,6 @@ describe("RBAC Routes", () => {
       ).status,
     ).toBe(409);
 
-    mockQueue.push([], [{ id: 4, name: "supervisor", description: null }], []);
     expect(
       (
         await req(
@@ -511,22 +437,8 @@ describe("Users Routes", () => {
   it("GET/POST/PATCH /api/users", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
-    mockQueue.push(
-      [
-        {
-          id: 1,
-          name: "SA",
-          username: "superadmin",
-          roleId: 1,
-          roleName: "super-admin",
-        },
-      ],
-      [{ userId: 1, branchId: 1 }],
-      [{ userId: 1, permissionId: 1 }],
-    );
     expect((await req("/api/users?cursor=10", {}, token)).status).toBe(200);
 
-    mockQueue.push([{ id: 1 }]);
     expect(
       (
         await req(
@@ -545,26 +457,23 @@ describe("Users Routes", () => {
       ).status,
     ).toBe(409);
 
-    mockQueue.push([], [{ id: 2, name: "Andi", username: "andi" }], [], []);
-    expect(
-      (
-        await req(
-          "/api/users",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              name: "Andi",
-              username: "andi",
-              password: "password123",
-              roleId: 3,
-              branchIds: [1],
-              permissionIds: [1],
-            }),
-          },
-          token,
-        )
-      ).status,
-    ).toBe(201);
+    const createRes = await req(
+      "/api/users",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Andi",
+          username: "andi",
+          password: "password123",
+          roleId: 3,
+          branchIds: [1],
+          permissionIds: [1],
+        }),
+      },
+      token,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { data: { id: number } };
 
     expect(
       (
@@ -576,7 +485,6 @@ describe("Users Routes", () => {
       ).status,
     ).toBe(400);
 
-    mockQueue.push([]);
     expect(
       (
         await req(
@@ -587,18 +495,10 @@ describe("Users Routes", () => {
       ).status,
     ).toBe(404);
 
-    mockQueue.push(
-      [{ username: "andi" }],
-      [{ id: 2, name: "Andi2" }],
-      [],
-      [],
-      [],
-      [],
-    );
     expect(
       (
         await req(
-          "/api/users/2",
+          `/api/users/${created.data.id}`,
           {
             method: "PATCH",
             body: JSON.stringify({
@@ -622,74 +522,41 @@ describe("Settings Routes", () => {
   it("GET /api/settings, GET /api/settings/:key, POST /keys, PUT /values", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
 
-    mockQueue.push([]);
-    expect((await req("/api/settings?branchId=1&group=none", {}, token)).status).toBe(200);
-
-    mockQueue.push(
-      [
-        {
-          id: 1,
-          key: "k1",
-          label: "K1",
-          type: "json",
-          group: "wo",
-          defaultValue: "[]",
-        },
-        {
-          id: 2,
-          key: "k2",
-          label: "K2",
-          type: "boolean",
-          group: "wo",
-          defaultValue: "true",
-        },
-        {
-          id: 3,
-          key: "k3",
-          label: "K3",
-          type: "number",
-          group: "wo",
-          defaultValue: "10",
-        },
-      ],
-      [{ settingKeyId: 1, branchId: 1, value: "[1,2]" }],
-    );
     expect(
-      (await req("/api/settings?branchId=1&keys=k1,k2,k3", {}, token)).status,
+      (await req("/api/settings?branchId=1&group=none", {}, token)).status,
     ).toBe(200);
 
-    mockQueue.push([]);
-    expect((await req("/api/settings/missing?branchId=1", {}, token)).status).toBe(404);
+    expect(
+      (
+        await req(
+          "/api/settings?branchId=1&keys=base_price,company_name,damage_types",
+          {},
+          token,
+        )
+      ).status,
+    ).toBe(200);
 
-    mockQueue.push(
-      [
-        {
-          id: 1,
-          key: "k1",
-          label: "K1",
-          type: "json",
-          group: "wo",
-          defaultValue: "[]",
-        },
-      ],
-      [],
-    );
-    expect((await req("/api/settings/k1?branchId=1", {}, token)).status).toBe(
-      200,
-    );
+    expect(
+      (await req("/api/settings/missing?branchId=1", {}, token)).status,
+    ).toBe(404);
 
-    mockQueue.push([{ id: 1 }]);
+    expect(
+      (await req("/api/settings/base_price?branchId=1", {}, token)).status,
+    ).toBe(200);
+
     expect(
       (
         await req(
           "/api/settings/keys",
-          { method: "POST", body: JSON.stringify({ key: "k1", label: "K1" }) },
+          {
+            method: "POST",
+            body: JSON.stringify({ key: "base_price", label: "K1" }),
+          },
           token,
         )
       ).status,
     ).toBe(409);
 
-    mockQueue.push([], [{ id: 4, key: "k4" }]);
     expect(
       (
         await req(
@@ -700,7 +567,6 @@ describe("Settings Routes", () => {
       ).status,
     ).toBe(201);
 
-    mockQueue.push([]);
     expect(
       (
         await req(
@@ -714,33 +580,31 @@ describe("Settings Routes", () => {
       ).status,
     ).toBe(404);
 
-    mockQueue.push([{ id: 1 }], [{ id: 10 }], [{ id: 10, value: "updated" }]);
     expect(
       (
         await req(
           "/api/settings/values",
           {
             method: "PUT",
-            body: JSON.stringify({ key: "k1", branchId: 1, value: "updated" }),
-          },
-          token,
-        )
-      ).status,
-    ).toBe(200);
-
-    mockQueue.push([{ id: 1 }], [], [{ id: 11, value: "created" }]);
-    expect(
-      (
-        await req(
-          "/api/settings/values",
-          {
-            method: "PUT",
-            body: JSON.stringify({ key: "k1", value: "created" }),
+            body: JSON.stringify({ key: "k4", value: "created" }),
           },
           token,
         )
       ).status,
     ).toBe(201);
+
+    expect(
+      (
+        await req(
+          "/api/settings/values",
+          {
+            method: "PUT",
+            body: JSON.stringify({ key: "k4", value: "updated" }),
+          },
+          token,
+        )
+      ).status,
+    ).toBe(200);
   });
 });
 
@@ -751,7 +615,16 @@ describe("Work Orders Routes", () => {
       (await req("/api/work-orders/summary/dashboard", {}, token)).status,
     ).toBe(403);
   });
+
   it("validates bulk receivable settlement permission and selection", async () => {
+    const clientId = await seedClient("Budi");
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, total_amount, created_by)
+       VALUES (1, 1, $1, 'B1AAA', 'DONE', 'HUTANG', 100000, 1),
+              (2, 1, $1, 'B2BBB', 'DONE', 'HUTANG', 150000, 1)`,
+      [clientId],
+    );
+
     const noPermission = await makeToken([], [1], "owner");
     const allowed = await makeToken(
       [PERMISSIONS.WO_STATUS_LUNAS],
@@ -781,18 +654,22 @@ describe("Work Orders Routes", () => {
   });
 
   it("reassigns only rejected work to an active member of its branch", async () => {
+    await pg.pglite.exec("INSERT INTO branches (id, name) VALUES (2, 'Cabang 2');");
+    const clientId = await seedClient("Budi");
+    const empA = await seedEmployee("emp_a", 1, true);
+    const empB = await seedEmployee("emp_b", 1, true);
+    const empOtherBranch = await seedEmployee("emp_other", 2, true);
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, assigned_to, reject_reason, created_by)
+       VALUES (1, 1, $1, 'B1111AA', 'REJECTED', 'NA', $2, 'Tidak bisa', 1),
+              (2, 1, $1, 'B2222BB', 'PENDING', 'NA', $2, NULL, 1)`,
+      [clientId, empA],
+    );
+
     const token = await makeToken([PERMISSIONS.WO_ASSIGN], [1], "owner");
-    const rejected = {
-      id: 1,
-      branchId: 1,
-      assignedTo: 2,
-      closingId: null,
-      workStatus: "REJECTED",
-      rejectReason: "Tidak bisa",
-    };
-    const request = (assignedTo: number) =>
+    const request = (woId: number, assignedTo: number) =>
       req(
-        "/api/work-orders/1/reassign",
+        `/api/work-orders/${woId}/reassign`,
         {
           method: "POST",
           body: JSON.stringify({ assignedTo }),
@@ -800,30 +677,36 @@ describe("Work Orders Routes", () => {
         token,
       );
 
-    mockQueue.push([rejected], [{ id: 3 }], [{ id: 1 }], []);
-    expect(await (await request(3)).json()).toEqual({ ok: true });
+    expect((await request(1, empA)).status).toBe(400);
+    expect((await request(1, empOtherBranch)).status).toBe(400);
+    expect((await request(2, empB)).status).toBe(409);
 
-    mockQueue.push([rejected]);
-    expect((await request(2)).status).toBe(400);
-    mockQueue.push([rejected], []);
-    expect((await request(3)).status).toBe(400);
-    mockQueue.push([{ ...rejected, workStatus: "PENDING" }]);
-    expect((await request(3)).status).toBe(409);
-    mockQueue.push([{ ...rejected, closingId: 5 }]);
-    expect((await request(3)).status).toBe(409);
-    mockQueue.push([rejected], [{ id: 3 }], []);
-    expect((await request(3)).status).toBe(409);
+    const okRes = await request(1, empB);
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ ok: true });
+
+    await pg.pglite.exec(
+      "INSERT INTO monthly_closings (id, branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by) VALUES (5, 1, '2026-01', 1, 0, 0, 0, 1);",
+    );
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, assigned_to, closing_id, created_by)
+       VALUES (3, 1, $1, 'B3333CC', 'REJECTED', 'NA', $2, 5, 1)`,
+      [clientId, empA],
+    );
+    expect((await request(3, empB)).status).toBe(409);
   });
 
   it("enforces assignment permission, branch scope and the request schema", async () => {
-    const rejected = {
-      id: 1,
-      branchId: 2,
-      assignedTo: 2,
-      closingId: null,
-      workStatus: "REJECTED",
-    };
-    const body = JSON.stringify({ assignedTo: 3 });
+    await pg.pglite.exec("INSERT INTO branches (id, name) VALUES (2, 'Cabang 2');");
+    const clientId = await seedClient("Budi");
+    const empBranch2 = await seedEmployee("emp2", 2, true);
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, assigned_to, created_by)
+       VALUES (1, 2, $1, 'B9999ZZ', 'REJECTED', 'NA', $2, 1)`,
+      [clientId, empBranch2],
+    );
+
+    const body = JSON.stringify({ assignedTo: empBranch2 });
     const noPermission = await makeToken([], [1], "owner");
     expect(
       (
@@ -836,7 +719,6 @@ describe("Work Orders Routes", () => {
     ).toBe(403);
 
     const scoped = await makeToken([PERMISSIONS.WO_ASSIGN], [1], "owner");
-    mockQueue.push([rejected]);
     expect(
       (
         await req(
@@ -852,7 +734,7 @@ describe("Work Orders Routes", () => {
           "/api/work-orders/1/reassign",
           {
             method: "POST",
-            body: JSON.stringify({ assignedTo: 3, branchId: 1 }),
+            body: JSON.stringify({ assignedTo: empBranch2, branchId: 1 }),
           },
           scoped,
         )
@@ -861,34 +743,29 @@ describe("Work Orders Routes", () => {
   });
 
   it("GET/POST/PATCH/DELETE /api/work-orders", async () => {
+    const clientId = await seedClient("C");
+    const assigneeId = await seedEmployee("worker", 1, true);
     const token = await makeToken();
 
-    // GET list: joined rows + photo counts
-    mockQueue.push(
-      [
-        {
-          wo: { id: 1, plateNumber: "B1234CD" },
-          clientName: "C",
-          showroomName: null,
-          assignedToName: "A",
-        },
-      ],
-      [],
-    );
     expect(
       (
         await req(
-          "/api/work-orders?branchId=1&workStatus=ASSIGNED&paymentStatus=NA&q=B1234&cursor=5",
+          "/api/work-orders?branchId=1&workStatus=PENDING&paymentStatus=NA&q=B1234&cursor=5",
           {},
           token,
         )
       ).status,
     ).toBe(200);
 
-    const noBranchToken = await makeToken([PERMISSIONS.WO_CREATE], [], "karyawan");
-    expect((await req("/api/work-orders?branchId=1", {}, noBranchToken)).status).toBe(403);
+    const noBranchToken = await makeToken(
+      [PERMISSIONS.WO_CREATE],
+      [],
+      "karyawan",
+    );
+    expect(
+      (await req("/api/work-orders?branchId=1", {}, noBranchToken)).status,
+    ).toBe(403);
 
-    // POST without wo-create -> 403
     const basicToken = await makeToken([], [1], "karyawan");
     expect(
       (
@@ -898,7 +775,7 @@ describe("Work Orders Routes", () => {
             method: "POST",
             body: JSON.stringify({
               branchId: 1,
-              clientId: 1,
+              clientId,
               plateNumber: "B1234CD",
             }),
           },
@@ -907,33 +784,24 @@ describe("Work Orders Routes", () => {
       ).status,
     ).toBe(403);
 
-    // POST assign to other user -> PENDING (requires base_price lookup: 2 selects)
-    mockQueue.push(
-      [{ id: 1, defaultValue: "150000" }],
-      [],
-      [{ id: 1, workStatus: "PENDING" }],
-      [],
+    const createRes = await req(
+      "/api/work-orders",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branchId: 1,
+          clientId,
+          plateNumber: "B1234CD",
+          totalAmount: 100000,
+          assignedTo: assigneeId,
+        }),
+      },
+      token,
     );
-    expect(
-      (
-        await req(
-          "/api/work-orders",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              branchId: 1,
-              clientId: 1,
-              plateNumber: "B1234CD",
-              totalAmount: 100000,
-              assignedTo: 2,
-            }),
-          },
-          token,
-        )
-      ).status,
-    ).toBe(201);
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { data: { id: number } };
+    const woId = created.data.id;
 
-    // POST self-report without after photo -> 400 (no DB access needed)
     expect(
       (
         await req(
@@ -942,7 +810,7 @@ describe("Work Orders Routes", () => {
             method: "POST",
             body: JSON.stringify({
               branchId: 1,
-              clientId: 1,
+              clientId,
               plateNumber: "B1234CD",
             }),
           },
@@ -964,7 +832,7 @@ describe("Work Orders Routes", () => {
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           { method: "PATCH", body: JSON.stringify({ totalAmount: 50000 }) },
           basicToken,
         )
@@ -973,7 +841,7 @@ describe("Work Orders Routes", () => {
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           {
             method: "PATCH",
             body: JSON.stringify({ paymentStatus: "HUTANG" }),
@@ -985,43 +853,34 @@ describe("Work Orders Routes", () => {
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) },
           basicToken,
         )
       ).status,
     ).toBe(403);
 
-    mockQueue.push([]);
     expect(
       (
         await req(
-          "/api/work-orders/99",
+          "/api/work-orders/999",
           { method: "PATCH", body: JSON.stringify({ workStatus: "DOING" }) },
           token,
         )
       ).status,
     ).toBe(404);
 
-    // LUNAS -> insert INCOME
-    mockQueue.push(
-      [
-        {
-          branchId: 1,
-          closingId: null,
-          workStatus: "DONE",
-          paymentStatus: "HUTANG",
-          assignedTo: 1,
-          createdBy: 1,
-        },
-      ],
-      [{ completedAt: null }],
-      [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 100000 }],
+    // Move WO to DONE before payment transitions
+    await pg.pglite.query(
+      "UPDATE work_orders SET work_status = 'DONE', completed_at = now() WHERE id = $1",
+      [woId],
     );
+
+    // LUNAS -> insert INCOME
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) },
           token,
         )
@@ -1029,24 +888,10 @@ describe("Work Orders Routes", () => {
     ).toBe(200);
 
     // LUNAS -> update existing INCOME
-    mockQueue.push(
-      [
-        {
-          branchId: 1,
-          closingId: null,
-          workStatus: "DONE",
-          paymentStatus: "LUNAS",
-          assignedTo: 1,
-          createdBy: 1,
-        },
-      ],
-      [{ completedAt: null }],
-      [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }],
-    );
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           {
             method: "PATCH",
             body: JSON.stringify({
@@ -1060,24 +905,10 @@ describe("Work Orders Routes", () => {
     ).toBe(200);
 
     // HUTANG -> delete INCOME
-    mockQueue.push(
-      [
-        {
-          branchId: 1,
-          closingId: null,
-          workStatus: "DONE",
-          paymentStatus: "LUNAS",
-          assignedTo: 1,
-          createdBy: 1,
-        },
-      ],
-      [{ completedAt: null }],
-      [{ id: 1, branchId: 1, plateNumber: "B1234CD", totalAmount: 150000 }],
-    );
     expect(
       (
         await req(
-          "/api/work-orders/1",
+          `/api/work-orders/${woId}`,
           {
             method: "PATCH",
             body: JSON.stringify({ paymentStatus: "HUTANG" }),
@@ -1090,36 +921,31 @@ describe("Work Orders Routes", () => {
     expect(
       (await req("/api/work-orders/abc", { method: "DELETE" }, token)).status,
     ).toBe(400);
-    mockQueue.push([]);
     expect(
-      (await req("/api/work-orders/99", { method: "DELETE" }, token)).status,
+      (await req("/api/work-orders/999", { method: "DELETE" }, token)).status,
     ).toBe(404);
-    mockQueue.push([{ branchId: 1, closingId: null }], [], [{ id: 1 }], []);
     expect(
-      (await req("/api/work-orders/1", { method: "DELETE" }, token)).status,
+      (await req(`/api/work-orders/${woId}`, { method: "DELETE" }, token))
+        .status,
     ).toBe(200);
   });
 
   it("accept/reject /api/work-orders/:id", async () => {
+    const clientId = await seedClient("C");
+    const otherEmp = await seedEmployee("other_emp", 1, true);
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, assigned_to, created_by)
+       VALUES (1, 1, $1, 'B1AAA', 'PENDING', 'NA', 1, 1),
+              (2, 1, $1, 'B2BBB', 'PENDING', 'NA', $2, 1)`,
+      [clientId, otherEmp],
+    );
     const token = await makeToken();
 
-    // accept: wo in PENDING assigned to current user (id 1)
-    mockQueue.push(
-      [{ id: 1, assignedTo: 1, workStatus: "PENDING" }],
-      [{ id: 1, assignedTo: 1, workStatus: "PENDING" }],
-      [{ id: 1, workStatus: "DOING" }],
-      [],
-    );
     expect(
       (await req("/api/work-orders/1/accept", { method: "POST" }, token))
         .status,
     ).toBe(200);
 
-    // reject: wo not in PENDING -> 400
-    mockQueue.push(
-      [{ id: 1, assignedTo: 1, workStatus: "DONE" }],
-      [{ id: 1, assignedTo: 1, workStatus: "DONE" }],
-    );
     expect(
       (
         await req(
@@ -1130,15 +956,10 @@ describe("Work Orders Routes", () => {
       ).status,
     ).toBe(400);
 
-    // reject: assigned to someone else -> 403
-    mockQueue.push(
-      [{ id: 1, assignedTo: 2, workStatus: "PENDING" }],
-      [{ id: 1, assignedTo: 2, workStatus: "PENDING" }],
-    );
     expect(
       (
         await req(
-          "/api/work-orders/1/reject",
+          "/api/work-orders/2/reject",
           { method: "POST", body: JSON.stringify({ reason: "tidak bisa" }) },
           token,
         )
@@ -1151,15 +972,12 @@ describe("Expenses Routes", () => {
   it("GET/POST /api/expenses & GET /api/expenses/profit", async () => {
     const token = await makeToken();
 
-    mockQueue.push([
-      {
-        expense: { id: 1, type: "EXPENSE", amount: 50000 },
-        clientName: null,
-        showroomName: null,
-        plateNumber: null,
-        vehicleInfo: null,
-      },
-    ]);
+    await pg.pglite.exec(`
+      INSERT INTO expenses (branch_id, type, title, amount, created_by) VALUES
+        (1, 'INCOME', 'Servis WO', 200000, 1),
+        (1, 'EXPENSE', 'Konsumsi', 25000, 1);
+    `);
+
     expect(
       (await req("/api/expenses?branchId=1&type=EXPENSE&cursor=5", {}, token))
         .status,
@@ -1171,7 +989,6 @@ describe("Expenses Routes", () => {
       400,
     );
 
-    mockQueue.push([{ id: 2, type: "EXPENSE", amount: 25000 }]);
     expect(
       (
         await req(
@@ -1189,7 +1006,6 @@ describe("Expenses Routes", () => {
       ).status,
     ).toBe(201);
 
-    mockQueue.push([{ totalIncome: 200000, totalExpense: 50000 }]);
     const profitRes = await req("/api/expenses/profit?branchId=1", {}, token);
     expect(profitRes.status).toBe(200);
     expect(await profitRes.json()).toEqual({
@@ -1316,9 +1132,9 @@ describe("Negative Validation (Zod 400)", () => {
 describe("Audit Logs Routes", () => {
   it("GET /api/audit-logs", async () => {
     const token = await makeToken([PERMISSIONS.CMS_MANAGE_ACCESS]);
-    mockQueue.push([
-      { id: 1, action: "CREATE", entity: "work_orders", userName: "SA" },
-    ]);
+    await pg.pglite.exec(
+      "INSERT INTO audit_logs (user_id, action, entity, entity_id) VALUES (1, 'CREATE', 'work_orders', 1);",
+    );
     const res = await req(
       "/api/audit-logs?startDate=2026-01-01&endDate=2026-12-31&cursor=5",
       {},
@@ -1332,10 +1148,8 @@ describe("Attendances, Locations & Closings Routes", () => {
   it("POST /api/attendances/check-in, pause, check-out & GET /me", async () => {
     const token = await makeToken();
 
-    mockQueue.push([]);
     expect((await req("/api/attendances/me", {}, token)).status).toBe(200);
 
-    mockQueue.push([], [{ id: 1, status: "CHECKED_IN" }], []);
     expect(
       (
         await req(
@@ -1346,7 +1160,6 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(201);
 
-    mockQueue.push([{ id: 1 }]);
     expect(
       (
         await req(
@@ -1357,20 +1170,10 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(409);
 
-    mockQueue.push(
-      [{ id: 1, status: "CHECKED_IN" }],
-      [{ id: 1, status: "PAUSED" }],
-      [],
-    );
     expect(
       (await req("/api/attendances/pause", { method: "POST" }, token)).status,
     ).toBe(200);
 
-    mockQueue.push(
-      [{ id: 1, status: "PAUSED" }],
-      [{ id: 1, status: "CHECKED_OUT" }],
-      [],
-    );
     expect(
       (await req("/api/attendances/check-out", { method: "POST" }, token))
         .status,
@@ -1380,7 +1183,6 @@ describe("Attendances, Locations & Closings Routes", () => {
   it("POST & GET /api/locations", async () => {
     const token = await makeToken();
 
-    mockQueue.push([]);
     expect(
       (
         await req(
@@ -1394,7 +1196,16 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(400);
 
-    mockQueue.push([{ id: 10 }]);
+    expect(
+      (
+        await req(
+          "/api/attendances/check-in",
+          { method: "POST", body: JSON.stringify({ branchId: 1 }) },
+          token,
+        )
+      ).status,
+    ).toBe(201);
+
     expect(
       (
         await req(
@@ -1408,16 +1219,9 @@ describe("Attendances, Locations & Closings Routes", () => {
       ).status,
     ).toBe(201);
 
-    mockQueue.push([
-      {
-        attendanceId: 1,
-        userId: 1,
-        userName: "SA",
-        branchId: 1,
-        status: "CHECKED_IN",
-      },
-    ]);
-    expect((await req("/api/locations?branchId=1", {}, token)).status).toBe(200);
+    expect((await req("/api/locations?branchId=1", {}, token)).status).toBe(
+      200,
+    );
   });
 
   it("lists closings and rejects manual closing", async () => {
@@ -1426,7 +1230,6 @@ describe("Attendances, Locations & Closings Routes", () => {
       PERMISSIONS.BRANCH_VIEW_ALL,
     ]);
 
-    mockQueue.push([{ id: 1, period: "2026-11" }]);
     expect((await req("/api/closings?branchId=1", {}, token)).status).toBe(200);
 
     expect(

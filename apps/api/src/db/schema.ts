@@ -1,27 +1,31 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
+  boolean,
   index,
   integer,
+  pgTable,
   primaryKey,
-  sqliteTable,
+  serial,
   text,
+  timestamp,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/pg-core";
 
-export const branches = sqliteTable("branches", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const branches = pgTable("branches", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+    .defaultNow()
     .notNull(),
 });
 
 /** Each row starts a branch configuration for a calendar month. */
-export const allocationConfigs = sqliteTable(
+export const allocationConfigs = pgTable(
   "allocation_configs",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
@@ -31,9 +35,9 @@ export const allocationConfigs = sqliteTable(
     updatedBy: integer("updated_by")
       .notNull()
       .references(() => users.id),
-    updatedAt: text("updated_at")
-      .notNull()
-      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     uniqueIndex("allocation_configs_branch_period_idx").on(
@@ -43,7 +47,7 @@ export const allocationConfigs = sqliteTable(
   ],
 );
 
-export const allocationSnapshots = sqliteTable("allocation_snapshots", {
+export const allocationSnapshots = pgTable("allocation_snapshots", {
   closingId: integer("closing_id")
     .primaryKey()
     .references(() => monthlyClosings.id),
@@ -55,30 +59,30 @@ export const allocationSnapshots = sqliteTable("allocation_snapshots", {
   configRevision: integer("config_revision"),
 });
 
-export const clients = sqliteTable("clients", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const clients = pgTable("clients", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   showroomName: text("showroom_name"),
   phone: text("phone"),
   address: text("address"),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+    .defaultNow()
     .notNull(),
 });
 
-export const roles = sqliteTable("roles", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   description: text("description"),
 });
 
-export const permissions = sqliteTable("permissions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const permissions = pgTable("permissions", {
+  id: serial("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   description: text("description"),
 });
 
-export const rolePermissions = sqliteTable(
+export const rolePermissions = pgTable(
   "role_permissions",
   {
     roleId: integer("role_id")
@@ -91,8 +95,8 @@ export const rolePermissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
 );
 
-export const users = sqliteTable("users", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   username: text("username").notNull().unique(),
   phone: text("phone"),
@@ -102,13 +106,13 @@ export const users = sqliteTable("users", {
   roleId: integer("role_id")
     .notNull()
     .references(() => roles.id),
-  isActive: integer("is_active", { mode: "boolean" }).default(true).notNull(),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+    .defaultNow()
     .notNull(),
 });
 
-export const passwordChangeChallenges = sqliteTable(
+export const passwordChangeChallenges = pgTable(
   "password_change_challenges",
   {
     userId: integer("user_id")
@@ -117,34 +121,34 @@ export const passwordChangeChallenges = sqliteTable(
     email: text("email").notNull(),
     codeHash: text("code_hash").notNull(),
     passwordHashAtIssue: text("password_hash_at_issue"),
-    expiresAt: integer("expires_at").notNull(),
-    sentAt: integer("sent_at").notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+    sentAt: bigint("sent_at", { mode: "number" }).notNull(),
     attempts: integer("attempts").notNull().default(0),
   },
 );
 
-export const authSessions = sqliteTable(
+export const authSessions = pgTable(
   "auth_sessions",
   {
     id: text("id").primaryKey(),
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    expiresAt: integer("expires_at").notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
   },
   (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
 );
 
-export const passwordRecoveryRateLimits = sqliteTable(
+export const passwordRecoveryRateLimits = pgTable(
   "password_recovery_rate_limits",
   {
     key: text("key").primaryKey(),
-    windowStart: integer("window_start").notNull(),
+    windowStart: bigint("window_start", { mode: "number" }).notNull(),
     attempts: integer("attempts").notNull(),
   },
 );
 
-export const userPermissions = sqliteTable(
+export const userPermissions = pgTable(
   "user_permissions",
   {
     userId: integer("user_id")
@@ -157,7 +161,7 @@ export const userPermissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.permissionId] })],
 );
 
-export const userBranches = sqliteTable(
+export const userBranches = pgTable(
   "user_branches",
   {
     userId: integer("user_id")
@@ -170,10 +174,10 @@ export const userBranches = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
-export const workOrders = sqliteTable(
+export const workOrders = pgTable(
   "work_orders",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
@@ -192,7 +196,9 @@ export const workOrders = sqliteTable(
     plateNumber: text("plate_number"),
     vehicleInfo: text("vehicle_info"),
     description: text("description"),
-    totalAmount: integer("total_amount").default(0).notNull(),
+    totalAmount: bigint("total_amount", { mode: "number" })
+      .default(0)
+      .notNull(),
     paymentStatus: text("payment_status", { enum: ["NA", "HUTANG", "LUNAS"] })
       .default("NA")
       .notNull(),
@@ -205,12 +211,15 @@ export const workOrders = sqliteTable(
       .default("PENDING")
       .notNull(),
     rejectReason: text("reject_reason"),
-    completedAt: text("completed_at"),
-    createdAt: text("created_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    completedAt: timestamp("completed_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
-    updatedAt: text("updated_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
@@ -245,17 +254,17 @@ export const workOrders = sqliteTable(
   ],
 );
 
-export const storageBlobs = sqliteTable("storage_blobs", {
+export const storageBlobs = pgTable("storage_blobs", {
   key: text("key").primaryKey(),
   mimeType: text("mime_type").notNull(),
-  data: text("data").notNull(), // base64
+  data: text("data").notNull(),
   sizeBytes: integer("size_bytes").default(0).notNull(),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+    .defaultNow()
     .notNull(),
 });
 
-export const closingWorkOrderSnapshots = sqliteTable(
+export const closingWorkOrderSnapshots = pgTable(
   "closing_work_order_snapshots",
   {
     workOrderId: integer("work_order_id")
@@ -270,8 +279,11 @@ export const closingWorkOrderSnapshots = sqliteTable(
     plateNumber: text("plate_number"),
     vehicleInfo: text("vehicle_info"),
     description: text("description"),
-    completedAt: text("completed_at"),
-    amount: integer("amount").notNull(),
+    completedAt: timestamp("completed_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
+    amount: bigint("amount", { mode: "number" }).notNull(),
     paymentStatus: text("payment_status", {
       enum: ["NA", "HUTANG", "LUNAS"],
     }).notNull(),
@@ -284,10 +296,10 @@ export const closingWorkOrderSnapshots = sqliteTable(
   ],
 );
 
-export const workOrderPhotos = sqliteTable(
+export const workOrderPhotos = pgTable(
   "work_order_photos",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     workOrderId: integer("work_order_id")
       .notNull()
       .references(() => workOrders.id, { onDelete: "cascade" }),
@@ -298,8 +310,8 @@ export const workOrderPhotos = sqliteTable(
     uploadedBy: integer("uploaded_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    createdAt: text("created_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
@@ -308,10 +320,10 @@ export const workOrderPhotos = sqliteTable(
   ],
 );
 
-export const expenses = sqliteTable(
+export const expenses = pgTable(
   "expenses",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
@@ -330,7 +342,7 @@ export const expenses = sqliteTable(
       .default("EXPENSE")
       .notNull(),
     title: text("title").notNull(),
-    amount: integer("amount").notNull(),
+    amount: bigint("amount", { mode: "number" }).notNull(),
     notes: text("notes"),
     category: text("category"),
     transactionDate: text("transaction_date"),
@@ -339,8 +351,8 @@ export const expenses = sqliteTable(
     closingShowroomName: text("closing_showroom_name"),
     closingPlateNumber: text("closing_plate_number"),
     closingVehicleInfo: text("closing_vehicle_info"),
-    createdAt: text("created_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
@@ -361,8 +373,8 @@ export const expenses = sqliteTable(
   ],
 );
 
-export const settingKeys = sqliteTable("setting_keys", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const settingKeys = pgTable("setting_keys", {
+  id: serial("id").primaryKey(),
   key: text("key").notNull().unique(),
   label: text("label").notNull(),
   type: text("type", { enum: ["boolean", "string", "number", "json"] })
@@ -371,14 +383,14 @@ export const settingKeys = sqliteTable("setting_keys", {
   group: text("group").default("general").notNull(),
   defaultValue: text("default_value"),
   description: text("description"),
-  isSystem: integer("is_system", { mode: "boolean" }).default(false).notNull(),
-  isLocked: integer("is_locked", { mode: "boolean" }).default(false).notNull(),
+  isSystem: boolean("is_system").default(false).notNull(),
+  isLocked: boolean("is_locked").default(false).notNull(),
 });
 
-export const settingValues = sqliteTable(
+export const settingValues = pgTable(
   "setting_values",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     settingKeyId: integer("setting_key_id")
       .notNull()
       .references(() => settingKeys.id, { onDelete: "cascade" }),
@@ -389,19 +401,22 @@ export const settingValues = sqliteTable(
     updatedBy: integer("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    updatedAt: text("updated_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
     uniqueIndex("setting_values_key_branch_idx").on(t.settingKeyId, t.branchId),
+    uniqueIndex("setting_values_key_global_idx")
+      .on(t.settingKeyId)
+      .where(sql`${t.branchId} IS NULL`),
   ],
 );
 
-export const monthlyClosings = sqliteTable(
+export const monthlyClosings = pgTable(
   "monthly_closings",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id),
@@ -411,14 +426,18 @@ export const monthlyClosings = sqliteTable(
       .default(0),
     period: text("period").notNull(),
     totalJobs: integer("total_jobs").default(0).notNull(),
-    totalIncome: integer("total_income").default(0).notNull(),
-    totalExpense: integer("total_expense").default(0).notNull(),
-    netProfit: integer("net_profit").default(0).notNull(),
+    totalIncome: bigint("total_income", { mode: "number" })
+      .default(0)
+      .notNull(),
+    totalExpense: bigint("total_expense", { mode: "number" })
+      .default(0)
+      .notNull(),
+    netProfit: bigint("net_profit", { mode: "number" }).default(0).notNull(),
     closedBy: integer("closed_by")
       .notNull()
       .references(() => users.id),
-    closedAt: text("closed_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
@@ -426,10 +445,10 @@ export const monthlyClosings = sqliteTable(
   ],
 );
 
-export const automaticClosingJobs = sqliteTable(
+export const automaticClosingJobs = pgTable(
   "automatic_closing_jobs",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     branchId: integer("branch_id")
       .notNull()
       .references(() => branches.id, { onDelete: "cascade" }),
@@ -438,7 +457,10 @@ export const automaticClosingJobs = sqliteTable(
       .notNull()
       .default("PENDING"),
     lastError: text("last_error"),
-    lastAttemptAt: text("last_attempt_at"),
+    lastAttemptAt: timestamp("last_attempt_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
   },
   (t) => [
     uniqueIndex("automatic_closing_jobs_branch_period_idx").on(
@@ -448,15 +470,15 @@ export const automaticClosingJobs = sqliteTable(
   ],
 );
 
-export const automaticClosingConfig = sqliteTable("automatic_closing_config", {
+export const automaticClosingConfig = pgTable("automatic_closing_config", {
   id: integer("id").primaryKey(),
   startPeriod: text("start_period").notNull(),
 });
 
-export const attendances = sqliteTable(
+export const attendances = pgTable(
   "attendances",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -468,10 +490,16 @@ export const attendances = sqliteTable(
     })
       .default("CHECKED_IN")
       .notNull(),
-    checkedInAt: text("checked_in_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    checkedInAt: timestamp("checked_in_at", {
+      withTimezone: true,
+      mode: "string",
+    })
+      .defaultNow()
       .notNull(),
-    checkedOutAt: text("checked_out_at"),
+    checkedOutAt: timestamp("checked_out_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
   },
   (t) => [
     index("attendances_user_status_id_idx").on(t.userId, t.status, t.id),
@@ -479,10 +507,10 @@ export const attendances = sqliteTable(
   ],
 );
 
-export const locationLogs = sqliteTable(
+export const locationLogs = pgTable(
   "location_logs",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -491,8 +519,11 @@ export const locationLogs = sqliteTable(
       .references(() => attendances.id, { onDelete: "cascade" }),
     lat: text("lat").notNull(),
     lng: text("lng").notNull(),
-    recordedAt: text("recorded_at")
-      .default(sql`CURRENT_TIMESTAMP`)
+    recordedAt: timestamp("recorded_at", {
+      withTimezone: true,
+      mode: "string",
+    })
+      .defaultNow()
       .notNull(),
   },
   (t) => [
@@ -501,14 +532,14 @@ export const locationLogs = sqliteTable(
   ],
 );
 
-export const auditLogs = sqliteTable("audit_logs", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id),
   action: text("action").notNull(),
   entity: text("entity").notNull(),
   entityId: integer("entity_id"),
   payload: text("payload"),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+    .defaultNow()
     .notNull(),
 });

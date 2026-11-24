@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { listAuditLogs } from "../services/audit-log-service";
@@ -26,7 +25,7 @@ auditLogsRoute.get(
   ),
   async (c) => {
     const query = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     return c.json(await listAuditLogs(db, query));
   }
 );

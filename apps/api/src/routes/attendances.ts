@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { drizzle } from "drizzle-orm/d1";
 import { authMiddleware } from "../middlewares/auth";
 import {
   checkInUser,
@@ -15,7 +14,7 @@ attendancesRoute.use("*", authMiddleware);
 
 attendancesRoute.get("/me", async (c) => {
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const active = await getActiveAttendance(db, Number(user.sub));
   return c.json({ data: active });
 });
@@ -24,7 +23,7 @@ attendancesRoute.post("/check-in", async (c) => {
   const user = c.get("user");
   if (!user.branchIds.length)
     return c.json({ error: "Belum ada cabang untuk check-in" }, 400);
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
 
   const res = await checkInUser(db, Number(user.sub), [
     ...new Set(user.branchIds),
@@ -35,7 +34,7 @@ attendancesRoute.post("/check-in", async (c) => {
 
 attendancesRoute.post("/pause", async (c) => {
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
 
   const updated = await togglePauseUser(db, Number(user.sub));
   if (!updated) return c.json({ error: "Belum check-in" }, 400);
@@ -44,7 +43,7 @@ attendancesRoute.post("/pause", async (c) => {
 
 attendancesRoute.post("/check-out", async (c) => {
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
 
   const updated = await checkOutUser(db, Number(user.sub));
   if (!updated) return c.json({ error: "Belum check-in" }, 400);

@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import {
   locationInputSchema,
   paginationQuerySchema,
@@ -33,7 +32,7 @@ locationsRoute.use("*", authMiddleware);
 locationsRoute.post("/", zValidator("json", locationInputSchema), async (c) => {
   const { lat, lng } = c.req.valid("json");
   const created = await recordLocation(
-    drizzle(c.env.DB),
+    c.get("db"),
     Number(c.get("user").sub),
     lat,
     lng,
@@ -53,7 +52,7 @@ locationsRoute.get(
   zValidator("query", locationQuerySchema),
   async (c) => {
     return c.json(
-      await listEmployeeLocations(drizzle(c.env.DB), {
+      await listEmployeeLocations(c.get("db"), {
         ...scope(c.get("user")),
         ...c.req.valid("query"),
       }),
@@ -71,7 +70,7 @@ locationsRoute.get(
     const { date, ...query } = c.req.valid("query");
     return c.json(
       await listLocationHistory(
-        drizzle(c.env.DB),
+        c.get("db"),
         c.req.valid("param").id,
         date,
         { ...scope(c.get("user")), ...query },

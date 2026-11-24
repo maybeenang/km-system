@@ -1,30 +1,30 @@
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   gt,
   gte,
+  ilike,
   inArray,
+  isNotNull,
   isNull,
-  like,
   lt,
-  lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
-import { drizzle } from "drizzle-orm/d1";
 import {
   buildPaginatedResponse,
   type ReceivableGroup,
   type ReceivablesPage,
 } from "@bengkel/shared";
+import type { AppDb } from "../db/client";
 import {
   clients,
   auditLogs,
   expenses,
+  monthlyClosings,
   users,
   userBranches,
   workOrderPhotos,
@@ -64,8 +64,16 @@ export type WorkOrderCreateContext = {
   requestHash?: string;
 };
 
+function paymentTitle(
+  prefix: "Pembayaran" | "Pelunasan",
+  id: number,
+  plateNumber: string | null,
+) {
+  return plateNumber ? `${prefix} WO #${id} (${plateNumber})` : `${prefix} WO #${id}`;
+}
+
 export async function countMyCompletedThisMonth(
-  db: DrizzleD1Database,
+  db: AppDb,
   userId: number,
   canViewAllBranches: boolean,
   branchIds: number[],
@@ -84,14 +92,14 @@ export async function countMyCompletedThisMonth(
     conditions.push(inArray(workOrders.branchId, branchIds));
   if (branchId) conditions.push(eq(workOrders.branchId, branchId));
   const [summary] = await db
-    .select({ count: count() })
+    .select({ count: sql<number>`count(*)::int` })
     .from(workOrders)
     .where(and(...conditions));
-  return { count: summary.count };
+  return { count: Number(summary?.count ?? 0) };
 }
 
 export async function receivablesSummary(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     branchId?: number;
     branchIds: number[];
@@ -111,19 +119,19 @@ export async function receivablesSummary(
     conditions.push(eq(workOrders.branchId, params.branchId));
   const [summary] = await db
     .select({
-      count: count(),
-      total: sql<number>`coalesce(sum(${workOrders.totalAmount}), 0)`,
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${workOrders.totalAmount}), 0)::bigint`,
     })
     .from(workOrders)
     .where(and(...conditions));
   return {
-    count: summary.count,
-    total: params.canViewPrice ? summary.total : null,
+    count: Number(summary?.count ?? 0),
+    total: params.canViewPrice ? Number(summary?.total ?? 0) : null,
   };
 }
 
 export async function listReceivables(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     branchId?: number;
     branchIds: number[];
@@ -154,13 +162,15 @@ export async function listReceivables(
       closingId: workOrders.closingId,
       completedAt: workOrders.completedAt,
       totalAmount: workOrders.totalAmount,
-      groupKey: sql<number>`coalesce(${workOrders.clientId}, 0)`.as("group_key"),
+      groupKey: sql<number>`coalesce(${workOrders.clientId}, 0)::int`.as(
+        "group_key",
+      ),
       groupCount:
-        sql<number>`count(*) over (partition by coalesce(${workOrders.clientId}, 0))`.as(
+        sql<number>`count(*) over (partition by coalesce(${workOrders.clientId}, 0))::int`.as(
           "group_count",
         ),
       groupTotal:
-        sql<number>`coalesce(sum(${workOrders.totalAmount}) over (partition by coalesce(${workOrders.clientId}, 0)), 0)`.as(
+        sql<number>`coalesce(sum(${workOrders.totalAmount}) over (partition by coalesce(${workOrders.clientId}, 0)), 0)::bigint`.as(
           "group_total",
         ),
     })
@@ -193,8 +203,8 @@ export async function listReceivables(
         clientId: row.clientId,
         clientName: row.clientName,
         showroomName: row.showroomName,
-        count: row.groupCount,
-        total: params.canViewPrice ? row.groupTotal : null,
+        count: Number(row.groupCount),
+        total: params.canViewPrice ? Number(row.groupTotal) : null,
         workOrders: [],
       };
       groups.set(row.groupKey, group);
@@ -209,7 +219,7 @@ export async function listReceivables(
       paymentStatus: row.paymentStatus as "NA" | "HUTANG",
       closingId: row.closingId,
       completedAt: row.completedAt,
-      totalAmount: params.canViewPrice ? row.totalAmount : null,
+      totalAmount: params.canViewPrice ? Number(row.totalAmount) : null,
     });
   }
   const last = page[page.length - 1];
@@ -221,7 +231,7 @@ export async function listReceivables(
 }
 
 export async function listWorkOrders(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -265,12 +275,12 @@ export async function listWorkOrders(
     conditions.push(eq(workOrders.clientId, params.clientId));
   if (params.startDate?.trim()) {
     conditions.push(
-      gte(workOrders.createdAt, `${params.startDate.trim()} 00:00:00`),
+      gte(workOrders.createdAt, wibDateStartUtc(params.startDate.trim())),
     );
   }
   if (params.endDate?.trim()) {
     conditions.push(
-      lte(workOrders.createdAt, `${params.endDate.trim()} 23:59:59`),
+      lt(workOrders.createdAt, wibDateEndExclusiveUtc(params.endDate.trim())),
     );
   }
   if (params.workStatus) {
@@ -290,11 +300,11 @@ export async function listWorkOrders(
     const pattern = `%${params.q.trim()}%`;
     conditions.push(
       or(
-        like(workOrders.plateNumber, pattern),
-        like(workOrders.vehicleInfo, pattern),
-        like(clients.name, pattern),
-        like(clients.showroomName, pattern),
-        like(users.name, pattern),
+        ilike(workOrders.plateNumber, pattern),
+        ilike(workOrders.vehicleInfo, pattern),
+        ilike(clients.name, pattern),
+        ilike(clients.showroomName, pattern),
+        ilike(users.name, pattern),
       ),
     );
   }
@@ -320,7 +330,7 @@ export async function listWorkOrders(
         .select({
           workOrderId: workOrderPhotos.workOrderId,
           type: workOrderPhotos.type,
-          total: count(),
+          total: sql<number>`count(*)::int`,
         })
         .from(workOrderPhotos)
         .where(inArray(workOrderPhotos.workOrderId, ids))
@@ -340,26 +350,28 @@ export async function listWorkOrders(
     plateNumber: r.wo.plateNumber,
     vehicleInfo: r.wo.vehicleInfo,
     description: r.wo.description,
-    totalAmount: params.canViewPrice ? r.wo.totalAmount : null,
+    totalAmount: params.canViewPrice ? Number(r.wo.totalAmount) : null,
     paymentStatus: r.wo.paymentStatus,
     workStatus: r.wo.workStatus,
     rejectReason: r.wo.rejectReason,
     completedAt: r.wo.completedAt,
     createdAt: r.wo.createdAt,
     updatedAt: r.wo.updatedAt,
-    beforePhotoCount:
+    beforePhotoCount: Number(
       photoCounts.find((p) => p.workOrderId === r.wo.id && p.type === "BEFORE")
         ?.total ?? 0,
-    afterPhotoCount:
+    ),
+    afterPhotoCount: Number(
       photoCounts.find((p) => p.workOrderId === r.wo.id && p.type === "AFTER")
         ?.total ?? 0,
+    ),
   }));
 
   return buildPaginatedResponse(mapped, params.limit);
 }
 
 export async function createWorkOrder(
-  db: DrizzleD1Database,
+  db: AppDb,
   storage: StorageProvider,
   input: WorkOrderCreateInput,
   files: WorkOrderCreateFiles | undefined,
@@ -406,25 +418,6 @@ export async function createWorkOrder(
       ? input.totalAmount
       : basePrice;
 
-  const insert = db
-    .insert(workOrders)
-    .values({
-      branchId: input.branchId,
-      clientId: input.clientId,
-      createdBy: ctx.userId,
-      requestKey: ctx.requestKey ?? null,
-      requestHash: ctx.requestHash ?? null,
-      assignedTo,
-      plateNumber: input.plateNumber ?? null,
-      vehicleInfo: input.vehicleInfo ?? null,
-      description: input.description ?? null,
-      totalAmount,
-      paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
-      workStatus: isSelfReport ? "DONE" : "PENDING",
-      completedAt: isSelfReport ? sql`CURRENT_TIMESTAMP` : null,
-    })
-    .returning();
-
   const staged: {
     type: "BEFORE" | "AFTER";
     key: string;
@@ -457,113 +450,91 @@ export async function createWorkOrder(
     totalAmount,
     paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
   });
-  // Resolve the WO by the first photo key after the first metadata insert,
-  // because later inserts change SQLite's last_insert_rowid().
-  const audit = (workOrderId: ReturnType<typeof sql>) =>
-    db.insert(auditLogs).values({
-      userId: ctx.userId,
-      action: "CREATE",
-      entity: "work_orders",
-      entityId: workOrderId,
-      payload: auditPayload,
-    });
-  const completionGuard = () =>
-    db.insert(auditLogs).values({
-      userId: ctx.userId,
-      action: sql`CASE WHEN NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ${input.branchId} AND period = strftime('%Y-%m', 'now', '+7 hours')) THEN 'CREATE_GUARD' ELSE NULL END`,
-      entity: "work_orders",
-      payload: auditPayload,
-    });
-  let created: typeof workOrders.$inferSelect;
+  const today = jakartaTodayDate();
+
   try {
-    if (staged.length) {
-      const first = staged[0];
-      const firstPhoto = db.insert(workOrderPhotos).values({
-        workOrderId: sql`last_insert_rowid()`,
-        type: first.type,
-        storageKey: first.key,
-        mimeType: first.mimeType,
-        sizeBytes: first.sizeBytes,
-        uploadedBy: ctx.userId,
-      });
-      const woId = sql`(SELECT work_order_id FROM work_order_photos WHERE storage_key = ${staged[0].key} LIMIT 1)`;
-      const second = staged[1];
-      const secondPhoto =
-        second &&
-        db.insert(workOrderPhotos).values({
-          workOrderId: woId,
-          type: second.type,
-          storageKey: second.key,
-          mimeType: second.mimeType,
-          sizeBytes: second.sizeBytes,
-          uploadedBy: ctx.userId,
-        });
+    const result = await db.transaction(async (tx) => {
+      if (isSelfReport) {
+        const [closed] = await tx
+          .select({ id: monthlyClosings.id })
+          .from(monthlyClosings)
+          .where(
+            and(
+              eq(monthlyClosings.branchId, input.branchId),
+              eq(monthlyClosings.period, today.slice(0, 7)),
+            ),
+          )
+          .limit(1);
+        if (closed) return { closed: true as const };
+      }
+
+      const [created] = await tx
+        .insert(workOrders)
+        .values({
+          branchId: input.branchId,
+          clientId: input.clientId,
+          createdBy: ctx.userId,
+          requestKey: ctx.requestKey ?? null,
+          requestHash: ctx.requestHash ?? null,
+          assignedTo,
+          plateNumber: input.plateNumber ?? null,
+          vehicleInfo: input.vehicleInfo ?? null,
+          description: input.description ?? null,
+          totalAmount,
+          paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
+          workStatus: isSelfReport ? "DONE" : "PENDING",
+          completedAt: isSelfReport ? sql`now()` : null,
+        })
+        .returning();
+
+      if (staged.length) {
+        await tx.insert(workOrderPhotos).values(
+          staged.map((photo) => ({
+            workOrderId: created.id,
+            type: photo.type,
+            storageKey: photo.key,
+            mimeType: photo.mimeType,
+            sizeBytes: photo.sizeBytes,
+            uploadedBy: ctx.userId,
+          })),
+        );
+      }
+
       if (isSelfReport && input.paymentStatus === "LUNAS") {
-        const income = db.insert(expenses).values({
+        await tx.insert(expenses).values({
           branchId: input.branchId,
           createdBy: ctx.userId,
-          workOrderId: woId,
+          workOrderId: created.id,
           type: "INCOME",
-          title: input.plateNumber
-            ? sql`'Pembayaran WO #' || ${woId} || ' (' || ${input.plateNumber} || ')'`
-            : sql`'Pembayaran WO #' || ${woId}`,
+          title: paymentTitle("Pembayaran", created.id, input.plateNumber ?? null),
           amount: totalAmount,
-          transactionDate: sql`(SELECT date(completed_at, '+7 hours') FROM work_orders WHERE id = ${woId})`,
+          transactionDate: today,
         });
-        [created] = secondPhoto
-          ? (
-              await db.batch([
-                completionGuard(),
-                insert,
-                firstPhoto,
-                secondPhoto,
-                income,
-                audit(woId),
-              ])
-            )[1]
-          : (
-              await db.batch([
-                completionGuard(),
-                insert,
-                firstPhoto,
-                income,
-                audit(woId),
-              ])
-            )[1];
-      } else {
-        [created] = isSelfReport
-          ? secondPhoto
-            ? (
-                await db.batch([
-                  completionGuard(),
-                  insert,
-                  firstPhoto,
-                  secondPhoto,
-                  audit(woId),
-                ])
-              )[1]
-            : (
-                await db.batch([
-                  completionGuard(),
-                  insert,
-                  firstPhoto,
-                  audit(woId),
-                ])
-              )[1]
-          : secondPhoto
-            ? (
-                await db.batch([insert, firstPhoto, secondPhoto, audit(woId)])
-              )[0]
-            : (await db.batch([insert, firstPhoto, audit(woId)]))[0];
       }
-    } else {
-      [created] = (
-        await db.batch([insert, audit(sql`last_insert_rowid()`)])
-      )[0];
+
+      await tx.insert(auditLogs).values({
+        userId: ctx.userId,
+        action: "CREATE",
+        entity: "work_orders",
+        entityId: created.id,
+        payload: auditPayload,
+      });
+
+      return { closed: false as const, created };
+    });
+
+    if (result.closed) {
+      await Promise.allSettled(staged.map(({ key }) => storage.delete(key)));
+      return { closed: true as const, data: null };
     }
+
+    return {
+      forbidden: false as const,
+      missingAfterPhoto: false as const,
+      data: result.created,
+    };
   } catch (error) {
-    // A batch response can be lost after commit. Only delete staged objects
-    // once a fresh query confirms no committed photo references them.
+    // Only delete staged objects once a fresh query confirms no committed photo references them.
     try {
       for (const photo of staged) {
         const [linked] = await db
@@ -581,20 +552,12 @@ export async function createWorkOrder(
     } catch {
       // Keep staged objects if the database or storage cannot be reached.
     }
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
-      return { closed: true as const, data: null };
     throw error;
   }
-
-  return {
-    forbidden: false as const,
-    missingAfterPhoto: false as const,
-    data: created,
-  };
 }
 
 export async function updateWorkOrder(
-  rawDb: D1Database,
+  db: AppDb,
   id: number,
   userId: number,
   canViewPrice: boolean,
@@ -613,136 +576,200 @@ export async function updateWorkOrder(
     paymentStatus: string;
   },
 ) {
-  const db = drizzle(rawDb);
-  // Marking DONE requires at least one AFTER photo.
   if (body.workStatus === "DONE") {
     const hasAfter = await hasPhoto(db, id, "AFTER");
-    if (!hasAfter) return { missingAfterPhoto: true as const, data: null };
+    if (!hasAfter)
+      return {
+        notFound: false as const,
+        conflict: false as const,
+        missingAfterPhoto: true as const,
+        data: null,
+      };
   }
-
-  const [existing] = await db
-    .select({ completedAt: workOrders.completedAt })
-    .from(workOrders)
-    .where(eq(workOrders.id, id))
-    .limit(1);
-  if (!existing) return { notFound: true as const, data: null };
 
   const financialChange =
     body.paymentStatus !== undefined || body.totalAmount !== undefined;
   // A closed WO can have a later, still-open payment corrected without changing
   // any of the work or the immutable closing snapshot.
-  const paymentOnly = body.paymentStatus !== undefined && Object.keys(body).every((key) => key === "paymentStatus");
-  const now = new Date().toISOString();
-  const assignments: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [now];
-  const fields = [
-    ["plate_number", body.plateNumber],
-    ["vehicle_info", body.vehicleInfo],
-    ["description", body.description],
-    ["total_amount", body.totalAmount],
-    ["work_status", body.workStatus],
-    ["payment_status", body.paymentStatus],
-  ] as const;
-  for (const [column, value] of fields)
-    if (value !== undefined) {
-      assignments.push(`${column} = ?`);
-      values.push(value);
-    }
-  if (body.workStatus === "DONE") {
-    assignments.push("completed_at = coalesce(completed_at, CURRENT_TIMESTAMP)");
-  } else if (body.workStatus) assignments.push("completed_at = NULL");
+  const paymentOnly =
+    body.paymentStatus !== undefined &&
+    Object.keys(body).every((key) => key === "paymentStatus");
+  const today = jakartaTodayDate();
+  const currentPeriod = today.slice(0, 7);
 
-  const guard = rawDb
-    .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-    SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM work_orders w WHERE w.id = ? AND (w.closing_id IS NULL OR ? = 1)
-      AND w.work_status = ? AND w.assigned_to IS ? AND w.created_by = ? AND w.payment_status = ?
-      AND (coalesce(?, w.payment_status) = 'NA' OR coalesce(?, w.work_status) = 'DONE')
-      AND (? = 0 OR EXISTS (SELECT 1 FROM work_order_photos p WHERE p.work_order_id = w.id AND p.type = 'AFTER'))
-      AND NOT (? = 1 AND EXISTS (SELECT 1 FROM monthly_closings c WHERE c.branch_id = w.branch_id AND c.period = strftime('%Y-%m', 'now', '+7 hours')))
-      AND (? = 0 OR NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME' AND e.closing_id IS NOT NULL))
-      AND NOT (? = 1 AND coalesce(?, w.payment_status) = 'LUNAS'
-        AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')
-        AND EXISTS (SELECT 1 FROM monthly_closings c WHERE c.branch_id = w.branch_id AND c.period = strftime('%Y-%m', 'now', '+7 hours'))))
-    THEN 'UPDATE' ELSE NULL END, 'work_orders', ?, ?`,
-    )
-    .bind(
-      userId,
-      id,
-      paymentOnly ? 1 : 0,
-      expected.workStatus,
-      expected.assignedTo,
-      expected.createdBy,
-      expected.paymentStatus,
-      body.paymentStatus ?? null,
-      body.workStatus ?? null,
-      body.workStatus === "DONE" ? 1 : 0,
-      body.workStatus === "DONE" ? 1 : 0,
-      financialChange ? 1 : 0,
-      financialChange ? 1 : 0,
-      body.paymentStatus ?? null,
-      id,
-      JSON.stringify(body),
-    );
-  const statements = [
-    guard,
-    rawDb
-      .prepare(`UPDATE work_orders SET ${assignments.join(", ")} WHERE id = ?`)
-      .bind(...values, id),
-  ];
-  if (financialChange) {
-    statements.push(
-      rawDb
-        .prepare(
-          `DELETE FROM expenses WHERE work_order_id = ? AND type = 'INCOME' AND closing_id IS NULL
-      AND (SELECT payment_status FROM work_orders WHERE id = ?) <> 'LUNAS'`,
-        )
-        .bind(id, id),
-    );
-    statements.push(
-      rawDb
-        .prepare(
-          `UPDATE expenses SET amount = (SELECT total_amount FROM work_orders WHERE id = ?),
-      title = (SELECT CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END FROM work_orders WHERE id = ?)
-      WHERE work_order_id = ? AND type = 'INCOME' AND closing_id IS NULL`,
-        )
-        .bind(id, id, id),
-    );
-    statements.push(
-      rawDb
-        .prepare(
-          `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-      SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END, total_amount, CASE WHEN ? = 1 THEN date(completed_at, '+7 hours') ELSE date('now', '+7 hours') END FROM work_orders w
-      WHERE id = ? AND payment_status = 'LUNAS' AND NOT EXISTS (SELECT 1 FROM expenses WHERE work_order_id = w.id AND type = 'INCOME')`,
-        )
-        .bind(userId, body.workStatus === "DONE" ? 1 : 0, id),
-    );
-  }
-  try {
-    await rawDb.batch(statements);
-  } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1)
+      .for("update");
+    if (!existing) return { notFound: true as const, data: null };
+
+    const nextWorkStatus = body.workStatus ?? existing.workStatus;
+    const nextPaymentStatus = body.paymentStatus ?? existing.paymentStatus;
+
+    if (
+      (existing.closingId !== null && !paymentOnly) ||
+      existing.workStatus !== expected.workStatus ||
+      existing.assignedTo !== expected.assignedTo ||
+      existing.createdBy !== expected.createdBy ||
+      existing.paymentStatus !== expected.paymentStatus ||
+      (nextPaymentStatus !== "NA" && nextWorkStatus !== "DONE")
+    ) {
       return { conflict: true as const, data: null };
-    throw error;
-  }
-  const [updated] = await db
-    .select()
-    .from(workOrders)
-    .where(eq(workOrders.id, id))
-    .limit(1);
+    }
 
-  return {
-    notFound: false as const,
-    missingAfterPhoto: false as const,
-    data: {
-      ...updated,
-      totalAmount: canViewPrice ? updated.totalAmount : null,
-    },
-  };
+    if (body.workStatus === "DONE") {
+      if (!(await hasPhoto(tx, id, "AFTER"))) {
+        return { missingAfterPhoto: true as const, data: null };
+      }
+      const [closedPeriod] = await tx
+        .select({ id: monthlyClosings.id })
+        .from(monthlyClosings)
+        .where(
+          and(
+            eq(monthlyClosings.branchId, existing.branchId),
+            eq(monthlyClosings.period, currentPeriod),
+          ),
+        )
+        .limit(1);
+      if (closedPeriod) return { conflict: true as const, data: null };
+    }
+
+    if (financialChange) {
+      const [closedIncome] = await tx
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(
+          and(
+            eq(expenses.workOrderId, id),
+            eq(expenses.type, "INCOME"),
+            isNotNull(expenses.closingId),
+          ),
+        )
+        .limit(1);
+      if (closedIncome) return { conflict: true as const, data: null };
+
+      if (nextPaymentStatus === "LUNAS") {
+        const [existingIncome] = await tx
+          .select({ id: expenses.id })
+          .from(expenses)
+          .where(and(eq(expenses.workOrderId, id), eq(expenses.type, "INCOME")))
+          .limit(1);
+        if (!existingIncome) {
+          const [closedPeriod] = await tx
+            .select({ id: monthlyClosings.id })
+            .from(monthlyClosings)
+            .where(
+              and(
+                eq(monthlyClosings.branchId, existing.branchId),
+                eq(monthlyClosings.period, currentPeriod),
+              ),
+            )
+            .limit(1);
+          if (closedPeriod) return { conflict: true as const, data: null };
+        }
+      }
+    }
+
+    const patch: Record<string, unknown> = {
+      updatedAt: new Date().toISOString(),
+    };
+    if (body.plateNumber !== undefined) patch.plateNumber = body.plateNumber;
+    if (body.vehicleInfo !== undefined) patch.vehicleInfo = body.vehicleInfo;
+    if (body.description !== undefined) patch.description = body.description;
+    if (body.totalAmount !== undefined) patch.totalAmount = body.totalAmount;
+    if (body.workStatus !== undefined) patch.workStatus = body.workStatus;
+    if (body.paymentStatus !== undefined)
+      patch.paymentStatus = body.paymentStatus;
+    if (body.workStatus === "DONE") {
+      patch.completedAt = sql`coalesce(${workOrders.completedAt}, now())`;
+    } else if (body.workStatus) {
+      patch.completedAt = null;
+    }
+
+    const [updated] = await tx
+      .update(workOrders)
+      .set(patch)
+      .where(eq(workOrders.id, id))
+      .returning();
+
+    if (financialChange) {
+      if (updated.paymentStatus !== "LUNAS") {
+        await tx
+          .delete(expenses)
+          .where(
+            and(
+              eq(expenses.workOrderId, id),
+              eq(expenses.type, "INCOME"),
+              isNull(expenses.closingId),
+            ),
+          );
+      } else {
+        const title = paymentTitle("Pembayaran", id, updated.plateNumber);
+        const updatedIncome = await tx
+          .update(expenses)
+          .set({ amount: updated.totalAmount, title })
+          .where(
+            and(
+              eq(expenses.workOrderId, id),
+              eq(expenses.type, "INCOME"),
+              isNull(expenses.closingId),
+            ),
+          )
+          .returning({ id: expenses.id });
+
+        if (updatedIncome.length === 0) {
+          const [anyIncome] = await tx
+            .select({ id: expenses.id })
+            .from(expenses)
+            .where(
+              and(eq(expenses.workOrderId, id), eq(expenses.type, "INCOME")),
+            )
+            .limit(1);
+          if (!anyIncome) {
+            const txDate =
+              body.workStatus === "DONE" && updated.completedAt
+                ? new Date(updated.completedAt).toLocaleDateString("en-CA", {
+                    timeZone: "Asia/Jakarta",
+                  })
+                : today;
+            await tx.insert(expenses).values({
+              branchId: updated.branchId,
+              createdBy: userId,
+              workOrderId: id,
+              type: "INCOME",
+              title,
+              amount: updated.totalAmount,
+              transactionDate: txDate,
+            });
+          }
+        }
+      }
+    }
+
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "UPDATE",
+      entity: "work_orders",
+      entityId: id,
+      payload: JSON.stringify(body),
+    });
+
+    return {
+      notFound: false as const,
+      missingAfterPhoto: false as const,
+      data: {
+        ...updated,
+        totalAmount: canViewPrice ? Number(updated.totalAmount) : null,
+      },
+    };
+  });
 }
 
 export async function reassignWorkOrder(
-  db: DrizzleD1Database,
+  db: AppDb,
   id: number,
   assignedTo: number,
   ctx: { userId: number; branchIds: number[]; canViewAll: boolean },
@@ -810,7 +837,7 @@ export async function reassignWorkOrder(
 }
 
 export async function acceptWorkOrder(
-  db: DrizzleD1Database,
+  db: AppDb,
   id: number,
   userId: number,
 ) {
@@ -850,7 +877,7 @@ export async function acceptWorkOrder(
 }
 
 export async function rejectWorkOrder(
-  db: DrizzleD1Database,
+  db: AppDb,
   id: number,
   userId: number,
   reason: string,
@@ -895,7 +922,7 @@ export async function rejectWorkOrder(
 }
 
 export async function addWorkOrderPhoto(
-  db: DrizzleD1Database,
+  db: AppDb,
   storage: StorageProvider,
   id: number,
   userId: number,
@@ -920,7 +947,7 @@ export async function addWorkOrderPhoto(
   return { status: "ok" as const, data: photo };
 }
 
-export async function listWorkOrderPhotos(db: DrizzleD1Database, id: number) {
+export async function listWorkOrderPhotos(db: AppDb, id: number) {
   return db
     .select({
       id: workOrderPhotos.id,
@@ -935,7 +962,7 @@ export async function listWorkOrderPhotos(db: DrizzleD1Database, id: number) {
 }
 
 export async function deleteWorkOrder(
-  db: DrizzleD1Database,
+  db: AppDb,
   storage: StorageProvider,
   id: number,
   userId: number,
@@ -966,12 +993,12 @@ export async function deleteWorkOrder(
 }
 
 async function hasPhoto(
-  db: DrizzleD1Database,
+  db: AppDb,
   workOrderId: number,
   type: "BEFORE" | "AFTER",
 ) {
   const [row] = await db
-    .select({ total: count() })
+    .select({ total: sql<number>`count(*)::int` })
     .from(workOrderPhotos)
     .where(
       and(
@@ -979,11 +1006,11 @@ async function hasPhoto(
         eq(workOrderPhotos.type, type),
       ),
     );
-  return (row?.total ?? 0) > 0;
+  return Number(row?.total ?? 0) > 0;
 }
 
 async function savePhoto(
-  db: DrizzleD1Database,
+  db: AppDb,
   storage: StorageProvider,
   workOrderId: number,
   type: "BEFORE" | "AFTER",
@@ -1010,199 +1037,291 @@ async function savePhoto(
 }
 
 export async function bulkUpdatePayment(
-  db: D1Database,
+  db: AppDb,
   ids: number[],
   paymentStatus: "HUTANG" | "LUNAS",
   userId: number,
   allBranches: boolean,
-  branches: string,
-  idJson: string,
+  branchIds: number[],
   branchId: number,
 ) {
-  // The first statement enforces eligibility within the same D1 batch transaction.
-  // A NOT NULL violation rolls back the entire batch if any item is ineligible.
-  const guard = db
-    .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity, payload)
-    SELECT ?, CASE WHEN (SELECT count(*) FROM work_orders w
-      WHERE w.id IN (SELECT value FROM json_each(?)) AND w.work_status = 'DONE' AND w.branch_id = ?
-      AND w.closing_id IS NULL AND (? = 1 OR w.branch_id IN (SELECT value FROM json_each(?)))
-      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME' AND e.closing_id IS NOT NULL)
-      AND NOT (? = 'LUNAS' AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')
-        AND EXISTS (SELECT 1 FROM monthly_closings c WHERE c.branch_id = w.branch_id AND c.period = strftime('%Y-%m', 'now', '+7 hours')))) = ?
-      THEN 'BULK_PAYMENT' ELSE NULL END, 'work_orders', ?`,
-    )
-    .bind(
-      userId,
-      idJson,
-      branchId,
-      allBranches ? 1 : 0,
-      branches,
-      paymentStatus,
-      ids.length,
-      JSON.stringify({ ids, paymentStatus }),
-    );
-  const statements = [
-    guard,
-    db
-      .prepare(
-        "UPDATE work_orders SET payment_status = ?, updated_at = ? WHERE id IN (SELECT value FROM json_each(?))",
-      )
-      .bind(paymentStatus, new Date().toISOString(), idJson),
-  ];
-  if (paymentStatus === "HUTANG") {
-    statements.push(
-      db
-        .prepare(
-          "DELETE FROM expenses WHERE type = 'INCOME' AND work_order_id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(idJson),
-    );
-  } else {
-    statements.push(
-      db
-        .prepare(
-          `UPDATE expenses SET amount = (SELECT total_amount FROM work_orders WHERE id = expenses.work_order_id),
-      title = (SELECT CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pembayaran WO #' || id || ' (' || plate_number || ')' ELSE 'Pembayaran WO #' || id END FROM work_orders WHERE id = expenses.work_order_id)
-      WHERE type = 'INCOME' AND work_order_id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(idJson),
-    );
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-      SELECT w.branch_id, ?, w.id, 'INCOME', CASE WHEN w.plate_number IS NOT NULL AND w.plate_number <> '' THEN 'Pembayaran WO #' || w.id || ' (' || w.plate_number || ')' ELSE 'Pembayaran WO #' || w.id END, w.total_amount, date('now', '+7 hours')
-      FROM work_orders w WHERE w.id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')`,
-        )
-        .bind(userId, idJson),
-    );
-  }
-  statements.push(
-    db
-      .prepare(
-        `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-    SELECT ?, 'UPDATE', 'work_orders', id, ? FROM work_orders WHERE id IN (SELECT value FROM json_each(?))`,
-      )
-      .bind(userId, JSON.stringify({ paymentStatus }), idJson),
-  );
-  try {
-    await db.batch(statements);
-  } catch (error) {
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return false;
+  if (!allBranches && !branchIds.includes(branchId)) return false;
+
+  const today = jakartaTodayDate();
+  const currentPeriod = today.slice(0, 7);
+
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: workOrders.id,
+        branchId: workOrders.branchId,
+        plateNumber: workOrders.plateNumber,
+        totalAmount: workOrders.totalAmount,
+        workStatus: workOrders.workStatus,
+        closingId: workOrders.closingId,
+      })
+      .from(workOrders)
+      .where(inArray(workOrders.id, uniqueIds))
+      .for("update");
+
+    if (rows.length !== uniqueIds.length) return false;
     if (
-      String(error).includes("NOT NULL constraint failed: audit_logs.action")
+      rows.some(
+        (w) =>
+          w.workStatus !== "DONE" ||
+          w.branchId !== branchId ||
+          w.closingId !== null,
+      )
     ) {
       return false;
     }
-    throw error;
-  }
-  return true;
+
+    const existingIncomes = await tx
+      .select({
+        id: expenses.id,
+        workOrderId: expenses.workOrderId,
+        closingId: expenses.closingId,
+      })
+      .from(expenses)
+      .where(
+        and(
+          inArray(expenses.workOrderId, uniqueIds),
+          eq(expenses.type, "INCOME"),
+        ),
+      );
+
+    if (existingIncomes.some((e) => e.closingId !== null)) return false;
+
+    const existingWoIds = new Set(existingIncomes.map((e) => e.workOrderId));
+    if (paymentStatus === "LUNAS" && rows.some((w) => !existingWoIds.has(w.id))) {
+      const [closed] = await tx
+        .select({ id: monthlyClosings.id })
+        .from(monthlyClosings)
+        .where(
+          and(
+            eq(monthlyClosings.branchId, branchId),
+            eq(monthlyClosings.period, currentPeriod),
+          ),
+        )
+        .limit(1);
+      if (closed) return false;
+    }
+
+    await tx
+      .update(workOrders)
+      .set({ paymentStatus, updatedAt: new Date().toISOString() })
+      .where(inArray(workOrders.id, uniqueIds));
+
+    if (paymentStatus === "HUTANG") {
+      await tx
+        .delete(expenses)
+        .where(
+          and(
+            eq(expenses.type, "INCOME"),
+            inArray(expenses.workOrderId, uniqueIds),
+          ),
+        );
+    } else {
+      for (const w of rows) {
+        const title = paymentTitle("Pembayaran", w.id, w.plateNumber);
+        if (existingWoIds.has(w.id)) {
+          await tx
+            .update(expenses)
+            .set({ amount: w.totalAmount, title })
+            .where(
+              and(eq(expenses.workOrderId, w.id), eq(expenses.type, "INCOME")),
+            );
+        } else {
+          await tx.insert(expenses).values({
+            branchId: w.branchId,
+            createdBy: userId,
+            workOrderId: w.id,
+            type: "INCOME",
+            title,
+            amount: w.totalAmount,
+            transactionDate: today,
+          });
+        }
+      }
+    }
+
+    await tx.insert(auditLogs).values(
+      uniqueIds.map((woId) => ({
+        userId,
+        action: "UPDATE",
+        entity: "work_orders",
+        entityId: woId,
+        payload: JSON.stringify({ paymentStatus }),
+      })),
+    );
+    return true;
+  });
 }
 
 export async function settleWorkOrder(
-  db: D1Database,
+  db: AppDb,
   id: number,
   userId: number,
   canViewAll: boolean,
   branchIds: number[],
 ) {
-  const branches = JSON.stringify(branchIds);
-  const guard = db
-    .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-    SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM work_orders w WHERE w.id = ? AND w.work_status = 'DONE' AND w.payment_status IN ('HUTANG', 'NA')
-      AND (? = 1 OR w.branch_id IN (SELECT value FROM json_each(?)))
-      AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.branch_id = w.branch_id AND c.period = strftime('%Y-%m', 'now', '+7 hours'))
-      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME'))
-    THEN 'SETTLE' ELSE NULL END, 'work_orders', ?, ?`,
-    )
-    .bind(
-      userId,
-      id,
-      canViewAll ? 1 : 0,
-      branches,
-      id,
-      JSON.stringify({ paymentStatus: "LUNAS" }),
-    );
-  try {
-    await db.batch([
-      guard,
-      db
-        .prepare(
-          "UPDATE work_orders SET payment_status = 'LUNAS', updated_at = ? WHERE id = ?",
-        )
-        .bind(new Date().toISOString(), id),
-      db
-        .prepare(
-          `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-        SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pelunasan WO #' || id || ' (' || plate_number || ')' ELSE 'Pelunasan WO #' || id END, total_amount, date('now', '+7 hours') FROM work_orders WHERE id = ?`,
-        )
-        .bind(userId, id),
-    ]);
-  } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+  const today = jakartaTodayDate();
+  const currentPeriod = today.slice(0, 7);
+
+  return db.transaction(async (tx) => {
+    const [wo] = await tx
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1)
+      .for("update");
+    if (
+      !wo ||
+      wo.workStatus !== "DONE" ||
+      !["HUTANG", "NA"].includes(wo.paymentStatus) ||
+      (!canViewAll && !branchIds.includes(wo.branchId))
+    ) {
       return false;
-    throw error;
-  }
-  return true;
+    }
+
+    const [closedPeriod] = await tx
+      .select({ id: monthlyClosings.id })
+      .from(monthlyClosings)
+      .where(
+        and(
+          eq(monthlyClosings.branchId, wo.branchId),
+          eq(monthlyClosings.period, currentPeriod),
+        ),
+      )
+      .limit(1);
+    if (closedPeriod) return false;
+
+    const [existingIncome] = await tx
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(and(eq(expenses.workOrderId, id), eq(expenses.type, "INCOME")))
+      .limit(1);
+    if (existingIncome) return false;
+
+    await tx
+      .update(workOrders)
+      .set({ paymentStatus: "LUNAS", updatedAt: new Date().toISOString() })
+      .where(eq(workOrders.id, id));
+
+    await tx.insert(expenses).values({
+      branchId: wo.branchId,
+      createdBy: userId,
+      workOrderId: id,
+      type: "INCOME",
+      title: paymentTitle("Pelunasan", id, wo.plateNumber),
+      amount: wo.totalAmount,
+      transactionDate: today,
+    });
+
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "SETTLE",
+      entity: "work_orders",
+      entityId: id,
+      payload: JSON.stringify({ paymentStatus: "LUNAS" }),
+    });
+    return true;
+  });
 }
 
 export async function bulkSettleWorkOrders(
-  db: D1Database,
+  db: AppDb,
   ids: number[],
   userId: number,
   canViewAll: boolean,
   branchIds: number[],
   branchId: number,
 ) {
-  const idsJson = JSON.stringify(ids);
-  const branchesJson = JSON.stringify(branchIds);
-  const guard = db
-    .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity, payload)
-    SELECT ?, CASE WHEN (SELECT count(*) FROM work_orders w
-      WHERE w.id IN (SELECT value FROM json_each(?)) AND w.work_status = 'DONE' AND w.payment_status IN ('HUTANG', 'NA') AND w.branch_id = ?
-      AND (? = 1 OR w.branch_id IN (SELECT value FROM json_each(?)))
-      AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.branch_id = w.branch_id AND c.period = strftime('%Y-%m', 'now', '+7 hours'))
-      AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.work_order_id = w.id AND e.type = 'INCOME')) = ?
-    THEN 'BULK_SETTLE' ELSE NULL END, 'work_orders', ?`,
-    )
-    .bind(
-      userId,
-      idsJson,
-      branchId,
-      canViewAll ? 1 : 0,
-      branchesJson,
-      ids.length,
-      JSON.stringify({ ids, paymentStatus: "LUNAS" }),
-    );
-  try {
-    await db.batch([
-      guard,
-      db
-        .prepare(
-          "UPDATE work_orders SET payment_status = 'LUNAS', updated_at = ? WHERE id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(new Date().toISOString(), idsJson),
-      db
-        .prepare(
-          `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
-        SELECT branch_id, ?, id, 'INCOME', CASE WHEN plate_number IS NOT NULL AND plate_number <> '' THEN 'Pelunasan WO #' || id || ' (' || plate_number || ')' ELSE 'Pelunasan WO #' || id END, total_amount, date('now', '+7 hours')
-        FROM work_orders WHERE id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(userId, idsJson),
-      db
-        .prepare(
-          `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-        SELECT ?, 'SETTLE', 'work_orders', id, ? FROM work_orders WHERE id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(userId, JSON.stringify({ paymentStatus: "LUNAS" }), idsJson),
-    ]);
-  } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return false;
+  if (!canViewAll && !branchIds.includes(branchId)) return false;
+
+  const today = jakartaTodayDate();
+  const currentPeriod = today.slice(0, 7);
+
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: workOrders.id,
+        branchId: workOrders.branchId,
+        plateNumber: workOrders.plateNumber,
+        totalAmount: workOrders.totalAmount,
+        workStatus: workOrders.workStatus,
+        paymentStatus: workOrders.paymentStatus,
+      })
+      .from(workOrders)
+      .where(inArray(workOrders.id, uniqueIds))
+      .for("update");
+
+    if (rows.length !== uniqueIds.length) return false;
+    if (
+      rows.some(
+        (w) =>
+          w.workStatus !== "DONE" ||
+          !["HUTANG", "NA"].includes(w.paymentStatus) ||
+          w.branchId !== branchId,
+      )
+    ) {
       return false;
-    throw error;
-  }
-  return true;
+    }
+
+    const [closedPeriod] = await tx
+      .select({ id: monthlyClosings.id })
+      .from(monthlyClosings)
+      .where(
+        and(
+          eq(monthlyClosings.branchId, branchId),
+          eq(monthlyClosings.period, currentPeriod),
+        ),
+      )
+      .limit(1);
+    if (closedPeriod) return false;
+
+    const [existingIncome] = await tx
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(
+        and(
+          inArray(expenses.workOrderId, uniqueIds),
+          eq(expenses.type, "INCOME"),
+        ),
+      )
+      .limit(1);
+    if (existingIncome) return false;
+
+    await tx
+      .update(workOrders)
+      .set({ paymentStatus: "LUNAS", updatedAt: new Date().toISOString() })
+      .where(inArray(workOrders.id, uniqueIds));
+
+    await tx.insert(expenses).values(
+      rows.map((w) => ({
+        branchId: w.branchId,
+        createdBy: userId,
+        workOrderId: w.id,
+        type: "INCOME" as const,
+        title: paymentTitle("Pelunasan", w.id, w.plateNumber),
+        amount: w.totalAmount,
+        transactionDate: today,
+      })),
+    );
+
+    await tx.insert(auditLogs).values(
+      rows.map((w) => ({
+        userId,
+        action: "SETTLE",
+        entity: "work_orders",
+        entityId: w.id,
+        payload: JSON.stringify({ paymentStatus: "LUNAS" }),
+      })),
+    );
+    return true;
+  });
 }

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
+import { getPgErrorCode } from "../db/client";
 import { roles, users } from "../db/schema";
 import { logAudit } from "../lib/audit";
 import { accessIdentifierSchema, PERMISSIONS } from "@bengkel/shared";
@@ -31,12 +31,12 @@ rbacRoute.use(
 );
 
 rbacRoute.get("/roles", async (c) => {
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   return c.json({ data: await listRolesWithPermissions(db) });
 });
 
 rbacRoute.get("/permissions", async (c) => {
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   return c.json({ data: await listPermissions(db) });
 });
 
@@ -51,7 +51,7 @@ rbacRoute.post(
   zValidator("json", permissionSchema),
   async (c) => {
     const result = await mutatePermission(
-      c.env.DB,
+      c.get("db"),
       Number(c.get("user").sub),
       "create",
       c.req.valid("json"),
@@ -70,7 +70,7 @@ rbacRoute.patch(
   zValidator("json", permissionSchema),
   async (c) => {
     const result = await mutatePermission(
-      c.env.DB,
+      c.get("db"),
       Number(c.get("user").sub),
       "update",
       { id: c.req.valid("param").id, ...c.req.valid("json") },
@@ -93,7 +93,7 @@ rbacRoute.delete(
   zValidator("param", permissionIdSchema),
   async (c) => {
     const result = await mutatePermission(
-      c.env.DB,
+      c.get("db"),
       Number(c.get("user").sub),
       "delete",
       { id: c.req.valid("param").id },
@@ -121,7 +121,7 @@ rbacRoute.post(
     if (systemRoles.includes(body.name))
       return c.json({ error: "Nama role sistem dicadangkan" }, 409);
     const actor = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await createRole(db, Number(actor.sub), body);
     if (res.conflict)
@@ -142,7 +142,7 @@ rbacRoute.patch(
   ),
   async (c) => {
     const id = c.req.valid("param").id;
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const [role] = await db
       .select()
       .from(roles)
@@ -182,7 +182,7 @@ rbacRoute.delete(
   zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
   async (c) => {
     const id = c.req.valid("param").id;
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const [role] = await db
       .select()
       .from(roles)
@@ -201,7 +201,7 @@ rbacRoute.delete(
     try {
       await db.delete(roles).where(eq(roles.id, id));
     } catch (error) {
-      if (String(error).includes("FOREIGN KEY constraint failed"))
+      if (getPgErrorCode(error) === "23503")
         return c.json({ error: "Role masih digunakan user" }, 409);
       throw error;
     }
@@ -225,7 +225,7 @@ rbacRoute.put(
 
     const { permissionIds } = c.req.valid("json");
     const actor = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await updateRolePermissions(
       db,

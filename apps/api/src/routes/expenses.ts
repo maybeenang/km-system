@@ -1,8 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   PERMISSIONS,
   paginationQuerySchema,
@@ -12,7 +11,7 @@ import {
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { requireBranchQuery } from "../middlewares/branch-query";
-import { expenses } from "../db/schema";
+import { auditLogs, expenses } from "../db/schema";
 import { getStorageProvider } from "../lib/storage";
 import {
   createExpense,
@@ -38,7 +37,7 @@ expensesRoute.get(
   async (c) => {
     const user = c.get("user");
     return c.json({
-      data: await getCurrentCashFlow(drizzle(c.env.DB), {
+      data: await getCurrentCashFlow(c.get("db"), {
         branchId: c.req.valid("query").branchId,
         canViewAll:
           user.roleName === "super-admin" ||
@@ -60,7 +59,7 @@ expensesRoute.get(
   async (c) => {
     const user = c.get("user");
     return c.json(
-      await listFinanceFeed(drizzle(c.env.DB), {
+      await listFinanceFeed(c.get("db"), {
         ...c.req.valid("query"),
         canViewAll:
           user.roleName === "super-admin" ||
@@ -90,7 +89,7 @@ expensesRoute.get(
   async (c) => {
     const user = c.get("user");
     const query = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const canViewAll =
       user.roleName === "super-admin" ||
@@ -120,7 +119,7 @@ expensesRoute.post(
     ) {
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
     }
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const key = c.req.header("Idempotency-Key");
     if (key && !z.string().uuid().safeParse(key).success)
@@ -137,7 +136,7 @@ expensesRoute.post(
         ).join("")
       : undefined;
     const created = await createExpense(
-      c.env.DB,
+      db,
       Number(user.sub),
       body,
       key && hash ? { key, hash } : undefined,
@@ -183,7 +182,7 @@ expensesRoute.post(
     const { id } = c.req.valid("param");
     const { photo } = c.req.valid("form");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const [expense] = await db
       .select()
       .from(expenses)
@@ -203,25 +202,38 @@ expensesRoute.post(
     )
       return c.json({ error: "Struk tidak dapat ditambahkan" }, 409);
     const key = `expenses/${id}/${crypto.randomUUID()}`;
-    const storage = getStorageProvider(c.env);
+    const storage = getStorageProvider(c.env, db);
     await storage.put(key, await photo.arrayBuffer(), photo.type);
     try {
-      await c.env.DB.batch([
-        c.env.DB.prepare(
-          `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload)
-          SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM expenses WHERE id = ? AND type = 'EXPENSE' AND closing_id IS NULL AND receipt_key IS NULL)
-          THEN 'UPDATE' ELSE NULL END, 'expenses', ?, ?`,
-        ).bind(Number(user.sub), id, id, JSON.stringify({ receiptKey: key })),
-        c.env.DB.prepare(
-          "UPDATE expenses SET receipt_key = ? WHERE id = ?",
-        ).bind(key, id),
-      ]);
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(expenses)
+          .set({ receiptKey: key })
+          .where(
+            and(
+              eq(expenses.id, id),
+              eq(expenses.type, "EXPENSE"),
+              isNull(expenses.closingId),
+              isNull(expenses.receiptKey),
+            ),
+          )
+          .returning({ id: expenses.id });
+        if (!row) return false;
+        await tx.insert(auditLogs).values({
+          userId: Number(user.sub),
+          action: "UPDATE",
+          entity: "expenses",
+          entityId: id,
+          payload: JSON.stringify({ receiptKey: key }),
+        });
+        return true;
+      });
+      if (!updated) {
+        await storage.delete(key);
+        return c.json({ error: "Struk tidak dapat ditambahkan" }, 409);
+      }
     } catch (error) {
       await storage.delete(key);
-      if (
-        String(error).includes("NOT NULL constraint failed: audit_logs.action")
-      )
-        return c.json({ error: "Struk tidak dapat ditambahkan" }, 409);
       throw error;
     }
     return c.json({ data: { receiptKey: key } }, 201);
@@ -246,7 +258,7 @@ expensesRoute.get(
       endDate,
     } = c.req.valid("query");
     const branchId = requestedBranchId ?? null;
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const canViewAll =
       user.roleName === "super-admin" ||

@@ -1,15 +1,10 @@
 name = "bengkel-api"
 main = "src/worker.ts"
 compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
 
 [triggers]
 crons = ["0 17 * * *"]
-
-[[d1_databases]]
-binding = "DB"
-database_name = "bengkel-db"
-database_id = "local-dev-db"
-migrations_dir = "drizzle"
 
 [env.production]
 name = "bengkel-api-prod"
@@ -20,11 +15,9 @@ routes = [
 [env.production.triggers]
 crons = ["0 17 * * *"]
 
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "bengkel-db-prod"
-database_id = "20514831-a4e2-45bf-b056-b5c6aa1500a4"
-migrations_dir = "drizzle"
+[[env.production.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "fb629b98e3a74c34a041281503c18d0f"
 
 [[env.production.r2_buckets]]
 binding = "PHOTOS_BUCKET"

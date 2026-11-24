@@ -1,3 +1,6 @@
+import { and, eq, lte, sql } from "drizzle-orm";
+import type { AppDb } from "../db/client";
+import { auditLogs, passwordChangeChallenges, users } from "../db/schema";
 import type { EmailSender } from "../lib/email/email-sender";
 import { hashPassword } from "../lib/password";
 
@@ -37,39 +40,45 @@ function generateCode(): string {
 }
 
 export async function requestPasswordChange(
-  db: D1Database,
+  db: AppDb,
   sender: EmailSender,
   secret: string,
   userId: number,
 ) {
-  const user = await db
-    .prepare(
-      "SELECT email, password_hash AS passwordHash FROM users WHERE id = ? AND is_active = 1",
-    )
-    .bind(userId)
-    .first<{ email: string | null; passwordHash: string }>();
+  const [user] = await db
+    .select({ email: users.email, passwordHash: users.passwordHash })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.isActive, true)))
+    .limit(1);
   if (!user?.email) return { status: "no_email" as const };
   const now = Math.floor(Date.now() / 1000);
   const code = generateCode();
   const hash = await hashCode(secret, userId, code);
-  const result = await db
-    .prepare(
-      `INSERT INTO password_change_challenges (user_id, email, code_hash, password_hash_at_issue, expires_at, sent_at, attempts)
-    VALUES (?, ?, ?, ?, ?, ?, 0)
-    ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, code_hash = excluded.code_hash, password_hash_at_issue = excluded.password_hash_at_issue, expires_at = excluded.expires_at, sent_at = excluded.sent_at, attempts = 0
-    WHERE password_change_challenges.sent_at <= ? RETURNING user_id`,
-    )
-    .bind(
+  const [inserted] = await db
+    .insert(passwordChangeChallenges)
+    .values({
       userId,
-      user.email,
-      hash,
-      user.passwordHash,
-      now + lifetime,
-      now,
-      now - cooldown,
-    )
-    .first();
-  if (!result) return { status: "cooldown" as const };
+      email: user.email,
+      codeHash: hash,
+      passwordHashAtIssue: user.passwordHash,
+      expiresAt: now + lifetime,
+      sentAt: now,
+      attempts: 0,
+    })
+    .onConflictDoUpdate({
+      target: passwordChangeChallenges.userId,
+      set: {
+        email: user.email,
+        codeHash: hash,
+        passwordHashAtIssue: user.passwordHash,
+        expiresAt: now + lifetime,
+        sentAt: now,
+        attempts: 0,
+      },
+      setWhere: lte(passwordChangeChallenges.sentAt, now - cooldown),
+    })
+    .returning({ userId: passwordChangeChallenges.userId });
+  if (!inserted) return { status: "cooldown" as const };
   try {
     await sender.send({
       to: user.email,
@@ -78,11 +87,13 @@ export async function requestPasswordChange(
     });
   } catch {
     await db
-      .prepare(
-        "DELETE FROM password_change_challenges WHERE user_id = ? AND code_hash = ?",
-      )
-      .bind(userId, hash)
-      .run();
+      .delete(passwordChangeChallenges)
+      .where(
+        and(
+          eq(passwordChangeChallenges.userId, userId),
+          eq(passwordChangeChallenges.codeHash, hash),
+        ),
+      );
     return { status: "delivery_failed" as const };
   }
   const [local, domain] = user.email.split("@");
@@ -93,7 +104,7 @@ export async function requestPasswordChange(
 }
 
 export async function confirmPasswordChange(
-  db: D1Database,
+  db: AppDb,
   secret: string,
   userId: number,
   code: string,
@@ -102,28 +113,59 @@ export async function confirmPasswordChange(
   const codeHash = await hashCode(secret, userId, code);
   const passwordHash = await hashPassword(password);
   const now = Math.floor(Date.now() / 1000);
-  const results = await db.batch([
-    db
-      .prepare(
-        `UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? AND is_active = 1 AND EXISTS
-      (SELECT 1 FROM password_change_challenges c WHERE c.user_id = users.id AND c.email = users.email AND c.password_hash_at_issue = users.password_hash AND c.code_hash = ? AND c.expires_at > ? AND c.attempts < ?)`,
-      )
-      .bind(passwordHash, userId, codeHash, now, maxAttempts),
-    db
-      .prepare(
-        "DELETE FROM password_change_challenges WHERE user_id = ? AND code_hash = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)",
-      )
-      .bind(userId, codeHash, userId, passwordHash),
-    db
-      .prepare(
-        "UPDATE password_change_challenges SET attempts = attempts + 1 WHERE user_id = ? AND expires_at > ? AND attempts < ?",
-      )
-      .bind(userId, now, maxAttempts),
-    db
-      .prepare(
-        "INSERT INTO audit_logs (user_id, action, entity, entity_id) SELECT ?, 'CHANGE_PASSWORD', 'users', ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)",
-      )
-      .bind(userId, userId, userId, passwordHash),
-  ]);
-  return (results[0].meta.changes ?? 0) === 1;
+
+  return db.transaction(async (tx) => {
+    const [challenge] = await tx
+      .select()
+      .from(passwordChangeChallenges)
+      .where(eq(passwordChangeChallenges.userId, userId))
+      .limit(1);
+    if (!challenge) return false;
+
+    const [user] = await tx
+      .select({
+        id: users.id,
+        email: users.email,
+        passwordHash: users.passwordHash,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.isActive, true)))
+      .limit(1);
+
+    const eligible =
+      Boolean(user) &&
+      user.email === challenge.email &&
+      challenge.passwordHashAtIssue === user.passwordHash &&
+      challenge.expiresAt > now &&
+      challenge.attempts < maxAttempts;
+
+    if (!eligible || challenge.codeHash !== codeHash) {
+      if (challenge.expiresAt > now && challenge.attempts < maxAttempts) {
+        await tx
+          .update(passwordChangeChallenges)
+          .set({ attempts: sql`${passwordChangeChallenges.attempts} + 1` })
+          .where(eq(passwordChangeChallenges.userId, userId));
+      }
+      return false;
+    }
+
+    await tx
+      .update(users)
+      .set({
+        passwordHash,
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+      })
+      .where(eq(users.id, userId));
+    await tx
+      .delete(passwordChangeChallenges)
+      .where(eq(passwordChangeChallenges.userId, userId));
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "CHANGE_PASSWORD",
+      entity: "users",
+      entityId: userId,
+    });
+    return true;
+  });
 }

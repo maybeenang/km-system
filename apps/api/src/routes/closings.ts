@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { automaticClosingJobs, branches } from "../db/schema";
 import {
@@ -52,7 +51,7 @@ closingsRoute.get(
       conditions.push(eq(automaticClosingJobs.branchId, query.branchId));
     if (query.cursor)
       conditions.push(lt(automaticClosingJobs.id, query.cursor));
-    const rows = await drizzle(c.env.DB)
+    const rows = await c.get("db")
       .select()
       .from(automaticClosingJobs)
       .where(and(...conditions))
@@ -75,7 +74,7 @@ closingsRoute.get(
   async (c) => {
     const user = c.get("user");
     const query = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const canViewAll =
       user.roleName === "super-admin" ||
@@ -110,13 +109,13 @@ closingsRoute.get(
       !user.branchIds.includes(branchId)
     )
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    const [branch] = await drizzle(c.env.DB)
+    const [branch] = await c.get("db")
       .select({ id: branches.id })
       .from(branches)
       .where(eq(branches.id, branchId))
       .limit(1);
     if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
-    return c.json({ data: await closingPreview(c.env.DB, branchId, period) });
+    return c.json({ data: await closingPreview(c.get("db"), branchId, period) });
   },
 );
 
@@ -130,7 +129,7 @@ closingsRoute.get(
     const canViewAll =
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const id = c.req.valid("param").id;
     const closing = await getClosingDetail(db, id, canViewAll, user.branchIds);
     if (!closing) return c.json({ error: "Rekapan tidak ditemukan" }, 404);
@@ -151,7 +150,7 @@ closingsRoute.get(
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
     const detail = await getClosingDetail(
-      drizzle(c.env.DB),
+      c.get("db"),
       c.req.valid("param").id,
       canViewAll,
       user.branchIds,

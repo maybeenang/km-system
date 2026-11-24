@@ -1,11 +1,11 @@
-import { and, count, eq, gte, inArray, lt, or, sql, desc } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import type { DashboardWorkSummary } from "@bengkel/shared";
+import type { AppDb } from "../db/client";
 import { users, workOrders } from "../db/schema";
 import { wibDateEndExclusiveUtc, wibDateStartUtc } from "../lib/jakarta-date";
 
 export async function getDashboardWorkSummary(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     today: string;
     branchId?: number;
@@ -24,7 +24,7 @@ export async function getDashboardWorkSummary(
     canViewTeam: params.canViewTeam,
   };
   if (!params.canViewAllBranches && !params.branchIds.length) return empty;
-  const completionDate = sql<string>`date(${workOrders.completedAt}, '+7 hours')`;
+  const completionDate = sql<string>`to_char(${workOrders.completedAt} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
   const conditions = [
     eq(workOrders.workStatus, "DONE"),
     gte(workOrders.completedAt, wibDateStartUtc(startDate)),
@@ -41,8 +41,9 @@ export async function getDashboardWorkSummary(
         eq(workOrders.createdBy, params.userId),
       )!,
     );
+  const completedCount = sql<number>`count(*)::int`;
   const days = await db
-    .select({ date: completionDate, completed: count() })
+    .select({ date: completionDate, completed: completedCount })
     .from(workOrders)
     .where(and(...conditions))
     .groupBy(completionDate)
@@ -52,13 +53,13 @@ export async function getDashboardWorkSummary(
         .select({
           userId: workOrders.assignedTo,
           name: users.name,
-          completed: count(),
+          completed: completedCount,
         })
         .from(workOrders)
         .leftJoin(users, eq(users.id, workOrders.assignedTo))
         .where(and(...conditions))
         .groupBy(workOrders.assignedTo, users.name)
-        .orderBy(desc(count()), users.name, workOrders.assignedTo)
+        .orderBy(desc(completedCount), users.name, workOrders.assignedTo)
         .limit(10)
     : [];
   return {

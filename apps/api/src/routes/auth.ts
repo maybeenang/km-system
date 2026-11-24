@@ -1,8 +1,8 @@
+import { and, eq, gt, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { jwtVerify } from "jose";
 import {
   passwordChangeConfirmSchema,
@@ -10,6 +10,8 @@ import {
   passwordRecoveryConfirmSchema,
   updateProfileSchema,
 } from "@bengkel/shared";
+import { createRequestDb } from "../db/client";
+import { authSessions, users } from "../db/schema";
 import {
   allowPasswordRecovery,
   requestPasswordRecovery,
@@ -60,9 +62,10 @@ auth.post(
   zValidator("json", passwordRecoveryRequestSchema),
   async (c) => {
     c.header("Cache-Control", "no-store");
+    const db = c.get("db");
     if (
       !(await allowPasswordRecovery(
-        c.env.DB,
+        db,
         c.env.JWT_SECRET,
         c.req.header("CF-Connecting-IP") ?? "unknown",
         "request",
@@ -80,11 +83,23 @@ auth.post(
     }
     const { email } = c.req.valid("json");
     c.executionCtx.waitUntil(
-      requestPasswordRecovery(c.env.DB, sender, c.env.JWT_SECRET, email).catch(
-        () => {
+      (async () => {
+        const bg = c.env.__TEST_DB
+          ? { db: c.env.__TEST_DB, close: async () => {} }
+          : createRequestDb(c.env);
+        try {
+          await requestPasswordRecovery(
+            bg.db,
+            sender,
+            c.env.JWT_SECRET,
+            email,
+          );
+        } catch {
           console.error("Password recovery request failed");
-        },
-      ),
+        } finally {
+          await bg.close();
+        }
+      })(),
     );
     return c.json({ ok: true });
   },
@@ -95,9 +110,10 @@ auth.post(
   zValidator("json", passwordRecoveryConfirmSchema),
   async (c) => {
     c.header("Cache-Control", "no-store");
+    const db = c.get("db");
     if (
       !(await allowPasswordRecovery(
-        c.env.DB,
+        db,
         c.env.JWT_SECRET,
         c.req.header("CF-Connecting-IP") ?? "unknown",
         "confirm",
@@ -109,7 +125,7 @@ auth.post(
       );
     const { email, code, newPassword } = c.req.valid("json");
     const updated = await confirmPasswordRecovery(
-      c.env.DB,
+      db,
       c.env.JWT_SECRET,
       email,
       code,
@@ -128,9 +144,10 @@ auth.post(
 );
 
 auth.post("/login", zValidator("json", loginSchema), async (c) => {
+  const db = c.get("db");
   if (
     !(await allowPasswordRecovery(
-      c.env.DB,
+      db,
       c.env.JWT_SECRET,
       c.req.header("CF-Connecting-IP") ?? "unknown",
       "login",
@@ -138,7 +155,6 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   )
     return c.json({ error: "Terlalu banyak percobaan. Coba lagi nanti." }, 429);
   const { username, password, rememberMe } = c.req.valid("json");
-  const db = drizzle(c.env.DB);
 
   const authResult = await authenticateUserWithStatus(db, username, password);
   if (!authResult) {
@@ -147,26 +163,27 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   const { user, needsPasswordRehash } = authResult;
 
   const sessionId = crypto.randomUUID();
-  const expiresAt =
-    Math.floor(Date.now() / 1000) + (rememberMe ? 30 : 1) * 86400;
-  const statements = [
-    c.env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(
-      Math.floor(Date.now() / 1000),
-    ),
-    c.env.DB.prepare(
-      "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
-    ).bind(sessionId, user.id, expiresAt),
-  ];
-  if (needsPasswordRehash) {
-    const upgradedHash = await hashPassword(password);
-    statements.push(
-      c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(
-        upgradedHash,
-        user.id,
-      ),
-    );
-  }
-  await c.env.DB.batch(statements);
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + (rememberMe ? 30 : 1) * 86400;
+  const upgradedHash = needsPasswordRehash
+    ? await hashPassword(password)
+    : null;
+
+  await db.transaction(async (tx) => {
+    await tx.delete(authSessions).where(lte(authSessions.expiresAt, now));
+    await tx.insert(authSessions).values({
+      id: sessionId,
+      userId: user.id,
+      expiresAt,
+    });
+    if (upgradedHash) {
+      await tx
+        .update(users)
+        .set({ passwordHash: upgradedHash })
+        .where(eq(users.id, user.id));
+    }
+  });
+
   const { accessToken, refreshToken } = await signTokens(
     c.env.JWT_SECRET,
     user,
@@ -209,7 +226,7 @@ auth.post("/refresh", async (c) => {
     return c.json({ error: "Invalid refresh token" }, 401);
   }
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const user = await buildUserSession(db, Number(payload.sub));
   if (!user) {
     return c.json({ error: "User inactive or not found" }, 401);
@@ -220,11 +237,17 @@ auth.post("/refresh", async (c) => {
 
   const rememberMe = Boolean(payload.rememberMe);
   const now = Math.floor(Date.now() / 1000);
-  const session = await c.env.DB.prepare(
-    "UPDATE auth_sessions SET expires_at = ? WHERE id = ? AND user_id = ? AND expires_at > ? RETURNING id",
-  )
-    .bind(now + (rememberMe ? 30 : 1) * 86400, payload.sid, user.id, now)
-    .first();
+  const [session] = await db
+    .update(authSessions)
+    .set({ expiresAt: now + (rememberMe ? 30 : 1) * 86400 })
+    .where(
+      and(
+        eq(authSessions.id, payload.sid),
+        eq(authSessions.userId, user.id),
+        gt(authSessions.expiresAt, now),
+      ),
+    )
+    .returning({ id: authSessions.id });
   if (!session) return c.json({ error: "Session expired" }, 401);
   const tokens = await signTokens(
     c.env.JWT_SECRET,
@@ -263,11 +286,15 @@ auth.post("/logout", async (c) => {
       // Expired or invalid cookies can still be cleared.
     }
     if (session)
-      await c.env.DB.prepare(
-        "DELETE FROM auth_sessions WHERE id = ? AND user_id = ?",
-      )
-        .bind(session.sid, session.userId)
-        .run();
+      await c
+        .get("db")
+        .delete(authSessions)
+        .where(
+          and(
+            eq(authSessions.id, session.sid),
+            eq(authSessions.userId, session.userId),
+          ),
+        );
   }
   deleteCookie(c, REFRESH_COOKIE_NAME, { path: "/api/auth" });
   return c.json({ ok: true });
@@ -278,14 +305,24 @@ auth.get("/me", authMiddleware, (c) => {
   return c.json({ user });
 });
 
-auth.patch("/me", authMiddleware, zValidator("json", updateProfileSchema), async (c) => {
-  const id = Number(c.get("user").sub);
-  const updated = await updateOwnProfile(c.env.DB, id, c.req.valid("json"));
-  if (!updated) return c.json({ error: "Username, email, atau nomor HP sudah digunakan." }, 409);
-  const user = await buildUserSession(drizzle(c.env.DB), id);
-  if (!user) return c.json({ error: "Akun tidak tersedia" }, 401);
-  return c.json({ user });
-});
+auth.patch(
+  "/me",
+  authMiddleware,
+  zValidator("json", updateProfileSchema),
+  async (c) => {
+    const db = c.get("db");
+    const id = Number(c.get("user").sub);
+    const updated = await updateOwnProfile(db, id, c.req.valid("json"));
+    if (!updated)
+      return c.json(
+        { error: "Username, email, atau nomor HP sudah digunakan." },
+        409,
+      );
+    const user = await buildUserSession(db, id);
+    if (!user) return c.json({ error: "Akun tidak tersedia" }, 401);
+    return c.json({ user });
+  },
+);
 
 auth.post("/password-change/request", authMiddleware, async (c) => {
   let sender;
@@ -295,7 +332,7 @@ auth.post("/password-change/request", authMiddleware, async (c) => {
     return c.json({ error: "Layanan email belum dikonfigurasi" }, 503);
   }
   const result = await requestPasswordChange(
-    c.env.DB,
+    c.get("db"),
     sender,
     c.env.JWT_SECRET,
     Number(c.get("user").sub),
@@ -322,7 +359,7 @@ auth.post(
   async (c) => {
     const { code, newPassword } = c.req.valid("json");
     const updated = await confirmPasswordChange(
-      c.env.DB,
+      c.get("db"),
       c.env.JWT_SECRET,
       Number(c.get("user").sub),
       code,

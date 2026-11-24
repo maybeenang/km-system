@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { PERMISSIONS } from "@bengkel/shared";
 import { expenses, workOrderPhotos, workOrders } from "../db/schema";
@@ -16,9 +15,10 @@ filesRoute.get("/*", async (c) => {
   const key = c.req.path.replace(/^.*\/api\/files\//, "");
   if (!key) return c.json({ error: "Invalid file key" }, 400);
 
+  const db = c.get("db");
   if (key.startsWith("expenses/")) {
     const user = c.get("user");
-    const [expense] = await drizzle(c.env.DB)
+    const [expense] = await db
       .select({ branchId: expenses.branchId, createdBy: expenses.createdBy })
       .from(expenses)
       .where(eq(expenses.receiptKey, key))
@@ -36,7 +36,7 @@ filesRoute.get("/*", async (c) => {
       return c.json({ error: "Forbidden" }, 403);
     }
   } else {
-    const [photo] = await drizzle(c.env.DB)
+    const [photo] = await db
       .select({
         branchId: workOrders.branchId,
         assignedTo: workOrders.assignedTo,
@@ -50,7 +50,7 @@ filesRoute.get("/*", async (c) => {
       return c.json({ error: "File not found" }, 404);
   }
 
-  const storage = getStorageProvider(c.env);
+  const storage = getStorageProvider(c.env, db);
   const file = await storage.get(key);
   if (!file) return c.json({ error: "File not found" }, 404);
 

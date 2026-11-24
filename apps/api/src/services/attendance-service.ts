@@ -1,12 +1,9 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { AppDb } from "../db/client";
 import { attendances } from "../db/schema";
 import { logAudit } from "../lib/audit";
 
-export async function getActiveAttendance(
-  db: DrizzleD1Database,
-  userId: number,
-) {
+export async function getActiveAttendance(db: AppDb, userId: number) {
   const [active] = await db
     .select()
     .from(attendances)
@@ -23,7 +20,7 @@ export async function getActiveAttendance(
 }
 
 export async function checkInUser(
-  db: DrizzleD1Database,
+  db: AppDb,
   userId: number,
   branchIds: number[],
 ) {
@@ -52,7 +49,7 @@ export async function checkInUser(
   return { conflict: false as const, data: created[0] };
 }
 
-export async function togglePauseUser(db: DrizzleD1Database, userId: number) {
+export async function togglePauseUser(db: AppDb, userId: number) {
   const active = await getActiveAttendance(db, userId);
   if (!active) return null;
 
@@ -78,7 +75,7 @@ export async function togglePauseUser(db: DrizzleD1Database, userId: number) {
   return updated;
 }
 
-export async function checkOutUser(db: DrizzleD1Database, userId: number) {
+export async function checkOutUser(db: AppDb, userId: number) {
   const active = await getActiveAttendance(db, userId);
   if (!active) return null;
 

@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import {
   PERMISSIONS,
   validateAllocation,
   type AllocationConfiguration,
 } from "@bengkel/shared";
+import { branches } from "../db/schema";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import {
   calculatePeriod,
@@ -48,13 +50,14 @@ route.get(
     const { branchId } = c.req.valid("query");
     if (!canAccess(c.get("user"), branchId))
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    const branch = await c.env.DB.prepare(
-      "SELECT id FROM branches WHERE id = ?",
-    )
-      .bind(branchId)
-      .first();
+    const db = c.get("db");
+    const [branch] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, branchId))
+      .limit(1);
     if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
-    return c.json({ data: await getAllocationEditor(c.env.DB, branchId) });
+    return c.json({ data: await getAllocationEditor(db, branchId) });
   },
 );
 route.get(
@@ -67,14 +70,15 @@ route.get(
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
     if (period > jakartaToday().slice(0, 7))
       return c.json({ error: "Periode belum tersedia" }, 400);
-    const branch = await c.env.DB.prepare(
-      "SELECT id FROM branches WHERE id = ?",
-    )
-      .bind(branchId)
-      .first();
+    const db = c.get("db");
+    const [branch] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, branchId))
+      .limit(1);
     if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
     return c.json({
-      data: await getAllocationReport(c.env.DB, branchId, period),
+      data: await getAllocationReport(db, branchId, period),
     });
   },
 );
@@ -93,9 +97,10 @@ route.put(
     const user = c.get("user");
     if (!canAccess(user, branchId))
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    const db = c.get("db");
     const today = jakartaToday();
     const period = today.slice(0, 7);
-    const inputs = await getAllocationInputs(c.env.DB, branchId, period);
+    const inputs = await getAllocationInputs(db, branchId, period);
     try {
       calculatePeriod(
         period,
@@ -116,7 +121,7 @@ route.put(
       );
     }
     const saved = await saveAllocationConfiguration(
-      c.env.DB,
+      db,
       branchId,
       Number(user.sub),
       configuration,
@@ -130,7 +135,7 @@ route.put(
         },
         409,
       );
-    return c.json({ data: await getAllocationEditor(c.env.DB, branchId) });
+    return c.json({ data: await getAllocationEditor(db, branchId) });
   },
 );
 route.post(
@@ -142,18 +147,15 @@ route.post(
     const { branchId, configuration } = c.req.valid("json");
     if (!canAccess(c.get("user"), branchId))
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    const branch = await c.env.DB.prepare(
-      "SELECT id FROM branches WHERE id = ?",
-    )
-      .bind(branchId)
-      .first();
+    const db = c.get("db");
+    const [branch] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, branchId))
+      .limit(1);
     if (!branch) return c.json({ error: "Cabang tidak ditemukan" }, 404);
     const today = jakartaToday();
-    const inputs = await getAllocationInputs(
-      c.env.DB,
-      branchId,
-      today.slice(0, 7),
-    );
+    const inputs = await getAllocationInputs(db, branchId, today.slice(0, 7));
     try {
       return c.json({
         data: calculatePeriod(

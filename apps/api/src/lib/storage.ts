@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type { AppDb } from "../db/client";
 import { storageBlobs } from "../db/schema";
 import type { Bindings } from "../types/env";
 
@@ -8,8 +7,7 @@ import type { Bindings } from "../types/env";
  * Vendor-agnostic storage interface for work order photos.
  * Implementations:
  * - `R2StorageProvider`: Cloudflare R2 (production).
- * - `D1BlobStorageProvider`: base64 blobs in D1 (local/dev fallback).
- * Add new providers here without touching business logic.
+ * - `DbBlobStorageProvider`: base64 blobs in PostgreSQL (local/dev fallback).
  */
 export interface StorageProvider {
   put(key: string, data: ArrayBuffer, mimeType: string): Promise<void>;
@@ -40,8 +38,8 @@ export class R2StorageProvider implements StorageProvider {
   }
 }
 
-export class D1BlobStorageProvider implements StorageProvider {
-  constructor(private db: DrizzleD1Database) {}
+export class DbBlobStorageProvider implements StorageProvider {
+  constructor(private db: AppDb) {}
 
   async put(key: string, data: ArrayBuffer, mimeType: string): Promise<void> {
     const base64 = arrayBufferToBase64(data);
@@ -72,9 +70,9 @@ export class D1BlobStorageProvider implements StorageProvider {
   }
 }
 
-export function getStorageProvider(env: Bindings): StorageProvider {
+export function getStorageProvider(env: Bindings, db: AppDb): StorageProvider {
   if (env.PHOTOS_BUCKET) return new R2StorageProvider(env.PHOTOS_BUCKET);
-  return new D1BlobStorageProvider(drizzle(env.DB));
+  return new DbBlobStorageProvider(db);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -98,7 +96,7 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
 export function buildPhotoKey(
   workOrderId: number,
   type: "BEFORE" | "AFTER",
-  mimeType: string
+  mimeType: string,
 ): string {
   const ext = mimeType === "image/png" ? "png" : "jpg";
   const unique = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;

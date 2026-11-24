@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { PERMISSIONS } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { requireBranchQuery } from "../middlewares/branch-query";
@@ -55,7 +54,7 @@ settingsRoute.get("/", requireBranchQuery, async (c) => {
     ? keysParam.split(",").map((k) => k.trim()).filter(Boolean)
     : null;
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   return c.json({ data: await listSettings(db, { branchId, group, keysList }) });
 });
 
@@ -65,7 +64,7 @@ settingsRoute.get("/overrides", requirePermission(PERMISSIONS.CMS_MANAGE_ACCESS)
     ? keysParam.split(",").map((k) => k.trim()).filter(Boolean)
     : null;
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const rows = await listSettingOverrides(db, keysList, Number(c.req.query("branchId")));
   return c.json({ data: rows });
 });
@@ -77,7 +76,7 @@ settingsRoute.get("/:key", requireBranchQuery, async (c) => {
   if (branchId === undefined) return c.json({ error: "Cabang tidak valid" }, 400);
   if (branchId !== null && !canAccessBranch(c.get("user"), branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const data = await getSettingByKey(db, key, branchId);
   if (!data) return c.json({ error: "Setting key not found" }, 404);
   return c.json({ data });
@@ -90,7 +89,7 @@ settingsRoute.post(
   async (c) => {
     const body = c.req.valid("json");
     const actor = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await createSettingKey(db, Number(actor.sub), body);
     if (res.conflict) return c.json({ error: "Setting key already exists" }, 409);
@@ -106,7 +105,7 @@ settingsRoute.put(
     const { key, branchId = null, value } = c.req.valid("json");
     const user = c.get("user");
     if (branchId !== null && !canAccessBranch(user, branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await upsertSettingValue(db, Number(user.sub), {
       key,
@@ -129,7 +128,7 @@ settingsRoute.delete(
   async (c) => {
     const key = c.req.param("key");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await deleteSettingKey(db, Number(user.sub), key);
     if (res.status === "not_found") {
@@ -156,7 +155,7 @@ settingsRoute.delete(
     }
     const user = c.get("user");
     if (!canAccessBranch(user, branchId)) return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const res = await deleteSettingValue(db, Number(user.sub), {
       key,

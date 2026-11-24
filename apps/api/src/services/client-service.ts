@@ -1,22 +1,22 @@
-import { and, desc, eq, like, lt, or } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { and, desc, eq, ilike, lt, or } from "drizzle-orm";
+import type { AppDb } from "../db/client";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { clients } from "../db/schema";
 import { logAudit } from "../lib/audit";
 
 export async function listClients(
-  db: DrizzleD1Database,
-  params: { cursor?: number; limit: number; q?: string }
+  db: AppDb,
+  params: { cursor?: number; limit: number; q?: string },
 ) {
   const conditions = [];
   if (params.q?.trim()) {
     const pattern = `%${params.q.trim()}%`;
     conditions.push(
       or(
-        like(clients.name, pattern),
-        like(clients.showroomName, pattern),
-        like(clients.phone, pattern)
-      )
+        ilike(clients.name, pattern),
+        ilike(clients.showroomName, pattern),
+        ilike(clients.phone, pattern),
+      ),
     );
   }
   if (params.cursor) conditions.push(lt(clients.id, params.cursor));
@@ -32,14 +32,14 @@ export async function listClients(
 }
 
 export async function createClient(
-  db: DrizzleD1Database,
+  db: AppDb,
   userId: number,
   body: {
     name: string;
     showroomName?: string | null;
     phone?: string | null;
     address?: string | null;
-  }
+  },
 ) {
   const [created] = await db.insert(clients).values(body).returning();
   await logAudit(db, {
@@ -53,7 +53,7 @@ export async function createClient(
 }
 
 export async function updateClient(
-  db: DrizzleD1Database,
+  db: AppDb,
   id: number,
   userId: number,
   body: {
@@ -61,7 +61,7 @@ export async function updateClient(
     showroomName?: string | null;
     phone?: string | null;
     address?: string | null;
-  }
+  },
 ) {
   const [updated] = await db
     .update(clients)
@@ -80,11 +80,7 @@ export async function updateClient(
   return updated;
 }
 
-export async function deleteClient(
-  db: DrizzleD1Database,
-  id: number,
-  userId: number
-) {
+export async function deleteClient(db: AppDb, id: number, userId: number) {
   const [deleted] = await db
     .delete(clients)
     .where(eq(clients.id, id))

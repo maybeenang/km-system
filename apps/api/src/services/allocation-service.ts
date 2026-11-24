@@ -1,75 +1,72 @@
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import {
   calculateAllocation,
   validateAllocation,
   type AllocationConfiguration,
   type AllocationSource,
 } from "@bengkel/shared";
-
-/** Sorted source rows double as a fingerprint for the atomic closing guard. */
-export const allocationIncomeSql = `SELECT coalesce(json_group_array(json_array(id, day, amount)), '[]') AS value FROM (
-  SELECT id, coalesce(transaction_date, date(created_at, '+7 hours')) AS day, amount
-  FROM expenses WHERE branch_id = ? AND type = 'INCOME'
-  AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ? ORDER BY id
-)`;
-export const allocationJobsSql = `SELECT coalesce(json_group_array(json_array(id, day)), '[]') AS value FROM (
-  SELECT id, date(completed_at, '+7 hours') AS day FROM work_orders
-  WHERE branch_id = ? AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ? ORDER BY id
-)`;
-export const allocationDefinitionSql = `SELECT definition FROM allocation_configs WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1`;
-export const allocationRevisionSql = `SELECT json_array(id, period, revision) FROM allocation_configs WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1`;
-
-/** Read the closing snapshot and every live input in one SQLite statement. This
- * gives an open report a single database snapshot even if a close/config edit
- * commits while the report is being assembled. */
-export const allocationReportSql = `WITH income AS (
-  SELECT id, coalesce(transaction_date, date(created_at, '+7 hours')) AS day, amount
-  FROM expenses WHERE branch_id = ? AND type = 'INCOME'
-    AND substr(coalesce(transaction_date, date(created_at, '+7 hours')), 1, 7) = ?
-), jobs AS (
-  SELECT id, date(completed_at, '+7 hours') AS day FROM work_orders
-  WHERE branch_id = ? AND work_status = 'DONE' AND strftime('%Y-%m', completed_at, '+7 hours') = ?
-)
-SELECT c.id AS closing_id, s.definition AS snapshot_definition, s.result AS snapshot_result,
-  (SELECT json_array(id, period, revision, definition) FROM allocation_configs
-    WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1) AS config,
-  coalesce((SELECT json_group_array(json_array(id, day, amount)) FROM (SELECT id, day, amount FROM income ORDER BY id)), '[]') AS income,
-  coalesce((SELECT json_group_array(json_array(id, day)) FROM (SELECT id, day FROM jobs ORDER BY id)), '[]') AS jobs
-FROM (SELECT 1) singleton
-LEFT JOIN monthly_closings c ON c.branch_id = ? AND c.period = ?
-LEFT JOIN allocation_snapshots s ON s.closing_id = c.id`;
-
-export function jakartaToday(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-}
+import { queryFirst, type AppDb } from "../db/client";
+import {
+  allocationConfigs,
+  auditLogs,
+  branches,
+  monthlyClosings,
+} from "../db/schema";
 
 export async function getAllocationInputs(
-  db: D1Database,
+  db: AppDb,
   branchId: number,
   period: string,
 ) {
-  const [config, income, jobs] = await Promise.all([
+  const [configRow, incomeRow, jobsRow] = await Promise.all([
     db
-      .prepare(`SELECT id, period, revision, definition FROM allocation_configs WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1`)
-      .bind(branchId, period)
-      .first<{ id: number; period: string; revision: number; definition: string }>(),
-    db
-      .prepare(allocationIncomeSql)
-      .bind(branchId, period)
-      .first<{ value: string }>(),
-    db
-      .prepare(allocationJobsSql)
-      .bind(branchId, period)
-      .first<{ value: string }>(),
+      .select({
+        id: allocationConfigs.id,
+        period: allocationConfigs.period,
+        revision: allocationConfigs.revision,
+        definition: allocationConfigs.definition,
+      })
+      .from(allocationConfigs)
+      .where(
+        and(
+          eq(allocationConfigs.branchId, branchId),
+          lte(allocationConfigs.period, period),
+        ),
+      )
+      .orderBy(desc(allocationConfigs.period))
+      .limit(1),
+    queryFirst<{ value: string }>(
+      db,
+      sql`SELECT coalesce(json_agg(json_build_array(id, day, amount))::text, '[]') AS value FROM (
+        SELECT id, coalesce(transaction_date, to_char(created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AS day, amount
+        FROM expenses WHERE branch_id = ${branchId} AND type = 'INCOME'
+        AND substring(coalesce(transaction_date, to_char(created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')), 1, 7) = ${period} ORDER BY id
+      ) t`,
+    ),
+    queryFirst<{ value: string }>(
+      db,
+      sql`SELECT coalesce(json_agg(json_build_array(id, day))::text, '[]') AS value FROM (
+        SELECT id, to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS day FROM work_orders
+        WHERE branch_id = ${branchId} AND work_status = 'DONE' AND to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ${period} ORDER BY id
+      ) t`,
+    ),
   ]);
+  const config = configRow[0];
   return {
     definition: config?.definition ?? null,
     configId: config?.id ?? null,
     configPeriod: config?.period ?? null,
     configRevision: config?.revision ?? null,
-    revisionFingerprint: config ? JSON.stringify([config.id, config.period, config.revision]) : null,
-    income: income?.value ?? "[]",
-    jobs: jobs?.value ?? "[]",
+    revisionFingerprint: config
+      ? JSON.stringify([config.id, config.period, config.revision])
+      : null,
+    income: incomeRow?.value ?? "[]",
+    jobs: jobsRow?.value ?? "[]",
   };
+}
+
+export function jakartaToday(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
 
 export function calculatePeriod(
@@ -103,22 +100,37 @@ export function calculatePeriod(
 }
 
 export async function getAllocationReport(
-  db: D1Database,
+  db: AppDb,
   branchId: number,
   period: string,
   today = jakartaToday(),
 ) {
-  const row = await db
-    .prepare(allocationReportSql)
-    .bind(branchId, period, branchId, period, branchId, period, branchId, period)
-    .first<{
-      closing_id: number | null;
-      snapshot_definition: string | null;
-      snapshot_result: string | null;
-      config: string | null;
-      income: string;
-      jobs: string;
-    }>();
+  const row = await queryFirst<{
+    closing_id: number | null;
+    snapshot_definition: string | null;
+    snapshot_result: string | null;
+    config: string | null;
+    income: string;
+    jobs: string;
+  }>(
+    db,
+    sql`WITH income AS (
+      SELECT id, coalesce(transaction_date, to_char(created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AS day, amount
+      FROM expenses WHERE branch_id = ${branchId} AND type = 'INCOME'
+        AND substring(coalesce(transaction_date, to_char(created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')), 1, 7) = ${period}
+    ), jobs AS (
+      SELECT id, to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS day FROM work_orders
+      WHERE branch_id = ${branchId} AND work_status = 'DONE' AND to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = ${period}
+    )
+    SELECT c.id AS closing_id, s.definition AS snapshot_definition, s.result AS snapshot_result,
+      (SELECT json_build_array(id, period, revision, definition)::text FROM allocation_configs
+        WHERE branch_id = ${branchId} AND period <= ${period} ORDER BY period DESC LIMIT 1) AS config,
+      coalesce((SELECT json_agg(json_build_array(id, day, amount))::text FROM (SELECT id, day, amount FROM income ORDER BY id) i), '[]') AS income,
+      coalesce((SELECT json_agg(json_build_array(id, day))::text FROM (SELECT id, day FROM jobs ORDER BY id) j), '[]') AS jobs
+    FROM (SELECT 1) singleton
+    LEFT JOIN monthly_closings c ON c.branch_id = ${branchId} AND c.period = ${period}
+    LEFT JOIN allocation_snapshots s ON s.closing_id = c.id`,
+  );
   if (row?.closing_id !== null && row?.closing_id !== undefined)
     return row.snapshot_result && row.snapshot_definition
       ? {
@@ -135,7 +147,9 @@ export async function getAllocationReport(
       configuration: null,
       result: null,
     };
-  const configuration = JSON.parse(JSON.parse(row.config)[3]) as AllocationConfiguration;
+  const configuration = JSON.parse(
+    JSON.parse(row.config)[3],
+  ) as AllocationConfiguration;
   return {
     status: "open" as const,
     configuration,
@@ -151,7 +165,7 @@ export async function getAllocationReport(
 
 /** A single optimistic write prevents silent overwrites and serializes with closing. */
 export async function saveAllocationConfiguration(
-  db: D1Database,
+  db: AppDb,
   branchId: number,
   userId: number,
   definition: AllocationConfiguration,
@@ -160,69 +174,127 @@ export async function saveAllocationConfiguration(
   validateAllocation(definition);
   const period = jakartaToday().slice(0, 7);
   const payload = JSON.stringify(definition);
-  const guard = db
-    .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity, payload)
-    SELECT ?, CASE WHEN ? = strftime('%Y-%m', 'now', '+7 hours') AND EXISTS (SELECT 1 FROM branches WHERE id = ?)
-      AND NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?)
-      AND ((? IS NULL AND NOT EXISTS (SELECT 1 FROM allocation_configs WHERE branch_id = ? AND period = ?))
-        OR EXISTS (SELECT 1 FROM allocation_configs WHERE branch_id = ? AND period = ? AND revision = ?))
-      THEN 'UPDATE' ELSE NULL END, 'allocation_configs',
-      json_object('branchId', ?, 'period', ?, 'before', (SELECT json(definition) FROM allocation_configs WHERE branch_id = ? AND period <= ? ORDER BY period DESC LIMIT 1), 'after', json(?))`,
-    )
-    .bind(
-      userId,
-      period,
-      branchId,
-      branchId,
-      period,
-      expectedRevision,
-      branchId,
-      period,
-      branchId,
-      period,
-      expectedRevision,
-      branchId,
-      period,
-      branchId,
-      period,
-      payload,
-    );
-  const write = db
-    .prepare(
-      `INSERT INTO allocation_configs (branch_id, period, definition, revision, updated_by)
-    VALUES (?, ?, ?, 1, ?) ON CONFLICT(branch_id, period) DO UPDATE SET definition = excluded.definition,
-    revision = allocation_configs.revision + 1, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`,
-    )
-    .bind(branchId, period, payload, userId);
-  try {
-    await db.batch([guard, write]);
-    return true;
-  } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
+
+  return db.transaction(async (tx) => {
+    const [branch] = await tx
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, branchId))
+      .limit(1);
+    if (!branch) return false;
+
+    const [closed] = await tx
+      .select({ id: monthlyClosings.id })
+      .from(monthlyClosings)
+      .where(
+        and(
+          eq(monthlyClosings.branchId, branchId),
+          eq(monthlyClosings.period, period),
+        ),
+      )
+      .limit(1);
+    if (closed) return false;
+
+    const [existing] = await tx
+      .select()
+      .from(allocationConfigs)
+      .where(
+        and(
+          eq(allocationConfigs.branchId, branchId),
+          eq(allocationConfigs.period, period),
+        ),
+      )
+      .limit(1);
+
+    if (expectedRevision === null && existing) return false;
+    if (
+      expectedRevision !== null &&
+      (!existing || existing.revision !== expectedRevision)
+    ) {
       return false;
-    throw error;
-  }
+    }
+
+    const [previous] = await tx
+      .select({ definition: allocationConfigs.definition })
+      .from(allocationConfigs)
+      .where(
+        and(
+          eq(allocationConfigs.branchId, branchId),
+          lte(allocationConfigs.period, period),
+        ),
+      )
+      .orderBy(desc(allocationConfigs.period))
+      .limit(1);
+
+    await tx
+      .insert(allocationConfigs)
+      .values({
+        branchId,
+        period,
+        definition: payload,
+        revision: 1,
+        updatedBy: userId,
+      })
+      .onConflictDoUpdate({
+        target: [allocationConfigs.branchId, allocationConfigs.period],
+        set: {
+          definition: payload,
+          revision: sql`${allocationConfigs.revision} + 1`,
+          updatedBy: userId,
+          updatedAt: sql`now()`,
+        },
+      });
+
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "UPDATE",
+      entity: "allocation_configs",
+      payload: JSON.stringify({
+        branchId,
+        period,
+        before: previous ? JSON.parse(previous.definition) : null,
+        after: definition,
+      }),
+    });
+
+    return true;
+  });
 }
 
 export async function getAllocationEditor(
-  db: D1Database,
+  db: AppDb,
   branchId: number,
   today = jakartaToday(),
 ) {
   const period = today.slice(0, 7);
-  const current = await db
-    .prepare(
-      `SELECT definition, revision FROM allocation_configs WHERE branch_id = ? AND period = ?`,
+  const [current] = await db
+    .select({
+      definition: allocationConfigs.definition,
+      revision: allocationConfigs.revision,
+    })
+    .from(allocationConfigs)
+    .where(
+      and(
+        eq(allocationConfigs.branchId, branchId),
+        eq(allocationConfigs.period, period),
+      ),
     )
-    .bind(branchId, period)
-    .first<{ definition: string; revision: number }>();
+    .limit(1);
   const inherited =
     current ??
-    (await db
-      .prepare(`${allocationDefinitionSql}`)
-      .bind(branchId, period)
-      .first<{ definition: string }>());
+    (
+      await db
+        .select({ definition: allocationConfigs.definition })
+        .from(allocationConfigs)
+        .where(
+          and(
+            eq(allocationConfigs.branchId, branchId),
+            lte(allocationConfigs.period, period),
+          ),
+        )
+        .orderBy(desc(allocationConfigs.period))
+        .limit(1)
+    )[0];
   return {
     period,
     revision: current?.revision ?? null,

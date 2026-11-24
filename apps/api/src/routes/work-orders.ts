@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { and, eq } from "drizzle-orm";
 import {
   PERMISSIONS,
@@ -97,7 +96,7 @@ woRoute.get(
     const access = workOrderAccess(c.get("user"));
     return c.json({
       data: await countMyCompletedThisMonth(
-        drizzle(c.env.DB),
+        c.get("db"),
         access.userId,
         access.canViewAllBranches,
         c.get("user").branchIds,
@@ -119,7 +118,7 @@ woRoute.get(
     const user = c.get("user");
     const access = workOrderAccess(user);
     return c.json({
-      data: await getDashboardWorkSummary(drizzle(c.env.DB), {
+      data: await getDashboardWorkSummary(c.get("db"), {
         today: new Date().toLocaleDateString("en-CA", {
           timeZone: "Asia/Jakarta",
         }),
@@ -142,7 +141,7 @@ woRoute.get(
     const user = c.get("user");
     const query = c.req.valid("query");
     return c.json(
-      await listReceivables(drizzle(c.env.DB), {
+      await listReceivables(c.get("db"), {
         ...query,
         branchIds: user.branchIds,
         canViewAll:
@@ -165,7 +164,7 @@ woRoute.get(
   async (c) => {
     const user = c.get("user");
     return c.json({
-      data: await receivablesSummary(drizzle(c.env.DB), {
+      data: await receivablesSummary(c.get("db"), {
         branchId: c.req.valid("query").branchId,
         branchIds: user.branchIds,
         canViewAll:
@@ -199,7 +198,7 @@ woRoute.get(
   async (c) => {
     const user = c.get("user");
     const query = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const access = workOrderAccess(user);
 
     const canViewAll =
@@ -235,7 +234,7 @@ woRoute.get(
   async (c) => {
     const user = c.get("user");
     const access = workOrderAccess(user);
-    const result = await listWorkOrders(drizzle(c.env.DB), {
+    const result = await listWorkOrders(c.get("db"), {
       id: c.req.valid("param").id,
       canViewAll:
         user.roleName === "super-admin" ||
@@ -254,8 +253,8 @@ woRoute.get(
 
 woRoute.post("/", async (c) => {
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
-  const storage = getStorageProvider(c.env);
+  const db = c.get("db");
+  const storage = getStorageProvider(c.env, db);
   const contentType = c.req.header("content-type") ?? "";
 
   let input: z.infer<typeof createWoSchema>;
@@ -427,7 +426,7 @@ woRoute.post(
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
     const ok = await bulkSettleWorkOrders(
-      c.env.DB,
+      c.get("db"),
       ids,
       Number(user.sub),
       canViewAll,
@@ -468,16 +467,13 @@ woRoute.patch(
     const allBranches =
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
-    const idJson = JSON.stringify(ids);
-    const branches = JSON.stringify(user.branchIds);
     const updated = await bulkUpdatePayment(
-      c.env.DB,
+      c.get("db"),
       ids,
       paymentStatus,
       Number(user.sub),
       allBranches,
-      branches,
-      idJson,
+      user.branchIds,
       branchId,
     );
     if (!updated)
@@ -520,7 +516,7 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
     }
   }
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const [existing] = await db
     .select({
       branchId: workOrders.branchId,
@@ -601,7 +597,7 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
   )
     return c.json({ error: "Perubahan status pekerjaan tidak diizinkan" }, 409);
   const res = await updateWorkOrder(
-    c.env.DB,
+    db,
     id,
     Number(user.sub),
     getWoUserFlags(user).canViewPrice,
@@ -639,7 +635,7 @@ woRoute.post(
       user.roleName === "super-admin" ||
       user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
     const ok = await settleWorkOrder(
-      c.env.DB,
+      c.get("db"),
       c.req.valid("param").id,
       Number(user.sub),
       canViewAll,
@@ -663,7 +659,7 @@ woRoute.post(
     const user = c.get("user");
     const { id } = c.req.valid("param");
     const { assignedTo } = c.req.valid("json");
-    const res = await reassignWorkOrder(drizzle(c.env.DB), id, assignedTo, {
+    const res = await reassignWorkOrder(c.get("db"), id, assignedTo, {
       userId: Number(user.sub),
       branchIds: user.branchIds,
       canViewAll:
@@ -695,7 +691,7 @@ woRoute.post("/:id/accept", async (c) => {
   if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const [wo] = await db
     .select()
     .from(workOrders)
@@ -729,7 +725,7 @@ woRoute.post(
 
     const { reason } = c.req.valid("json");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const [wo] = await db
       .select()
       .from(workOrders)
@@ -779,7 +775,7 @@ woRoute.post(
     }
 
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     const [wo] = await db
       .select()
       .from(workOrders)
@@ -787,7 +783,7 @@ woRoute.post(
       .limit(1);
     if (!wo || !workOrderAccess(user).canView(wo))
       return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
-    const storage = getStorageProvider(c.env);
+    const storage = getStorageProvider(c.env, db);
     const res = await addWorkOrderPhoto(
       db,
       storage,
@@ -818,7 +814,7 @@ woRoute.get("/:id/photos", async (c) => {
   const id = Number(c.req.param("id"));
   if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const [wo] = await db
     .select()
     .from(workOrders)
@@ -834,8 +830,8 @@ woRoute.delete("/:id", requirePermission(PERMISSIONS.WO_DELETE), async (c) => {
   if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
-  const storage = getStorageProvider(c.env);
+  const db = c.get("db");
+  const storage = getStorageProvider(c.env, db);
 
   const [existing] = await db
     .select({ branchId: workOrders.branchId, closingId: workOrders.closingId })

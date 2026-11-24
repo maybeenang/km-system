@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { clients, workOrders } from "../db/schema";
 import { PERMISSIONS, paginationQuerySchema } from "@bengkel/shared";
@@ -35,7 +34,7 @@ clientsRoute.get(
   ),
   async (c) => {
     const query = c.req.valid("query");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
     return c.json(await listClients(db, query));
   },
 );
@@ -44,7 +43,7 @@ clientsRoute.get(
   "/:id",
   zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
   async (c) => {
-    const [client] = await drizzle(c.env.DB)
+    const [client] = await c.get("db")
       .select()
       .from(clients)
       .where(eq(clients.id, c.req.valid("param").id))
@@ -57,7 +56,7 @@ clientsRoute.get(
 clientsRoute.post("/", zValidator("json", createClientSchema), async (c) => {
   const body = c.req.valid("json");
   const user = c.get("user");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const created = await createClient(db, Number(user.sub), body);
   return c.json({ data: created }, 201);
 });
@@ -81,7 +80,7 @@ clientsRoute.patch(
 
     const body = c.req.valid("json");
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const updated = await updateClient(db, id, Number(user.sub), body);
     if (!updated) return c.json({ error: "Client not found" }, 404);
@@ -97,7 +96,7 @@ clientsRoute.delete(
     if (Number.isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
     const user = c.get("user");
-    const db = drizzle(c.env.DB);
+    const db = c.get("db");
 
     const [linkedWorkOrder] = await db
       .select({ id: workOrders.id })

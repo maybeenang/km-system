@@ -10,16 +10,20 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
 import {
   buildPaginatedResponse,
   type FinanceFeedItem,
   type FinanceFeedPage,
 } from "@bengkel/shared";
-import { clients, expenses, workOrders } from "../db/schema";
-import { wibDateEndExclusiveUtc, wibDateStartUtc } from "../lib/jakarta-date";
+import { getPgErrorCode, queryRows, type AppDb } from "../db/client";
+import { auditLogs, clients, expenses, monthlyClosings, workOrders } from "../db/schema";
+import {
+  jakartaTodayDate,
+  wibDateEndExclusiveUtc,
+  wibDateStartUtc,
+} from "../lib/jakarta-date";
 
-const expenseDate = sql<string>`coalesce(${expenses.transactionDate}, date(${expenses.createdAt}, '+7 hours'))`;
+const expenseDate = sql<string>`coalesce(${expenses.transactionDate}, to_char(${expenses.createdAt} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD'))`;
 
 function expenseDateRangeCondition(startDate?: string, endDate?: string) {
   if (!startDate && !endDate) return undefined;
@@ -37,7 +41,7 @@ function expenseDateRangeCondition(startDate?: string, endDate?: string) {
 }
 
 export async function listFinanceFeed(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -62,6 +66,7 @@ export async function listFinanceFeed(
   const woScope = params.canViewAll
     ? sql`1=1`
     : sql`w.branch_id IN (${branchList})`;
+
   const expenseTxRange = [];
   const expenseFallbackRange = [sql`e.transaction_date IS NULL`];
   const woCompRange = [];
@@ -88,22 +93,22 @@ export async function listFinanceFeed(
     ? sql`AND ((${sql.join(woCompRange, sql` AND `)}) OR (${sql.join(woFallbackRange, sql` AND `)}))`
     : sql``;
 
-  const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS branchId, e.work_order_id AS workOrderId,
-    e.type AS type, NULL AS paymentStatus, e.title AS title, e.amount AS amount, e.notes AS notes, e.category AS category,
-    e.receipt_key AS receiptKey, c.name AS clientName, c.showroom_name AS showroomName, w.plate_number AS plateNumber,
-    w.vehicle_info AS vehicleInfo, e.created_at AS createdAt,
-    coalesce(e.transaction_date, date(e.created_at, '+7 hours')) AS transactionDate,
-    coalesce(datetime(e.created_at), '0001-01-01 00:00:00') AS sortTime
+  const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS "branchId", e.work_order_id AS "workOrderId",
+    e.type AS type, NULL::text AS "paymentStatus", e.title AS title, e.amount::bigint AS amount, e.notes AS notes, e.category AS category,
+    e.receipt_key AS "receiptKey", c.name AS "clientName", c.showroom_name AS "showroomName", w.plate_number AS "plateNumber",
+    w.vehicle_info AS "vehicleInfo", e.created_at AS "createdAt",
+    coalesce(e.transaction_date, to_char(e.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AS "transactionDate",
+    coalesce(to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), '0001-01-01 00:00:00') AS "sortTime"
     FROM expenses e LEFT JOIN work_orders w ON w.id = e.work_order_id LEFT JOIN clients c ON c.id = w.client_id
     WHERE ${expenseScope} ${params.branchId ? sql`AND e.branch_id = ${params.branchId}` : sql``}
     ${params.type ? sql`AND e.type = ${params.type}` : sql``}
     ${expenseDateFilter}`;
-  const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS branchId, w.id AS workOrderId,
-    'RECEIVABLE' AS type, w.payment_status AS paymentStatus, '' AS title, ${params.canViewPrice ? sql`w.total_amount` : sql`NULL`} AS amount,
-    NULL AS notes, NULL AS category, NULL AS receiptKey, c.name AS clientName, c.showroom_name AS showroomName,
-    w.plate_number AS plateNumber, w.vehicle_info AS vehicleInfo, coalesce(w.completed_at, w.created_at) AS createdAt,
-    date(coalesce(w.completed_at, w.created_at), '+7 hours') AS transactionDate,
-    coalesce(datetime(coalesce(w.completed_at, w.created_at)), '0001-01-01 00:00:00') AS sortTime
+  const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS "branchId", w.id AS "workOrderId",
+    'RECEIVABLE' AS type, w.payment_status AS "paymentStatus", '' AS title, ${params.canViewPrice ? sql`w.total_amount::bigint` : sql`NULL::bigint`} AS amount,
+    NULL::text AS notes, NULL::text AS category, NULL::text AS "receiptKey", c.name AS "clientName", c.showroom_name AS "showroomName",
+    w.plate_number AS "plateNumber", w.vehicle_info AS "vehicleInfo", coalesce(w.completed_at, w.created_at) AS "createdAt",
+    to_char(coalesce(w.completed_at, w.created_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS "transactionDate",
+    coalesce(to_char(coalesce(w.completed_at, w.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), '0001-01-01 00:00:00') AS "sortTime"
     FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id
     WHERE ${woScope} AND w.work_status = 'DONE' AND w.payment_status IN ('HUTANG', 'NA')
     ${params.branchId ? sql`AND w.branch_id = ${params.branchId}` : sql``}
@@ -112,11 +117,12 @@ export async function listFinanceFeed(
     ? expensesQuery
     : sql`${expensesQuery} UNION ALL ${receivablesQuery}`;
   const [day, time, source, id] = params.cursor?.split("~") ?? [];
-  const rows = await db.all<
-    FinanceFeedItem & { sortTime: string }
-  >(sql`SELECT * FROM (${sources}) AS feed WHERE 1=1
-    ${params.cursor ? sql`AND (transactionDate, sortTime, source, id) < (${day}, ${time}, ${source}, ${Number(id)})` : sql``}
-    ORDER BY transactionDate DESC, sortTime DESC, source DESC, id DESC LIMIT ${params.limit + 1}`);
+  const rows = await queryRows<FinanceFeedItem & { sortTime: string }>(
+    db,
+    sql`SELECT * FROM (${sources}) AS feed WHERE 1=1
+      ${params.cursor ? sql`AND ("transactionDate", "sortTime", source, id) < (${day}, ${time}, ${source}, ${Number(id)})` : sql``}
+      ORDER BY "transactionDate" DESC, "sortTime" DESC, source DESC, id DESC LIMIT ${params.limit + 1}`,
+  );
   const hasMore = rows.length > params.limit;
   const page = rows.slice(0, params.limit);
   const last = page.at(-1);
@@ -131,7 +137,7 @@ export async function listFinanceFeed(
 }
 
 export async function listExpenses(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -179,7 +185,7 @@ export async function listExpenses(
 }
 
 export async function createExpense(
-  db: D1Database,
+  db: AppDb,
   userId: number,
   body: {
     branchId: number;
@@ -193,69 +199,79 @@ export async function createExpense(
   },
   request?: { key: string; hash: string },
 ) {
-  const findExisting = async () =>
-    request
-      ? db
-          .prepare(
-            "SELECT id, request_hash AS requestHash FROM expenses WHERE created_by = ? AND request_key = ?",
-          )
-          .bind(userId, request.key)
-          .first<{ id: number; requestHash: string }>()
-      : null;
+  const findExisting = async () => {
+    if (!request) return null;
+    const [row] = await db
+      .select({ id: expenses.id, requestHash: expenses.requestHash })
+      .from(expenses)
+      .where(
+        and(eq(expenses.createdBy, userId), eq(expenses.requestKey, request.key)),
+      )
+      .limit(1);
+    return row ?? null;
+  };
   const existing = await findExisting();
   if (existing)
     return existing.requestHash === request?.hash
       ? { id: existing.id, replayed: true }
       : { conflict: true };
-  const date =
-    body.transactionDate ??
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const date = body.transactionDate ?? jakartaTodayDate();
+
   try {
-    const results = await db.batch([
-      db
-        .prepare(
-          `INSERT INTO audit_logs (user_id, action, entity, payload)
-        SELECT ?, CASE WHEN NOT EXISTS (SELECT 1 FROM monthly_closings WHERE branch_id = ? AND period = ?) THEN 'EXPENSE_GUARD' ELSE NULL END, 'expenses', ?`,
+    return await db.transaction(async (tx) => {
+      const [closed] = await tx
+        .select({ id: monthlyClosings.id })
+        .from(monthlyClosings)
+        .where(
+          and(
+            eq(monthlyClosings.branchId, body.branchId),
+            eq(monthlyClosings.period, date.slice(0, 7)),
+          ),
         )
-        .bind(userId, body.branchId, date.slice(0, 7), JSON.stringify(body)),
-      db
-        .prepare(
-          `INSERT INTO expenses (branch_id, created_by, type, title, amount, notes, category, transaction_date, request_key, request_hash)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-        )
-        .bind(
-          body.branchId,
-          userId,
-          body.type,
-          body.title,
-          body.amount,
-          body.notes ?? null,
-          body.category ?? null,
-          date,
-          request?.key ?? null,
-          request?.hash ?? null,
-        ),
-      db
-        .prepare(
-          `INSERT INTO audit_logs (user_id, action, entity, entity_id, payload) VALUES (?, 'CREATE', 'expenses', last_insert_rowid(), ?)`,
-        )
-        .bind(userId, JSON.stringify(body)),
-    ]);
-    return (results[1].results[0] as { id: number } | undefined) ?? null;
+        .limit(1);
+      if (closed) return null;
+
+      const [inserted] = await tx
+        .insert(expenses)
+        .values({
+          branchId: body.branchId,
+          createdBy: userId,
+          type: body.type,
+          title: body.title,
+          amount: body.amount,
+          notes: body.notes ?? null,
+          category: body.category ?? null,
+          transactionDate: date,
+          requestKey: request?.key ?? null,
+          requestHash: request?.hash ?? null,
+        })
+        .returning({ id: expenses.id });
+
+      await tx.insert(auditLogs).values({
+        userId,
+        action: "CREATE",
+        entity: "expenses",
+        entityId: inserted.id,
+        payload: JSON.stringify(body),
+      });
+
+      return inserted;
+    });
   } catch (error) {
     const replay = await findExisting();
     if (replay)
       return replay.requestHash === request?.hash
         ? { id: replay.id, replayed: true }
         : { conflict: true };
-    if (String(error).includes("NOT NULL constraint failed: audit_logs.action"))
-      return null;
+    if (getPgErrorCode(error) === "23505") {
+      return { conflict: true };
+    }
     throw error;
   }
 }
 
 export async function getProfitSummary(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -280,13 +296,13 @@ export async function getProfitSummary(
 
   const [summary] = await db
     .select({
-      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)`,
-      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)`,
+      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)::bigint`,
+      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)::bigint`,
     })
     .from(expenses)
     .where(conditions.length > 0 ? and(...conditions) : undefined);
-  const totalIncome = summary?.totalIncome ?? 0;
-  const totalExpense = summary?.totalExpense ?? 0;
+  const totalIncome = Number(summary?.totalIncome ?? 0);
+  const totalExpense = Number(summary?.totalExpense ?? 0);
   return {
     totalIncome,
     totalExpense,
@@ -295,7 +311,7 @@ export async function getProfitSummary(
 }
 
 export async function getCurrentCashFlow(
-  db: DrizzleD1Database,
+  db: AppDb,
   params: {
     canViewAll: boolean;
     userBranchIds: number[];
@@ -313,12 +329,20 @@ export async function getCurrentCashFlow(
   const days = await db
     .select({
       date: expenseDate,
-      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)`,
-      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)`,
+      totalIncome: sql<number>`coalesce(sum(case when ${expenses.type} = 'INCOME' then ${expenses.amount} else 0 end), 0)::bigint`,
+      totalExpense: sql<number>`coalesce(sum(case when ${expenses.type} = 'EXPENSE' then ${expenses.amount} else 0 end), 0)::bigint`,
     })
     .from(expenses)
     .where(and(...conditions))
     .groupBy(expenseDate)
     .orderBy(expenseDate);
-  return { startDate, endDate: params.today, days };
+  return {
+    startDate,
+    endDate: params.today,
+    days: days.map((d) => ({
+      date: d.date,
+      totalIncome: Number(d.totalIncome),
+      totalExpense: Number(d.totalExpense),
+    })),
+  };
 }

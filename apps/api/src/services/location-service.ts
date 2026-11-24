@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { queryRows, type AppDb } from "../db/client";
 import { buildPaginatedResponse } from "@bengkel/shared";
 import { attendances, locationLogs, users } from "../db/schema";
+import { wibDateEndExclusiveUtc, wibDateStartUtc } from "../lib/jakarta-date";
 
 type Scope = {
   canViewAll: boolean;
@@ -12,24 +13,24 @@ type Scope = {
 };
 
 export async function recordLocation(
-  db: DrizzleD1Database,
+  db: AppDb,
   userId: number,
   lat: number,
   lng: number,
 ) {
-  const rows = await db.all<{ id: number }>(sql`
-    INSERT INTO location_logs (user_id, attendance_id, lat, lng)
-    SELECT ${userId}, id, ${String(lat)}, ${String(lng)} FROM attendances
-    WHERE user_id = ${userId} AND status = 'CHECKED_IN'
-    RETURNING id
-  `);
+  const rows = await queryRows<{ id: number }>(
+    db,
+    sql`
+      INSERT INTO location_logs (user_id, attendance_id, lat, lng)
+      SELECT ${userId}, id, ${String(lat)}, ${String(lng)} FROM attendances
+      WHERE user_id = ${userId} AND status = 'CHECKED_IN'
+      RETURNING id
+    `,
+  );
   return rows[0] ?? null;
 }
 
-export async function listEmployeeLocations(
-  db: DrizzleD1Database,
-  params: Scope,
-) {
+export async function listEmployeeLocations(db: AppDb, params: Scope) {
   if (!params.canViewAll && params.userBranchIds.length === 0)
     return { data: [], nextCursor: null, hasMore: false };
   const conditions = [
@@ -66,7 +67,7 @@ export async function listEmployeeLocations(
 }
 
 export async function listLocationHistory(
-  db: DrizzleD1Database,
+  db: AppDb,
   userId: number,
   date: string,
   params: Scope,
@@ -75,7 +76,8 @@ export async function listLocationHistory(
     return { data: [], nextCursor: null, hasMore: false };
   const conditions = [
     eq(locationLogs.userId, userId),
-    sql`date(${locationLogs.recordedAt}, '+7 hours') = ${date}`,
+    gte(locationLogs.recordedAt, wibDateStartUtc(date)),
+    lt(locationLogs.recordedAt, wibDateEndExclusiveUtc(date)),
   ];
   if (!params.canViewAll)
     conditions.push(inArray(attendances.branchId, params.userBranchIds));
