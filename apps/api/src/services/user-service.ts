@@ -1,7 +1,7 @@
 import { and, desc, eq, lt, ne } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
-import bcrypt from "bcryptjs";
 import { buildPaginatedResponse } from "@bengkel/shared";
+import { hashPassword } from "../lib/password";
 import { users, roles, userBranches, userPermissions } from "../db/schema";
 
 export async function listUsers(
@@ -78,7 +78,7 @@ export async function createUser(
         body.username,
         body.phone ?? null,
         body.email?.toLowerCase() ?? null,
-        bcrypt.hashSync(body.password, 10),
+        await hashPassword(body.password),
         body.roleId,
         body.isActive === false ? 0 : 1,
       ),
@@ -174,7 +174,7 @@ export async function updateUser(
   if (body.roleId !== undefined) add("role_id", body.roleId);
   if (body.isActive !== undefined) add("is_active", body.isActive ? 1 : 0);
   if (body.password !== undefined) {
-    add("password_hash", bcrypt.hashSync(body.password, 10));
+    add("password_hash", await hashPassword(body.password));
     assignments.push("token_version = token_version + 1");
   }
 

@@ -1,5 +1,5 @@
-import bcrypt from "bcryptjs";
 import type { EmailSender } from "../lib/email/email-sender";
+import { hashPassword } from "../lib/password";
 
 const cooldown = 60;
 const lifetime = 600;
@@ -100,7 +100,7 @@ export async function confirmPasswordChange(
   password: string,
 ) {
   const codeHash = await hashCode(secret, userId, code);
-  const passwordHash = bcrypt.hashSync(password, 10);
+  const passwordHash = await hashPassword(password);
   const now = Math.floor(Date.now() / 1000);
   const results = await db.batch([
     db

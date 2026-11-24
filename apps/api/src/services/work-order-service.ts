@@ -31,6 +31,11 @@ import {
   workOrders,
 } from "../db/schema";
 import { logAudit } from "../lib/audit";
+import {
+  jakartaTodayDate,
+  wibDateEndExclusiveUtc,
+  wibDateStartUtc,
+} from "../lib/jakarta-date";
 import { buildPhotoKey, type StorageProvider } from "../lib/storage";
 import { getBasePrice } from "./settings-service";
 
@@ -67,11 +72,13 @@ export async function countMyCompletedThisMonth(
   branchId?: number,
 ) {
   if (!canViewAllBranches && branchIds.length === 0) return { count: 0 };
+  const today = jakartaTodayDate();
+  const startDate = `${today.slice(0, 7)}-01`;
   const conditions = [
     eq(workOrders.assignedTo, userId),
     eq(workOrders.workStatus, "DONE"),
-    sql`date(${workOrders.completedAt}, '+7 hours') >= date('now', '+7 hours', 'start of month')`,
-    sql`date(${workOrders.completedAt}, '+7 hours') <= date('now', '+7 hours')`,
+    gte(workOrders.completedAt, wibDateStartUtc(startDate)),
+    lt(workOrders.completedAt, wibDateEndExclusiveUtc(today)),
   ];
   if (!canViewAllBranches)
     conditions.push(inArray(workOrders.branchId, branchIds));

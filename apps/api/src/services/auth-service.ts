@@ -1,7 +1,7 @@
 import { eq, or, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
-import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
+import { verifyPassword } from "../lib/password";
 import {
   users,
   roles,
@@ -109,7 +109,7 @@ export async function signTokens(
   return { accessToken, refreshToken };
 }
 
-export async function authenticateUser(
+export async function authenticateUserWithStatus(
   db: DrizzleD1Database,
   username: string,
   password: string,
@@ -146,7 +146,23 @@ export async function authenticateUser(
   }
 
   if (!userRow || !userRow.isActive) return null;
-  if (!bcrypt.compareSync(password, userRow.passwordHash)) return null;
+  const verification = await verifyPassword(password, userRow.passwordHash);
+  if (!verification.valid) return null;
 
-  return buildUserSession(db, userRow.id);
+  const user = await buildUserSession(db, userRow.id);
+  if (!user) return null;
+
+  return {
+    user,
+    needsPasswordRehash: verification.needsRehash,
+  };
+}
+
+export async function authenticateUser(
+  db: DrizzleD1Database,
+  username: string,
+  password: string,
+) {
+  const result = await authenticateUserWithStatus(db, username, password);
+  return result?.user ?? null;
 }

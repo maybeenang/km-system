@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  index,
   integer,
   primaryKey,
   sqliteTable,
@@ -122,13 +123,17 @@ export const passwordChangeChallenges = sqliteTable(
   },
 );
 
-export const authSessions = sqliteTable("auth_sessions", {
-  id: text("id").primaryKey(),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expiresAt: integer("expires_at").notNull(),
-});
+export const authSessions = sqliteTable(
+  "auth_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
+);
 
 export const passwordRecoveryRateLimits = sqliteTable(
   "password_recovery_rate_limits",
@@ -213,6 +218,30 @@ export const workOrders = sqliteTable(
       t.createdBy,
       t.requestKey,
     ),
+    index("work_orders_branch_status_payment_idx").on(
+      t.branchId,
+      t.workStatus,
+      t.paymentStatus,
+      t.totalAmount,
+    ),
+    index("work_orders_branch_status_id_idx").on(
+      t.branchId,
+      t.workStatus,
+      t.id,
+    ),
+    index("work_orders_branch_status_completed_idx").on(
+      t.branchId,
+      t.workStatus,
+      t.completedAt,
+    ),
+    index("work_orders_branch_id_idx").on(t.branchId, t.id),
+    index("work_orders_assigned_status_completed_idx").on(
+      t.assignedTo,
+      t.workStatus,
+      t.completedAt,
+    ),
+    index("work_orders_client_id_idx").on(t.clientId, t.id),
+    index("work_orders_closing_id_idx").on(t.closingId),
   ],
 );
 
@@ -247,24 +276,37 @@ export const closingWorkOrderSnapshots = sqliteTable(
       enum: ["NA", "HUTANG", "LUNAS"],
     }).notNull(),
   },
+  (t) => [
+    index("closing_wo_snapshots_closing_payment_idx").on(
+      t.closingId,
+      t.paymentStatus,
+    ),
+  ],
 );
 
-export const workOrderPhotos = sqliteTable("work_order_photos", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  workOrderId: integer("work_order_id")
-    .notNull()
-    .references(() => workOrders.id, { onDelete: "cascade" }),
-  type: text("type", { enum: ["BEFORE", "AFTER"] }).notNull(),
-  storageKey: text("storage_key").notNull(),
-  mimeType: text("mime_type").default("image/jpeg").notNull(),
-  sizeBytes: integer("size_bytes").default(0).notNull(),
-  uploadedBy: integer("uploaded_by").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: text("created_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-});
+export const workOrderPhotos = sqliteTable(
+  "work_order_photos",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    workOrderId: integer("work_order_id")
+      .notNull()
+      .references(() => workOrders.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["BEFORE", "AFTER"] }).notNull(),
+    storageKey: text("storage_key").notNull(),
+    mimeType: text("mime_type").default("image/jpeg").notNull(),
+    sizeBytes: integer("size_bytes").default(0).notNull(),
+    uploadedBy: integer("uploaded_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: text("created_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (t) => [
+    index("work_order_photos_wo_type_idx").on(t.workOrderId, t.type),
+    index("work_order_photos_storage_key_idx").on(t.storageKey),
+  ],
+);
 
 export const expenses = sqliteTable(
   "expenses",
@@ -309,6 +351,13 @@ export const expenses = sqliteTable(
     uniqueIndex("expenses_wo_income_unique_idx")
       .on(t.workOrderId)
       .where(sql`${t.workOrderId} IS NOT NULL AND ${t.type} = 'INCOME'`),
+    index("expenses_branch_date_idx").on(
+      t.branchId,
+      t.transactionDate,
+      t.createdAt,
+    ),
+    index("expenses_closing_branch_idx").on(t.closingId, t.branchId),
+    index("expenses_work_order_id_idx").on(t.workOrderId),
   ],
 );
 
@@ -404,39 +453,53 @@ export const automaticClosingConfig = sqliteTable("automatic_closing_config", {
   startPeriod: text("start_period").notNull(),
 });
 
-export const attendances = sqliteTable("attendances", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  branchId: integer("branch_id")
-    .notNull()
-    .references(() => branches.id),
-  status: text("status", {
-    enum: ["CHECKED_IN", "PAUSED", "CHECKED_OUT"],
-  })
-    .default("CHECKED_IN")
-    .notNull(),
-  checkedInAt: text("checked_in_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-  checkedOutAt: text("checked_out_at"),
-});
+export const attendances = sqliteTable(
+  "attendances",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    branchId: integer("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    status: text("status", {
+      enum: ["CHECKED_IN", "PAUSED", "CHECKED_OUT"],
+    })
+      .default("CHECKED_IN")
+      .notNull(),
+    checkedInAt: text("checked_in_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    checkedOutAt: text("checked_out_at"),
+  },
+  (t) => [
+    index("attendances_user_status_id_idx").on(t.userId, t.status, t.id),
+    index("attendances_branch_user_id_idx").on(t.branchId, t.userId, t.id),
+  ],
+);
 
-export const locationLogs = sqliteTable("location_logs", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  attendanceId: integer("attendance_id")
-    .notNull()
-    .references(() => attendances.id, { onDelete: "cascade" }),
-  lat: text("lat").notNull(),
-  lng: text("lng").notNull(),
-  recordedAt: text("recorded_at")
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-});
+export const locationLogs = sqliteTable(
+  "location_logs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    attendanceId: integer("attendance_id")
+      .notNull()
+      .references(() => attendances.id, { onDelete: "cascade" }),
+    lat: text("lat").notNull(),
+    lng: text("lng").notNull(),
+    recordedAt: text("recorded_at")
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (t) => [
+    index("location_logs_attendance_id_idx").on(t.attendanceId, t.id),
+    index("location_logs_user_recorded_idx").on(t.userId, t.recordedAt),
+  ],
+);
 
 export const auditLogs = sqliteTable("audit_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),

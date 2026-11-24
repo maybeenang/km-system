@@ -1,7 +1,8 @@
-import { and, count, eq, gte, inArray, lte, or, sql, desc } from "drizzle-orm";
+import { and, count, eq, gte, inArray, lt, or, sql, desc } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { DashboardWorkSummary } from "@bengkel/shared";
 import { users, workOrders } from "../db/schema";
+import { wibDateEndExclusiveUtc, wibDateStartUtc } from "../lib/jakarta-date";
 
 export async function getDashboardWorkSummary(
   db: DrizzleD1Database,
@@ -26,8 +27,8 @@ export async function getDashboardWorkSummary(
   const completionDate = sql<string>`date(${workOrders.completedAt}, '+7 hours')`;
   const conditions = [
     eq(workOrders.workStatus, "DONE"),
-    gte(completionDate, startDate),
-    lte(completionDate, params.today),
+    gte(workOrders.completedAt, wibDateStartUtc(startDate)),
+    lt(workOrders.completedAt, wibDateEndExclusiveUtc(params.today)),
   ];
   if (!params.canViewAllBranches)
     conditions.push(inArray(workOrders.branchId, params.branchIds));

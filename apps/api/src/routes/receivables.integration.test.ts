@@ -22,12 +22,12 @@ sqlite.exec(`
   CREATE TABLE work_orders (
     id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, branch_id INTEGER NOT NULL,
     plate_number TEXT NOT NULL, vehicle_info TEXT, payment_status TEXT NOT NULL,
-    work_status TEXT NOT NULL, closing_id INTEGER, total_amount INTEGER NOT NULL
+    work_status TEXT NOT NULL, closing_id INTEGER, completed_at TEXT, total_amount INTEGER NOT NULL
   );
   INSERT INTO clients VALUES (1, 'Client A', 'Showroom A'), (2, 'Client B', NULL), (3, 'Client C', NULL);
 `);
 const insert = sqlite.prepare(
-  "INSERT INTO work_orders VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?)",
+  "INSERT INTO work_orders (id, client_id, branch_id, plate_number, vehicle_info, payment_status, work_status, closing_id, total_amount) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?)",
 );
 let id = 1;
 for (const [clientId, count] of [

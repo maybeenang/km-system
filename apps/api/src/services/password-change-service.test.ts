@@ -10,6 +10,7 @@ import {
   confirmPasswordChange,
   requestPasswordChange,
 } from "./password-change-service";
+import { verifyPassword } from "../lib/password";
 import {
   allowPasswordRecovery,
   confirmPasswordRecovery,
@@ -114,7 +115,10 @@ describe("password recovery", () => {
     const user = sqlite
       .prepare("SELECT password_hash, token_version FROM users WHERE id = 1")
       .get() as { password_hash: string; token_version: number };
-    expect(bcrypt.compareSync("new-password", user.password_hash)).toBe(true);
+    expect(user.password_hash.startsWith("pbkdf2_sha256$")).toBe(true);
+    expect((await verifyPassword("new-password", user.password_hash)).valid).toBe(
+      true,
+    );
     expect(user.token_version).toBe(1);
   });
 
@@ -210,9 +214,10 @@ describe("password change verification", () => {
     const user = sqlite
       .prepare("SELECT password_hash, token_version FROM users WHERE id = 1")
       .get() as { password_hash: string; token_version: number };
-    expect(bcrypt.compareSync("new-password-123", user.password_hash)).toBe(
-      true,
-    );
+    expect(user.password_hash.startsWith("pbkdf2_sha256$")).toBe(true);
+    expect(
+      (await verifyPassword("new-password-123", user.password_hash)).valid,
+    ).toBe(true);
     expect(user.token_version).toBe(1);
     expect((await access()).status).toBe(401);
     expect(

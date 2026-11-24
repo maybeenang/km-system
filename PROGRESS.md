@@ -1,12 +1,39 @@
 # PROGRESS.md — bengkel-erp
 
+## Optimasi kuota Cloudflare Free Tier & migrasi password Web Crypto — 24 November 2026
+
+- Mengganti hashing password baru dan ganti sandi dari `bcryptjs` ke Web Crypto `PBKDF2-HMAC-SHA256` (`100_000` iterasi, `apps/api/src/lib/password.ts`) agar login tidak melampaui batas CPU 10 ms Workers Free Tier; verifikasi login (`auth-service.ts` + `POST /api/auth/login`) tetap menerima hash bcrypt lama dan melakukan auto-rehash ke PBKDF2 saat login berhasil.
+- Menambahkan `app.onError` pada `apps/api/src/index.ts` agar error batas kuota harian D1 (`D1_ERROR.*limit`) mengembalikan JSON `HTTP 503` yang jelas alih-alih `HTTP 500` teks polos.
+- Menambahkan 18 index non-destruktif pada `apps/api/src/db/schema.ts` dan menghasilkan migrasi `apps/api/drizzle/0025_concerned_tana_nile.sql` (diterapkan ke D1 lokal, `PRAGMA foreign_key_check` kosong, serta `EXPLAIN QUERY PLAN` query ringkasan piutang, dashboard, kas, feed keuangan, dan daftar pekerjaan terverifikasi memakai `SEARCH ... USING INDEX` / `COVERING INDEX`).
+- Menulis ulang filter tanggal WIB di `dashboard-service.ts`, `work-order-service.ts`, dan `expense-service.ts` memakai batas waktu UTC sargable (`apps/api/src/lib/jakarta-date.ts`), serta menyimpan `transaction_date` eksplisit saat pembuatan transaksi manual.
+- Mengurangi refetch agresif di frontend: `apps/web/src/lib/queryClient.ts` (`staleTime: 60_000`, `refetchOnMount: true`, `refetchOnWindowFocus: true`) dan `apps/web/src/hooks/use-sync-session.ts` (interval 5 menit dengan cooldown `visibilitychange` 60 detik).
+- Memperbaiki ketidakcocokan kolom pada dua fixture test lama (`allocations.integration.test.ts` dan `receivables.integration.test.ts`).
+- Verifikasi: typecheck `shared`, `api`, dan `web` lulus; seluruh 15 file / 86 test API dan 10 file / 24 test web lulus. Belum dideploy ke Cloudflare produksi karena D1 produksi sedang melewati batas tulis harian.
+
+## Publish data Excel baru ke produksi — 24 November 2026
+
+- Data operasional D1 produksi diganti dari tiga file Excel baru `(1)` dengan status N/A dipertahankan, melalui satu impor SQL setelah backup dan simulasi pada salinan produksi. Data master akun, cabang, role, permission dan pengaturan identik sebelum/sesudah; data operasional produksi identik dengan lokal. Foreign key kosong.
+- Hasil produksi: 644 client, 6.708 pekerjaan, 6.359 transaksi, 55 tutup buku, 6.317 snapshot pekerjaan, pemasukan Rp1.273.250.000, dan piutang 402 pekerjaan/Rp80.200.000. Konfigurasi dan snapshot alokasi kosong. Backup produksi disimpan di `.private/backup-prod-sebelum-publish-excel-20261124.sql`.
+- Build web produksi lulus dan dipublikasikan ke Pages (`a7bb1091.km-web-7o4.pages.dev`); domain web menyajikan asset terbaru dan health API normal. Verifikasi interaksi browser/perangkat dan profil terautentikasi masih terbuka.
+
+## Migrasi Excel baru ke lokal — 24 November 2026
+
+- Atas keputusan pengguna, status N/A Bekasi historis dipertahankan sebagai N/A. Hanya tiga file Excel berakhiran `(1)` digunakan sebagai sumber impor; konfigurasi privat diperbarui ke file tersebut dan aturan konversi N/A dinonaktifkan.
+- Database lokal dicadangkan sebagai `sebelum-migrasi-lokal-file-baru`, lalu data operasional dibersihkan dan diganti melalui transaksi dengan data hasil ekspor yang diuji terisolasi. Akun, cabang, role, permission dan pengaturan tidak berubah. Hasil: 644 client, 6.708 WO, 6.359 transaksi, 55 tutup buku, 6.317 snapshot WO, pemasukan Rp1.273.250.000, piutang 402 WO/Rp80.200.000, serta 0 konfigurasi/snapshot alokasi. Integrity check `ok` dan foreign key kosong.
+- Produksi kemudian diperbarui sesuai catatan di atas. Hasil dan tampilan aplikasi lokal belum diperiksa langsung di browser.
+
+## Persiapan migrasi Excel baru — 24 November 2026
+
+- Backup D1 lokal dan ekspor D1 produksi telah dibuat secara privat; akun, cabang, role, permission dan pengaturan kedua database identik saat backup. Bucket foto produksi kosong. Tujuh baris Bekasi yang dikecualikan dalam konfigurasi lama cocok dengan file sebelumnya.
+- File Excel baru diuji pada database terisolasi dengan dua skenario: mempertahankan N/A Bekasi historis menghasilkan 6.708 WO, pemasukan Rp1.273.250.000 dan 402 piutang/Rp80.200.000; konversi N/A ke Lunas seperti migrasi sebelumnya menghasilkan 6.708 WO, pemasukan Rp1.304.850.000 dan 244 piutang/Rp48.600.000. Kedua skenario mempertahankan master serta lolos pemeriksaan foreign key dan rekonsiliasi staging. Pengguna memilih mempertahankan N/A; hasil sudah diterapkan ke lokal sebagaimana tercatat di atas.
+
 ## Pengubahan profil sendiri — 24 November 2026
 
 - Implementasi profil dan panduan migrasi ulang telah di-commit bersama.
 
 - Pengguna terautentikasi dapat mengubah nama, username, email, dan nomor HP melalui sheet Profil. Validasi bersama memeriksa format, panjang dan benturan identitas login; email dan nomor HP dapat dikosongkan. Hak akses, role, dan cabang tidak dapat diubah melalui endpoint profil.
 - `PATCH /api/auth/me` memperbarui data akun sendiri dan mencatat audit secara atomik; perubahan email membatalkan kode ganti sandi aktif. Respons sesi menyertakan email dan UI memperbarui sesi setelah penyimpanan. Email baru belum melalui verifikasi kepemilikan terpisah.
-- Typecheck shared, API, dan web serta build web produksi lulus; Hono CLI dapat membaca routes. Percobaan request Hono CLI pada runtime Node tanpa binding menghasilkan HTTP 500 sebelum mencapai route; perubahan belum diverifikasi runtime/browser dan belum dideploy.
+- Typecheck shared, API, dan web serta build web produksi lulus; Hono CLI dapat membaca routes. API Worker `9bcee086-bd89-4f41-b2af-60a2d1aa266a` dan web Pages `138a2678.km-web-7o4.pages.dev` dideploy dan di-push dalam commit `a6cf144`. Percobaan request Hono CLI pada runtime Node tanpa binding menghasilkan HTTP 500 sebelum mencapai route; alur profil terautentikasi belum diverifikasi runtime/browser.
 
 ## Tanggal dan waktu Piutang — 24 November 2026
 

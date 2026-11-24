@@ -22,10 +22,11 @@ import {
 } from "../services/password-change-service";
 import { authMiddleware } from "../middlewares/auth";
 import {
-  authenticateUser,
+  authenticateUserWithStatus,
   buildUserSession,
   signTokens,
 } from "../services/auth-service";
+import { hashPassword } from "../lib/password";
 import { updateOwnProfile } from "../services/profile-service";
 import type { AppEnv } from "../types/env";
 
@@ -139,22 +140,33 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   const { username, password, rememberMe } = c.req.valid("json");
   const db = drizzle(c.env.DB);
 
-  const user = await authenticateUser(db, username, password);
-  if (!user) {
+  const authResult = await authenticateUserWithStatus(db, username, password);
+  if (!authResult) {
     return c.json({ error: "Akun atau sandi salah" }, 401);
   }
+  const { user, needsPasswordRehash } = authResult;
 
   const sessionId = crypto.randomUUID();
   const expiresAt =
     Math.floor(Date.now() / 1000) + (rememberMe ? 30 : 1) * 86400;
-  await c.env.DB.batch([
+  const statements = [
     c.env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(
       Math.floor(Date.now() / 1000),
     ),
     c.env.DB.prepare(
       "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
     ).bind(sessionId, user.id, expiresAt),
-  ]);
+  ];
+  if (needsPasswordRehash) {
+    const upgradedHash = await hashPassword(password);
+    statements.push(
+      c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(
+        upgradedHash,
+        user.id,
+      ),
+    );
+  }
+  await c.env.DB.batch(statements);
   const { accessToken, refreshToken } = await signTokens(
     c.env.JWT_SECRET,
     user,

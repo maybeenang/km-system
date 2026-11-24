@@ -61,4 +61,18 @@ app.route("/api/locations", locationsRoutes);
 app.route("/api/closings", closingsRoutes);
 app.route("/api/files", filesRoutes);
 
+app.onError((err, c) => {
+  console.error(err);
+  if (/D1_ERROR.*limit/i.test(err.message)) {
+    return c.json(
+      {
+        error:
+          "Batas harian database sedang tercapai. Coba lagi nanti atau hubungi admin.",
+      },
+      503,
+    );
+  }
+  return c.json({ error: "Terjadi kesalahan pada server." }, 500);
+});
+
 export default app;

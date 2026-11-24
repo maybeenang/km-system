@@ -31,6 +31,9 @@ export async function refreshCurrentSession(
     current.setSession(token, user);
 }
 
+const SYNC_INTERVAL_MS = 300_000;
+const VISIBILITY_COOLDOWN_MS = 60_000;
+
 export function useSyncSession() {
   const userId = useAuthStore((state) => state.user?.id);
   const queryClient = useQueryClient();
@@ -38,9 +41,12 @@ export function useSyncSession() {
     if (!userId) return;
     let stopped = false;
     let pending = false;
-    const sync = async () => {
+    let lastSyncedAt = 0;
+    const sync = async (force = false) => {
       if (stopped || pending || document.visibilityState !== "visible") return;
+      if (!force && Date.now() - lastSyncedAt < VISIBILITY_COOLDOWN_MS) return;
       pending = true;
+      lastSyncedAt = Date.now();
       try {
         await refreshCurrentSession(queryClient, () => !stopped);
       } catch {
@@ -50,11 +56,11 @@ export function useSyncSession() {
       }
     };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void sync();
+      if (document.visibilityState === "visible") void sync(false);
     };
-    const timer = setInterval(sync, 60_000);
+    const timer = setInterval(() => void sync(true), SYNC_INTERVAL_MS);
     document.addEventListener("visibilitychange", onVisibility);
-    void sync();
+    void sync(true);
     return () => {
       stopped = true;
       clearInterval(timer);
