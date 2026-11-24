@@ -5,11 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
+import { useAllBranchesQuery } from "@/hooks/use-branches";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { expenseService } from "@/services/expense-service";
 import { compressImage } from "@/lib/image";
 import { getApiErrorMessage } from "@/lib/error";
 import { FieldGroup } from "@/components/ui/field";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
 import {
   BottomSheet,
@@ -50,6 +52,8 @@ export function CreateExpenseSheet({
   defaultBranchId,
 }: CreateExpenseSheetProps) {
   const queryClient = useQueryClient();
+  const { data: branches = [] } = useAllBranchesQuery();
+  const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
   const [receipt, setReceipt] = useState<File | null>(null);
   const [savedId, setSavedId] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -72,18 +76,19 @@ export function CreateExpenseSheet({
 
   useEffect(() => {
     if (open) {
+      const initialBranch = defaultBranchId ?? singleBranchId;
       form.reset({
+        branchId: initialBranch,
         title: "",
         notes: "",
         category: "",
         transactionDate: formatJakartaDate(new Date()),
-        ...(defaultBranchId ? { branchId: defaultBranchId } : {}),
       });
       setReceipt(null);
       setSavedId(null);
       setUploadError(null);
     }
-  }, [open, form, defaultBranchId]);
+  }, [open, form, defaultBranchId, singleBranchId]);
 
   const mutation = useCreateExpenseMutation();
 
@@ -165,6 +170,37 @@ export function CreateExpenseSheet({
 
         <fieldset disabled={Boolean(savedId)}>
           <FieldGroup className="gap-4">
+            {!defaultBranchId && branches.length > 1 && (
+              <FormField
+                control={form.control}
+                name="branchId"
+                label="Cabang"
+                required
+                renderInput={({ field, isInvalid, id }) => (
+                  <NativeSelect
+                    id={id}
+                    value={field.value ?? ""}
+                    onChange={(event) =>
+                      field.onChange(
+                        event.target.value ? Number(event.target.value) : undefined,
+                      )
+                    }
+                    onBlur={field.onBlur}
+                    aria-invalid={isInvalid}
+                    disabled={Boolean(savedId)}
+                  >
+                    <NativeSelectOption value="" disabled>
+                      Pilih cabang
+                    </NativeSelectOption>
+                    {branches.map((branch) => (
+                      <NativeSelectOption key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="title"
@@ -177,10 +213,20 @@ export function CreateExpenseSheet({
               name="amount"
               label="Nominal (Rp)"
               required
-              type="number"
-              min={1}
-              inputMode="numeric"
-              placeholder="85000"
+              renderInput={({ field, isInvalid, id }) => (
+                <CurrencyInput
+                  id={id}
+                  value={field.value}
+                  onValueChange={(values) =>
+                    field.onChange(values.floatValue ?? "")
+                  }
+                  onBlur={field.onBlur}
+                  getInputRef={field.ref}
+                  disabled={Boolean(savedId)}
+                  aria-invalid={isInvalid}
+                  placeholder="Rp 85.000"
+                />
+              )}
             />
             <FormField
               control={form.control}

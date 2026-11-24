@@ -58,9 +58,22 @@ describe("payment transitions", () => {
       (await pg.pglite.query<{ n: number }>("SELECT count(*)::int AS n FROM expenses"))
         .rows[0].n,
     ).toBe(0);
-    expect(await bulkSettleWorkOrders(pg.db, [1], 1, false, [1], 1)).toBe(true);
+    // Omitted branchId forbids branches outside user scope, but allows settling across authorized branches
+    expect(await bulkSettleWorkOrders(pg.db, [1, 2], 1, false, [1])).toBe(
+      false,
+    );
+    expect(await bulkSettleWorkOrders(pg.db, [1, 2], 1, false, [1, 2])).toBe(
+      true,
+    );
     expect(
-      await bulkUpdatePayment(pg.db, [1, 2], "LUNAS", 1, true, [1, 2], 1),
+      (
+        await pg.pglite.query<{ payment_status: string }>(
+          "SELECT payment_status FROM work_orders WHERE id = 2",
+        )
+      ).rows[0].payment_status,
+    ).toBe("LUNAS");
+    expect(
+      await bulkUpdatePayment(pg.db, [1, 2], "HUTANG", 1, true, [1, 2], 1),
     ).toBe(false);
     expect(
       (
@@ -68,7 +81,32 @@ describe("payment transitions", () => {
           "SELECT payment_status FROM work_orders WHERE id = 2",
         )
       ).rows[0].payment_status,
+    ).toBe("LUNAS");
+    expect(await bulkUpdatePayment(pg.db, [1, 2], "HUTANG", 1, false, [1, 2])).toBe(
+      true,
+    );
+    expect(
+      (
+        await pg.pglite.query<{ payment_status: string }>(
+          "SELECT payment_status FROM work_orders WHERE id = 2",
+        )
+      ).rows[0].payment_status,
     ).toBe("HUTANG");
+
+    // Allows converting closed-period N/A work orders to HUTANG in bulk without altering closing_id
+    await pg.pglite.exec(
+      "UPDATE work_orders SET payment_status = 'NA', closing_id = 17 WHERE id = 1",
+    );
+    expect(await bulkUpdatePayment(pg.db, [1], "HUTANG", 1, false, [1], 1)).toBe(
+      true,
+    );
+    expect(
+      (
+        await pg.pglite.query<{ payment_status: string; closing_id: number | null }>(
+          "SELECT payment_status, closing_id FROM work_orders WHERE id = 1",
+        )
+      ).rows[0],
+    ).toEqual({ payment_status: "HUTANG", closing_id: 17 });
   });
 
   it("corrects an open-period payment of a previously closed WO without changing its archived work", async () => {

@@ -14,10 +14,14 @@ import { InfiniteScrollSentinel } from "@/components/ui/infinite-scroll-sentinel
 type Props = {
   selectedBranchId?: number;
   branches: Branch[];
+  hasBranches: boolean;
   canViewList: boolean;
   canViewProfit: boolean;
   canCreate: boolean;
   typeFilter: FinanceTypeFilter;
+  searchQuery?: string;
+  hideTotals: boolean;
+  hasBranchAllocation: boolean;
   startDate: string;
   endDate: string;
   effectiveStartDate: string;
@@ -35,10 +39,14 @@ type Props = {
 export function FinanceTransactionsPanel({
   selectedBranchId,
   branches,
+  hasBranches,
   canViewList,
   canViewProfit,
   canCreate,
   typeFilter,
+  searchQuery,
+  hideTotals,
+  hasBranchAllocation,
   startDate,
   endDate,
   effectiveStartDate,
@@ -61,12 +69,12 @@ export function FinanceTransactionsPanel({
   };
   const { data: profit, isError: profitError } = useProfitQuery(
     selectedBranchId,
-    canViewProfit && validRange,
+    canViewProfit && validRange && hasBranches && !hideTotals,
     range,
   );
   const receivables = useReceivablesSummary(
     selectedBranchId,
-    canViewProfit && canViewList,
+    canViewProfit && canViewList && hasBranches && !hideTotals,
   );
   const {
     data,
@@ -81,10 +89,11 @@ export function FinanceTransactionsPanel({
     {
       branchId: selectedBranchId,
       type: typeFilter === "ALL" ? undefined : typeFilter,
+      q: searchQuery || undefined,
       ...range,
     },
     20,
-    canViewList && validRange,
+    canViewList && validRange && hasBranches,
   );
   const items = data?.pages.flatMap((page) => page.data) ?? [];
   return (
@@ -108,25 +117,31 @@ export function FinanceTransactionsPanel({
           </AlertDescription>
         </Alert>
       )}
-      {profitError && validRange && (
+      {profitError && validRange && !hideTotals && (
         <Alert variant="destructive">
           <AlertDescription>Gagal memuat ringkasan kas.</AlertDescription>
         </Alert>
       )}
 
-      {canViewProfit && (
+      {canViewProfit && !hideTotals && (
         <FinanceCashSummary
           profit={profit}
           validRange={validRange}
+          branchId={selectedBranchId}
+          startDate={effectiveStartDate}
+          endDate={effectiveEndDate}
+          showAllocation={Boolean(selectedBranchId && hasBranchAllocation)}
           branchName={
-            selectedBranchId ? branchNames.get(selectedBranchId) : undefined
+            selectedBranchId
+              ? branchNames.get(selectedBranchId)
+              : "Semua cabang"
           }
           showReceivables={canViewList}
           receivables={receivables}
         />
       )}
 
-      {canCreate && (
+      {canCreate && hasBranches && (
         <div className="flex flex-col gap-2">
           <Button
             type="button"
@@ -164,6 +179,12 @@ export function FinanceTransactionsPanel({
             validRange={validRange}
             isError={isError}
             isLoading={isLoading}
+            showDailyAllocation={Boolean(
+              canViewProfit &&
+                selectedBranchId &&
+                hasBranchAllocation &&
+                !hideTotals,
+            )}
             onReceipt={onReceipt}
           />
 

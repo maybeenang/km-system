@@ -1,18 +1,38 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "./pagination";
 
-export const receivablesQuerySchema = paginationQuerySchema.extend({
-  cursor: z
-    .string()
-    .regex(/^(?:0|[1-9]\d*):[1-9]\d*$/)
-    .refine(
-      (value) =>
-        value.split(":").every((part) => Number.isSafeInteger(Number(part))),
-      "Cursor tidak valid",
-    )
-    .optional(),
-  branchId: z.coerce.number().int().positive(),
-});
+export const financeDateSchema = z.string().date("Tanggal tidak valid");
+export const financeRangeSchema = z
+  .object({
+    startDate: financeDateSchema.optional(),
+    endDate: financeDateSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      !value.startDate || !value.endDate || value.startDate <= value.endDate,
+    {
+      message: "Tanggal awal harus sebelum atau sama dengan tanggal akhir",
+      path: ["endDate"],
+    },
+  );
+
+export const receivablesQuerySchema = financeRangeSchema.and(
+  paginationQuerySchema.extend({
+    cursor: z
+      .string()
+      .regex(/^(?:0|[1-9]\d*):[1-9]\d*$/)
+      .refine(
+        (value) =>
+          value.split(":").every((part) => Number.isSafeInteger(Number(part))),
+        "Cursor tidak valid",
+      )
+      .optional(),
+    branchId: z.coerce.number().int().positive().optional(),
+    paymentStatus: z.enum(["NA", "HUTANG"]).optional(),
+    clientId: z.coerce.number().int().positive().optional(),
+    q: z.string().trim().max(100).optional(),
+  }),
+);
 
 export type ReceivableItem = {
   id: number;
@@ -68,25 +88,12 @@ export type FinanceFeedPage = {
   hasMore: boolean;
 };
 
-export const financeDateSchema = z.string().date("Tanggal tidak valid");
-export const financeRangeSchema = z
-  .object({
-    startDate: financeDateSchema.optional(),
-    endDate: financeDateSchema.optional(),
-  })
-  .refine(
-    (value) =>
-      !value.startDate || !value.endDate || value.startDate <= value.endDate,
-    {
-      message: "Tanggal awal harus sebelum atau sama dengan tanggal akhir",
-      path: ["endDate"],
-    },
-  );
-
 export const financeFeedQuerySchema = financeRangeSchema.and(
   z.object({
-    branchId: z.coerce.number().int().positive(),
+    branchId: z.coerce.number().int().positive().optional(),
     type: z.enum(["INCOME", "EXPENSE"]).optional(),
+    category: z.string().trim().max(100).optional(),
+    q: z.string().trim().max(100).optional(),
     limit: paginationQuerySchema.shape.limit,
     cursor: z
       .string()

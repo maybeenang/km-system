@@ -4,6 +4,7 @@ import { formatDayLabel } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { FinanceTransactionItem } from "@/components/expenses/finance-transaction-item";
+import { DailyAllocation } from "@/components/expenses/daily-allocation";
 
 type Props = {
   items: FinanceFeedItem[];
@@ -12,6 +13,7 @@ type Props = {
   validRange: boolean;
   isError: boolean;
   isLoading: boolean;
+  showDailyAllocation?: boolean;
   onReceipt: (key: string | null) => void;
 };
 
@@ -22,6 +24,7 @@ export function FinanceTransactionList({
   validRange,
   isError,
   isLoading,
+  showDailyAllocation = false,
   onReceipt,
 }: Props) {
   if (!validRange) return null;
@@ -72,6 +75,9 @@ export function FinanceTransactionList({
                   onReceipt={onReceipt}
                 />
               ))}
+              {showDailyAllocation && selectedBranchId && (
+                <DailyAllocation branchId={selectedBranchId} day={day} />
+              )}
             </div>
           </SurfaceCard>
         ))}

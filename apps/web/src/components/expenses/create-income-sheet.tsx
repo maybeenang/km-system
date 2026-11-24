@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useCreateExpenseMutation } from "@/hooks/use-expenses";
+import { useAllBranchesQuery } from "@/hooks/use-branches";
 import { getApiErrorMessage } from "@/lib/error";
 import { formatJakartaDate } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,7 +13,12 @@ import {
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
 import { FieldGroup } from "@/components/ui/field";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 
 const incomeSchema = z.object({
   branchId: z.coerce.number().int().positive("Cabang wajib dipilih"),
@@ -38,6 +44,8 @@ export function CreateIncomeSheet({
   onOpenChange,
   defaultBranchId,
 }: CreateIncomeSheetProps) {
+  const { data: branches = [] } = useAllBranchesQuery();
+  const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
   const form = useForm<IncomeForm>({
     resolver: zodResolver(incomeSchema),
     defaultValues: { title: "", notes: "", transactionDate: "" },
@@ -46,14 +54,15 @@ export function CreateIncomeSheet({
 
   useEffect(() => {
     if (open) {
+      const initialBranch = defaultBranchId ?? singleBranchId;
       form.reset({
+        branchId: initialBranch,
         title: "",
         notes: "",
         transactionDate: formatJakartaDate(new Date()),
-        ...(defaultBranchId ? { branchId: defaultBranchId } : {}),
       });
     }
-  }, [open, form, defaultBranchId]);
+  }, [open, form, defaultBranchId, singleBranchId]);
 
   return (
     <BottomSheet
@@ -96,6 +105,36 @@ export function CreateIncomeSheet({
           </Alert>
         )}
         <FieldGroup className="gap-4">
+          {!defaultBranchId && branches.length > 1 && (
+            <FormField
+              control={form.control}
+              name="branchId"
+              label="Cabang"
+              required
+              renderInput={({ field, isInvalid, id }) => (
+                <NativeSelect
+                  id={id}
+                  value={field.value ?? ""}
+                  onChange={(event) =>
+                    field.onChange(
+                      event.target.value ? Number(event.target.value) : undefined,
+                    )
+                  }
+                  onBlur={field.onBlur}
+                  aria-invalid={isInvalid}
+                >
+                  <NativeSelectOption value="" disabled>
+                    Pilih cabang
+                  </NativeSelectOption>
+                  {branches.map((branch) => (
+                    <NativeSelectOption key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            />
+          )}
           <FormField
             control={form.control}
             name="title"
@@ -108,10 +147,19 @@ export function CreateIncomeSheet({
             name="amount"
             label="Nominal (Rp)"
             required
-            type="number"
-            min={1}
-            inputMode="numeric"
-            placeholder="150000"
+            renderInput={({ field, isInvalid, id }) => (
+              <CurrencyInput
+                id={id}
+                value={field.value}
+                onValueChange={(values) =>
+                  field.onChange(values.floatValue ?? "")
+                }
+                onBlur={field.onBlur}
+                getInputRef={field.ref}
+                aria-invalid={isInvalid}
+                placeholder="Rp 150.000"
+              />
+            )}
           />
           <FormField
             control={form.control}

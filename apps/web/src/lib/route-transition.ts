@@ -17,6 +17,7 @@ const EXACT_DEPTHS: Record<string, number> = {
   "/profile": 0,
   "/forgot-password": 1,
   "/clients": 1,
+  "/closings": 1,
   "/change-password": 1,
   "/settings": 1,
   "/settings/cms": 2,
@@ -34,8 +35,8 @@ export function getRouteDepth(pathname: string): number {
       ? pathname.slice(0, -1)
       : pathname;
   if (normalized in EXACT_DEPTHS) return EXACT_DEPTHS[normalized];
-  if (/^\/(work-orders|closings)\/[^/]+$/.test(normalized)) return 1;
-  if (/^\/clients\/[^/]+$/.test(normalized)) return 2;
+  if (/^\/work-orders\/[^/]+$/.test(normalized)) return 1;
+  if (/^\/(clients|closings)\/[^/]+$/.test(normalized)) return 2;
   if (/^\/settings\/branches\/[^/]+$/.test(normalized)) return 3;
   return normalized.split("/").filter(Boolean).length;
 }

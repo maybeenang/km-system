@@ -313,9 +313,35 @@ describe("Clients Routes", () => {
     );
     expect((await req("/api/clients", {}, token)).status).toBe(200);
 
+    expect(
+      (
+        await req(
+          "/api/clients",
+          { method: "POST", body: JSON.stringify({ name: "Andi" }) },
+          token,
+        )
+      ).status,
+    ).toBe(400);
+
+    expect(
+      (
+        await req(
+          "/api/clients",
+          {
+            method: "POST",
+            body: JSON.stringify({ name: "Andi", phone: "   " }),
+          },
+          token,
+        )
+      ).status,
+    ).toBe(400);
+
     const createRes = await req(
       "/api/clients",
-      { method: "POST", body: JSON.stringify({ name: "Andi" }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Andi", phone: "08123456789" }),
+      },
       token,
     );
     expect(createRes.status).toBe(201);
@@ -983,11 +1009,18 @@ describe("Expenses Routes", () => {
         .status,
     ).toBe(200);
 
-    const noBranchToken = await makeToken([PERMISSIONS.REPORT_VIEW_PROFIT], []);
-    expect((await req("/api/expenses", {}, noBranchToken)).status).toBe(400);
-    expect((await req("/api/expenses/profit", {}, noBranchToken)).status).toBe(
-      400,
+    const noBranchToken = await makeToken(
+      [PERMISSIONS.REPORT_VIEW_PROFIT],
+      [],
+      "owner",
     );
+    expect((await req("/api/expenses", {}, noBranchToken)).status).toBe(403);
+    expect((await req("/api/expenses/profit", {}, noBranchToken)).status).toBe(
+      200,
+    );
+    expect(
+      (await req("/api/expenses/profit?branchId=1", {}, noBranchToken)).status,
+    ).toBe(403);
 
     expect(
       (

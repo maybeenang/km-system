@@ -14,13 +14,18 @@ import {
 import type { AppEnv } from "../types/env";
 
 const createClientSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
+  showroomName: z.string().optional().nullable(),
+  phone: z.string().trim().min(1, "Nomor HP wajib diisi"),
+  address: z.string().optional().nullable(),
+});
+
+const updateClientSchema = z.object({
+  name: z.string().trim().min(1).optional(),
   showroomName: z.string().optional().nullable(),
   phone: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
 });
-
-const updateClientSchema = createClientSchema.partial();
 
 const clientsRoute = new Hono<AppEnv>();
 

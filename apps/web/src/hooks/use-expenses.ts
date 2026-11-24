@@ -9,15 +9,18 @@ import { expenseService } from "@/services/expense-service";
 export type ExpenseFilters = {
   branchId?: number;
   type?: "INCOME" | "EXPENSE";
+  category?: string;
+  q?: string;
   startDate?: string;
   endDate?: string;
 };
 
-export function useCurrentCashFlow(branchId?: number) {
+export function useCurrentCashFlow(branchId?: number, enabled = true) {
   return useQuery({
     queryKey: ["expenses", "cash-flow", branchId],
     queryFn: () => expenseService.currentCashFlow(branchId),
     refetchInterval: 60_000,
+    enabled,
   });
 }
 

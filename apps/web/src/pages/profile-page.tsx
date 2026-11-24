@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   ChevronRight,
   Lock,
+  LockKeyhole,
   LogOut,
   Pencil,
   SlidersHorizontal,
@@ -123,6 +124,14 @@ export function ProfilePage() {
 
         {/* Settings Card */}
         <SurfaceCard className="divide-y divide-border/60">
+          {hasPermission(PERMISSIONS.REPORT_VIEW_PROFIT) && (
+            <SettingsMenuItem
+              icon={LockKeyhole}
+              title="Tutup buku"
+              description="Ringkasan periode berjalan dan riwayat tutup buku"
+              onClick={() => navigate("/closings")}
+            />
+          )}
           <SettingsMenuItem
             icon={UsersRound}
             title="Client dan riwayat"

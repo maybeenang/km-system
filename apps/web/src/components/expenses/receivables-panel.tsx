@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check } from "lucide-react";
+import { Check, ChevronDown, Clock3 } from "lucide-react";
 import { PERMISSIONS, type ReceivableItem } from "@bengkel/shared";
 import {
+  useBulkPaymentMutation,
   useBulkSettleMutation,
   useReceivablesInfiniteQuery,
   useSettleWorkOrderMutation,
   useReceivablesSummary,
+  useUpdateWorkOrderMutation,
 } from "@/hooks/use-work-orders";
 import { useAuthStore } from "@/stores/auth-store";
 import { formatDateTime, formatRupiah } from "@/lib/format";
@@ -26,12 +28,26 @@ import { ClientLink } from "@/components/clients/client-link";
 
 type Props = {
   branchId?: number;
+  hasBranches?: boolean;
+  startDate?: string;
+  endDate?: string;
+  paymentStatus?: "NA" | "HUTANG";
+  clientId?: number;
+  searchQuery?: string;
+  hideTotals?: boolean;
   selecting: boolean;
   onSelectingChange: (selecting: boolean) => void;
 };
 
 export function ReceivablesPanel({
   branchId,
+  hasBranches = true,
+  startDate,
+  endDate,
+  paymentStatus,
+  clientId,
+  searchQuery,
+  hideTotals = false,
   selecting,
   onSelectingChange,
 }: Props) {
@@ -39,6 +55,9 @@ export function ReceivablesPanel({
   const location = useLocation();
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const canSettle = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
+  const canMarkHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
+  const canBulkAction = canSettle || canMarkHutang;
+  const validRange = !startDate || !endDate || startDate <= endDate;
   const {
     data,
     isLoading,
@@ -48,22 +67,50 @@ export function ReceivablesPanel({
     isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useReceivablesInfiniteQuery(branchId);
-  const summary = useReceivablesSummary(branchId);
+  } = useReceivablesInfiniteQuery(
+    {
+      branchId,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      paymentStatus,
+      clientId,
+      q: searchQuery || undefined,
+    },
+    20,
+    hasBranches && validRange,
+  );
+  const summary = useReceivablesSummary(branchId, hasBranches && !hideTotals);
   const [selected, setSelected] = useState<ReceivableItem | null>(null);
+  const [markingDebt, setMarkingDebt] = useState<ReceivableItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkDebtOpen, setBulkDebtOpen] = useState(false);
   const mutation = useSettleWorkOrderMutation(() => setSelected(null));
+  const markDebtMutation = useUpdateWorkOrderMutation(() =>
+    setMarkingDebt(null),
+  );
   const bulk = useBulkSettleMutation(() => {
     setBulkOpen(false);
     setSelectedIds(new Set());
     onSelectingChange(false);
   });
+  const bulkDebtMutation = useBulkPaymentMutation(() => {
+    setBulkDebtOpen(false);
+    setSelectedIds(new Set());
+    onSelectingChange(false);
+  });
+  const bulkBusy = bulk.isPending || bulkDebtMutation.isPending;
   const clientGroups = mergeClientGroups(
     data?.pages.map((page) => page.data) ?? [],
   );
   const items = clientGroups.flatMap((group) => group.workOrders);
   const selectedItems = items.filter((item) => selectedIds.has(item.id));
+  const selectedNaItems = selectedItems.filter(
+    (item) => item.paymentStatus === "NA",
+  );
   const allDisplayedSelected =
     items.length > 0 &&
     items.slice(0, 500).every((item) => selectedIds.has(item.id));
@@ -73,10 +120,12 @@ export function ReceivablesPanel({
 
   useEffect(() => {
     setSelectedIds(new Set());
+    setCollapsedGroups(new Set());
     setBulkOpen(false);
+    setBulkDebtOpen(false);
     onSelectingChange(false);
     return () => {};
-  }, [branchId]);
+  }, [branchId, startDate, endDate, paymentStatus, clientId, searchQuery]);
 
   useEffect(() => {
     if (!data) return;
@@ -98,7 +147,9 @@ export function ReceivablesPanel({
   const cancelSelection = () => {
     setSelectedIds(new Set());
     setBulkOpen(false);
+    setBulkDebtOpen(false);
     bulk.reset();
+    bulkDebtMutation.reset();
     onSelectingChange(false);
   };
   const toggle = (id: number) =>
@@ -109,31 +160,63 @@ export function ReceivablesPanel({
       return next;
     });
 
+  const toggleCollapsed = (groupKey: string) =>
+    setCollapsedGroups((previous) => {
+      const next = new Set(previous);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+
+  const toggleGroup = (ids: number[]) =>
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      const allInGroupSelected =
+        ids.length > 0 && ids.every((id) => next.has(id));
+      if (allInGroupSelected) {
+        for (const id of ids) next.delete(id);
+      } else {
+        for (const id of ids) {
+          if (next.size >= 500) break;
+          next.add(id);
+        }
+      }
+      return next;
+    });
+
   return (
     <section className="flex flex-col gap-4">
-      {summary.isError ? (
+      {!validRange && (
         <Alert variant="destructive">
-          <AlertDescription>Gagal memuat ringkasan piutang.</AlertDescription>
+          <AlertDescription>
+            Tanggal awal harus sebelum atau sama dengan tanggal akhir.
+          </AlertDescription>
         </Alert>
-      ) : (
-        summary.data && (
-          <div className="flex flex-col gap-1">
-            <h2 className="text-sm font-semibold text-muted-foreground">
-              Piutang aktif
-            </h2>
-            {summary.data.total !== null && (
-              <p className="font-display text-[40px] leading-none font-bold tracking-tight text-foreground">
-                {formatRupiah(summary.data.total)}
-              </p>
-            )}
-            <p className="text-sm text-muted-foreground">
-              {summary.data.count} pekerjaan belum lunas
-            </p>
-          </div>
-        )
       )}
+      {!hideTotals &&
+        (summary.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>Gagal memuat ringkasan piutang.</AlertDescription>
+          </Alert>
+        ) : (
+          summary.data && (
+            <div className="flex flex-col gap-1">
+              <h2 className="text-sm font-semibold text-muted-foreground">
+                Piutang aktif
+              </h2>
+              {summary.data.total !== null && (
+                <p className="font-display text-[40px] leading-none font-bold tracking-tight text-foreground">
+                  {formatRupiah(summary.data.total)}
+                </p>
+              )}
+              <p className="text-sm text-muted-foreground">
+                {summary.data.count} pekerjaan belum lunas
+              </p>
+            </div>
+          )
+        ))}
 
-      {canSettle && (selecting || items.length > 0) && (
+      {canBulkAction && (selecting || items.length > 0) && (
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
             {selecting
@@ -146,7 +229,7 @@ export function ReceivablesPanel({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={items.length === 0 || bulk.isPending}
+                disabled={items.length === 0 || bulkBusy}
                 onClick={() =>
                   setSelectedIds(
                     allDisplayedSelected
@@ -161,7 +244,7 @@ export function ReceivablesPanel({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={bulk.isPending}
+                disabled={bulkBusy}
                 onClick={cancelSelection}
               >
                 Batal
@@ -179,9 +262,12 @@ export function ReceivablesPanel({
           )}
         </div>
       )}
-      {selecting && items.length > 500 && (
+      {selecting && (
         <p className="text-xs text-muted-foreground">
-          Maksimal 500 piutang dapat dipilih dalam satu kali pelunasan.
+          Centang kotak di samping nama client untuk memilih seluruh piutangnya yang tampil.
+          {items.length > 500
+            ? " Maksimal 500 piutang dapat dipilih dalam satu kali pelunasan."
+            : ""}
         </p>
       )}
       {isError ? (
@@ -198,43 +284,122 @@ export function ReceivablesPanel({
         <div className="flex flex-col gap-5">
           {clientGroups.map(
             ({
-              clientId,
+              clientId: groupClientId,
               clientName,
               showroomName,
               count,
               total,
               workOrders,
-            }) => (
-              <SurfaceCard key={clientId ?? "no-client"} className="px-4">
-                <div className="flex items-start justify-between gap-3 border-b border-border py-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-base leading-tight font-bold">
-                      <ClientLink clientId={clientId}>
-                        {clientName || "Tanpa client"}
-                      </ClientLink>
-                    </p>
-                    {showroomName && (
-                      <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                        {showroomName}
-                      </p>
+            }) => {
+              const groupIds = workOrders.map((item) => item.id);
+              const selectedInGroup = groupIds.filter((id) =>
+                selectedIds.has(id),
+              ).length;
+              const allGroupSelected =
+                groupIds.length > 0 && selectedInGroup === groupIds.length;
+              const someGroupSelected =
+                selectedInGroup > 0 && !allGroupSelected;
+              const groupDisabled =
+                bulkBusy ||
+                (!allGroupSelected &&
+                  selectedInGroup === 0 &&
+                  selectedIds.size >= 500);
+              const groupLabel = clientName || "Tanpa client";
+              const groupKey = String(groupClientId ?? "no-client");
+              const isOpen = !collapsedGroups.has(groupKey);
+
+              return (
+                <SurfaceCard key={groupKey} className="px-4">
+                  <div
+                    className={cn(
+                      "flex items-center gap-3 py-4",
+                      isOpen && "border-b border-border",
                     )}
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {total !== null && (
-                      <p className="font-display text-xl leading-tight font-bold tabular-nums text-warning">
-                        {formatRupiah(total)}
-                      </p>
+                  >
+                    {selecting && (
+                      <Checkbox
+                        aria-label={`Pilih semua piutang ${groupLabel}`}
+                        checked={allGroupSelected}
+                        indeterminate={someGroupSelected}
+                        disabled={groupDisabled}
+                        onClick={(event) => event.stopPropagation()}
+                        onCheckedChange={() => {
+                          if (!groupDisabled) toggleGroup(groupIds);
+                        }}
+                      />
                     )}
-                    <p className="text-xs text-muted-foreground">
-                      {count} pekerjaan
-                    </p>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={isOpen}
+                      aria-controls={`receivables-group-${groupKey}`}
+                      aria-label={`${isOpen ? "Tutup" : "Buka"} daftar piutang ${groupLabel}`}
+                      onClick={() => toggleCollapsed(groupKey)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          (event.key === "Enter" || event.key === " ")
+                        ) {
+                          event.preventDefault();
+                          toggleCollapsed(groupKey);
+                        }
+                      }}
+                      className={cn(
+                        "flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-base leading-tight font-bold">
+                          {selecting ? (
+                            groupLabel
+                          ) : (
+                            <span
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <ClientLink clientId={groupClientId}>
+                                {groupLabel}
+                              </ClientLink>
+                            </span>
+                          )}
+                        </p>
+                        {showroomName && (
+                          <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                            {showroomName}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {!hideTotals && (
+                          <div className="text-right">
+                            {total !== null && (
+                              <p className="font-display text-xl leading-tight font-bold tabular-nums text-warning">
+                                {formatRupiah(total)}
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground">
+                              {count} pekerjaan
+                            </p>
+                          </div>
+                        )}
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={cn(
+                            "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                            isOpen && "rotate-180",
+                          )}
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="divide-y divide-border">
+                {isOpen && (
+                  <div
+                    id={`receivables-group-${groupKey}`}
+                    className="divide-y divide-border"
+                  >
                   {workOrders.map((item) => {
                     const checked = selectedIds.has(item.id);
                     const disabled =
-                      bulk.isPending || (!checked && selectedIds.size >= 500);
+                      bulkBusy || (!checked && selectedIds.size >= 500);
                     return (
                       <div
                         key={item.id}
@@ -244,7 +409,7 @@ export function ReceivablesPanel({
                         aria-disabled={selecting && disabled ? true : undefined}
                         aria-label={
                           selecting
-                            ? `Pilih piutang ${woClientTitle(item)}`
+                            ? `Pilih piutang ${[woClientTitle(item), item.plateNumber].filter(Boolean).join(" ")}`
                             : undefined
                         }
                         onClick={
@@ -337,6 +502,23 @@ export function ReceivablesPanel({
                               {formatRupiah(item.totalAmount)}
                             </span>
                           )}
+                          {canMarkHutang &&
+                            !selecting &&
+                            item.paymentStatus === "NA" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  markDebtMutation.reset();
+                                  setMarkingDebt(item);
+                                }}
+                              >
+                                <Clock3 data-icon="inline-start" />
+                                Jadikan piutang
+                              </Button>
+                            )}
                           {canSettle && !selecting && (
                             <Button
                               type="button"
@@ -356,9 +538,11 @@ export function ReceivablesPanel({
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </SurfaceCard>
-            ),
+              );
+            },
           )}
         </div>
       )}
@@ -368,29 +552,129 @@ export function ReceivablesPanel({
         isFetchingNextPage={isFetchingNextPage}
         isFetchNextPageError={isFetchNextPageError}
         fetchNextPage={fetchNextPage}
-        disabled={bulk.isPending}
+        disabled={bulkBusy}
         loadingLabel="Memuat piutang..."
       />
       {selecting && createPortal(
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-lg">
-          <div className="mx-auto flex max-w-md items-center gap-3">
+          <div className="mx-auto flex max-w-md items-center gap-2">
             <span className="min-w-0 flex-1 text-sm font-semibold">
               {selectedItems.length} dipilih
             </span>
-            <Button
-              type="button"
-              disabled={selectedItems.length === 0 || bulk.isPending}
-              onClick={() => {
-                bulk.reset();
-                setBulkOpen(true);
-              }}
-            >
-              Tandai lunas
-            </Button>
+            {canMarkHutang && selectedNaItems.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkBusy}
+                onClick={() => {
+                  bulkDebtMutation.reset();
+                  setBulkDebtOpen(true);
+                }}
+              >
+                Jadikan piutang
+              </Button>
+            )}
+            {canSettle && (
+              <Button
+                type="button"
+                disabled={selectedItems.length === 0 || bulkBusy}
+                onClick={() => {
+                  bulk.reset();
+                  setBulkOpen(true);
+                }}
+              >
+                Tandai lunas
+              </Button>
+            )}
           </div>
         </div>,
         document.body,
       )}
+
+      <BottomSheet
+        open={bulkDebtOpen}
+        onOpenChange={(open) => {
+          if (!bulkDebtMutation.isPending) setBulkDebtOpen(open);
+        }}
+        title="Ubah N/A ke piutang"
+        description={`${selectedNaItems.length} pekerjaan berstatus N/A dipilih`}
+        footer={
+          <Button
+            type="button"
+            size="lg"
+            disabled={bulkDebtMutation.isPending || selectedNaItems.length === 0}
+            onClick={() =>
+              bulkDebtMutation.mutate({
+                ids: selectedNaItems.map((item) => item.id),
+                paymentStatus: "HUTANG",
+                ...(branchId ? { branchId } : {}),
+              })
+            }
+          >
+            {bulkDebtMutation.isPending ? "Menyimpan..." : "Konfirmasi piutang"}
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Status pembayaran pekerjaan N/A yang dipilih akan diubah menjadi
+          Hutang.
+        </p>
+        {bulkDebtMutation.isError && (
+          <Alert variant="destructive" className="mt-3">
+            <AlertDescription>
+              {getApiErrorMessage(
+                bulkDebtMutation.error,
+                "Gagal mengubah status ke piutang.",
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+      </BottomSheet>
+      <BottomSheet
+        open={Boolean(markingDebt)}
+        onOpenChange={(open) => {
+          if (!open && !markDebtMutation.isPending) setMarkingDebt(null);
+        }}
+        title="Ubah ke piutang"
+        description={markingDebt ? woClientTitle(markingDebt) : undefined}
+        footer={
+          <Button
+            type="button"
+            size="lg"
+            disabled={markDebtMutation.isPending}
+            onClick={() => {
+              if (markingDebt) {
+                markDebtMutation.mutate({
+                  id: markingDebt.id,
+                  payload: { paymentStatus: "HUTANG" },
+                });
+              }
+            }}
+          >
+            {markDebtMutation.isPending ? "Menyimpan..." : "Konfirmasi piutang"}
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Status pembayaran akan diubah dari N/A menjadi Hutang.
+        </p>
+        {markingDebt?.totalAmount !== null &&
+          markingDebt?.totalAmount !== undefined && (
+            <p className="mt-3 font-display text-2xl font-bold">
+              {formatRupiah(markingDebt.totalAmount)}
+            </p>
+          )}
+        {markDebtMutation.isError && (
+          <Alert variant="destructive" className="mt-3">
+            <AlertDescription>
+              {getApiErrorMessage(
+                markDebtMutation.error,
+                "Gagal mengubah status ke piutang.",
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+      </BottomSheet>
 
       <BottomSheet
         open={bulkOpen}
@@ -405,7 +689,10 @@ export function ReceivablesPanel({
             size="lg"
             disabled={bulk.isPending || selectedItems.length === 0}
             onClick={() =>
-              branchId && bulk.mutate({ branchId, ids: selectedItems.map((item) => item.id) })
+              bulk.mutate({
+                ids: selectedItems.map((item) => item.id),
+                ...(branchId ? { branchId } : {}),
+              })
             }
           >
             {bulk.isPending ? "Menyimpan..." : "Konfirmasi lunas"}

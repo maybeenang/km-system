@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { AuditDetailSheet } from "@/components/audit-logs/audit-detail-sheet";
+import { formatDateTime } from "@/lib/format";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 
 export function AuditLogsPage() {
@@ -96,7 +97,7 @@ export function AuditLogsPage() {
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {log.userName ?? "Sistem"} · {log.createdAt}
+                    {log.userName ?? "Sistem"} · {formatDateTime(log.createdAt)} WIB
                   </p>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />

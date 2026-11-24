@@ -137,6 +137,11 @@ export async function listReceivables(
     branchIds: number[];
     canViewAll: boolean;
     canViewPrice: boolean;
+    startDate?: string;
+    endDate?: string;
+    paymentStatus?: "NA" | "HUTANG";
+    clientId?: number;
+    q?: string;
     cursor?: string;
     limit: number;
   },
@@ -145,11 +150,42 @@ export async function listReceivables(
     return { data: [], nextCursor: null, hasMore: false };
   const scope = [
     eq(workOrders.workStatus, "DONE"),
-    inArray(workOrders.paymentStatus, ["HUTANG", "NA"]),
+    params.paymentStatus
+      ? eq(workOrders.paymentStatus, params.paymentStatus)
+      : inArray(workOrders.paymentStatus, ["HUTANG", "NA"]),
   ];
   if (!params.canViewAll)
     scope.push(inArray(workOrders.branchId, params.branchIds));
   if (params.branchId) scope.push(eq(workOrders.branchId, params.branchId));
+  if (params.clientId) scope.push(eq(workOrders.clientId, params.clientId));
+  if (params.startDate || params.endDate) {
+    const compConds = [isNotNull(workOrders.completedAt)];
+    const createdConds = [isNull(workOrders.completedAt)];
+    if (params.startDate) {
+      const startUtc = wibDateStartUtc(params.startDate);
+      compConds.push(gte(workOrders.completedAt, startUtc));
+      createdConds.push(gte(workOrders.createdAt, startUtc));
+    }
+    if (params.endDate) {
+      const endUtc = wibDateEndExclusiveUtc(params.endDate);
+      compConds.push(lt(workOrders.completedAt, endUtc));
+      createdConds.push(lt(workOrders.createdAt, endUtc));
+    }
+    scope.push(or(and(...compConds), and(...createdConds))!);
+  }
+  const trimmedQ = params.q?.trim();
+  if (trimmedQ) {
+    const pattern = `%${trimmedQ}%`;
+    scope.push(
+      or(
+        ilike(clients.name, pattern),
+        ilike(clients.showroomName, pattern),
+        ilike(workOrders.plateNumber, pattern),
+        ilike(workOrders.vehicleInfo, pattern),
+        ilike(workOrders.description, pattern),
+      )!,
+    );
+  }
   const scoped = db
     .select({
       id: workOrders.id,
@@ -1043,11 +1079,12 @@ export async function bulkUpdatePayment(
   userId: number,
   allBranches: boolean,
   branchIds: number[],
-  branchId: number,
+  branchId?: number,
 ) {
   const uniqueIds = [...new Set(ids)];
   if (!uniqueIds.length) return false;
-  if (!allBranches && !branchIds.includes(branchId)) return false;
+  if (branchId !== undefined && !allBranches && !branchIds.includes(branchId))
+    return false;
 
   const today = jakartaTodayDate();
   const currentPeriod = today.slice(0, 7);
@@ -1071,8 +1108,10 @@ export async function bulkUpdatePayment(
       rows.some(
         (w) =>
           w.workStatus !== "DONE" ||
-          w.branchId !== branchId ||
-          w.closingId !== null,
+          (w.closingId !== null && paymentStatus !== "HUTANG") ||
+          (branchId !== undefined
+            ? w.branchId !== branchId
+            : !allBranches && !branchIds.includes(w.branchId)),
       )
     ) {
       return false;
@@ -1096,12 +1135,13 @@ export async function bulkUpdatePayment(
 
     const existingWoIds = new Set(existingIncomes.map((e) => e.workOrderId));
     if (paymentStatus === "LUNAS" && rows.some((w) => !existingWoIds.has(w.id))) {
+      const involvedBranchIds = [...new Set(rows.map((w) => w.branchId))];
       const [closed] = await tx
         .select({ id: monthlyClosings.id })
         .from(monthlyClosings)
         .where(
           and(
-            eq(monthlyClosings.branchId, branchId),
+            inArray(monthlyClosings.branchId, involvedBranchIds),
             eq(monthlyClosings.period, currentPeriod),
           ),
         )
@@ -1237,11 +1277,12 @@ export async function bulkSettleWorkOrders(
   userId: number,
   canViewAll: boolean,
   branchIds: number[],
-  branchId: number,
+  branchId?: number,
 ) {
   const uniqueIds = [...new Set(ids)];
   if (!uniqueIds.length) return false;
-  if (!canViewAll && !branchIds.includes(branchId)) return false;
+  if (branchId !== undefined && !canViewAll && !branchIds.includes(branchId))
+    return false;
 
   const today = jakartaTodayDate();
   const currentPeriod = today.slice(0, 7);
@@ -1266,18 +1307,21 @@ export async function bulkSettleWorkOrders(
         (w) =>
           w.workStatus !== "DONE" ||
           !["HUTANG", "NA"].includes(w.paymentStatus) ||
-          w.branchId !== branchId,
+          (branchId !== undefined
+            ? w.branchId !== branchId
+            : !canViewAll && !branchIds.includes(w.branchId)),
       )
     ) {
       return false;
     }
 
+    const involvedBranchIds = [...new Set(rows.map((w) => w.branchId))];
     const [closedPeriod] = await tx
       .select({ id: monthlyClosings.id })
       .from(monthlyClosings)
       .where(
         and(
-          eq(monthlyClosings.branchId, branchId),
+          inArray(monthlyClosings.branchId, involvedBranchIds),
           eq(monthlyClosings.period, currentPeriod),
         ),
       )

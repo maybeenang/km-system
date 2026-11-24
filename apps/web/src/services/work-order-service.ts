@@ -123,6 +123,11 @@ export const workOrderService = {
       .then((r) => r.data.data),
   receivables: (params: {
     branchId?: number;
+    startDate?: string;
+    endDate?: string;
+    paymentStatus?: "NA" | "HUTANG";
+    clientId?: number;
+    q?: string;
     cursor?: string;
     limit?: number;
   }) =>

@@ -1,4 +1,4 @@
-import { clientLabel } from "@/lib/format";
+import { clientLabel, formatRupiah } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,6 +10,7 @@ import {
   useBranchMembersQuery,
   useClientsInfiniteQuery,
 } from "@/hooks/use-clients";
+import { useAllBranchesQuery } from "@/hooks/use-branches";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -17,6 +18,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import type { ClientItem } from "@/services/client-service";
 import { Switch } from "@/components/ui/switch";
 import { FieldGroup } from "@/components/ui/field";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
 import {
   BottomSheet,
@@ -36,6 +38,10 @@ import { PhotoInput } from "@/components/work-orders/photo-input";
 import { CreateClientSheet } from "@/components/clients/create-client-sheet";
 import { AssigneeInput } from "@/components/work-orders/assignee-input";
 import { PaymentStatusInput } from "@/components/work-orders/payment-status-input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 
 const createWorkOrderSchema = z.object({
   branchId: z.coerce.number().int().positive("Cabang wajib dipilih"),
@@ -72,9 +78,10 @@ export function CreateWorkOrderSheet({
   const canStatusLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
   const userId = user ? Number(user.id ?? 0) : 0;
 
+  const { data: branches = [] } = useAllBranchesQuery();
+  const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
   const { data: clientPages } = useClientsInfiniteQuery({}, 100);
   const clients = clientPages?.pages.flatMap((p) => p.data) ?? [];
-  const { data: basePriceSetting } = useSettingByKeyQuery("base_price", activeBranchId, open && !!activeBranchId);
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
@@ -103,7 +110,14 @@ export function CreateWorkOrderSheet({
     },
   });
 
-  const effectiveBranchId = activeBranchId;
+  const watchedBranchId = form.watch("branchId");
+  const effectiveBranchId =
+    activeBranchId ?? (Number(watchedBranchId) > 0 ? Number(watchedBranchId) : undefined);
+  const { data: basePriceSetting } = useSettingByKeyQuery(
+    "base_price",
+    effectiveBranchId,
+    open && !!effectiveBranchId,
+  );
   const {
     data: members = [],
     isLoading: membersLoading,
@@ -114,13 +128,14 @@ export function CreateWorkOrderSheet({
 
   useEffect(() => {
     if (open) {
+      const initialBranch = activeBranchId ?? singleBranchId;
       form.reset({
+        branchId: initialBranch,
         plateNumber: "",
         vehicleInfo: "",
         description: "",
         assignedTo: "",
         paymentStatus: "NA",
-        ...(activeBranchId ? { branchId: activeBranchId } : {}),
       });
       setBeforeFile(null);
       setClientSearch("");
@@ -128,7 +143,7 @@ export function CreateWorkOrderSheet({
       setAfterPhotoError(null);
       setSelfReport(!canAssign);
     }
-  }, [open, form, activeBranchId, canAssign]);
+  }, [open, form, activeBranchId, singleBranchId, canAssign]);
 
   useEffect(() => {
     if (open && canViewPrice && basePriceSetting?.value && !form.getFieldState("totalAmount").isDirty)
@@ -232,6 +247,38 @@ export function CreateWorkOrderSheet({
               {getApiErrorMessage(mutation.error, "Gagal membuat work order.")}
             </AlertDescription>
           </Alert>
+        )}
+
+        {!activeBranchId && branches.length > 1 && (
+          <FormField
+            control={form.control}
+            name="branchId"
+            label="Cabang"
+            required
+            renderInput={({ field, isInvalid, id }) => (
+              <NativeSelect
+                id={id}
+                value={field.value ?? ""}
+                onChange={(event) => {
+                  field.onChange(
+                    event.target.value ? Number(event.target.value) : undefined,
+                  );
+                  form.setValue("assignedTo", "");
+                }}
+                onBlur={field.onBlur}
+                aria-invalid={isInvalid}
+              >
+                <NativeSelectOption value="" disabled>
+                  Pilih cabang
+                </NativeSelectOption>
+                {branches.map((branch) => (
+                  <NativeSelectOption key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          />
         )}
 
         <div className="space-y-2">
@@ -369,12 +416,21 @@ export function CreateWorkOrderSheet({
               control={form.control}
               name="totalAmount"
               label="Harga"
-              disabled={!canEditPrice}
-              type="number"
-              min={0}
-              inputMode="numeric"
               required
-              placeholder={String(basePriceSetting?.value ?? "200000")}
+              renderInput={({ field, isInvalid, id }) => (
+                <CurrencyInput
+                  id={id}
+                  value={field.value}
+                  onValueChange={(values) => field.onChange(values.floatValue)}
+                  onBlur={field.onBlur}
+                  getInputRef={field.ref}
+                  disabled={!canEditPrice}
+                  aria-invalid={isInvalid}
+                  placeholder={formatRupiah(
+                    Number(basePriceSetting?.value ?? 200000),
+                  )}
+                />
+              )}
             />
           )}
           {!isAssignFlow && (canStatusHutang || canStatusLunas) && (

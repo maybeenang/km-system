@@ -11,7 +11,7 @@ import {
   reassignWorkOrderSchema,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
-import { requireBranchQuery } from "../middlewares/branch-query";
+import { optionalBranchQuery } from "../middlewares/branch-query";
 import { getStorageProvider } from "../lib/storage";
 import { workOrders, userBranches, users } from "../db/schema";
 import { workOrderAccess } from "../lib/work-order-access";
@@ -87,10 +87,10 @@ function getWoUserFlags(user: JwtUserPayload) {
 
 woRoute.get(
   "/summary/me",
-  requireBranchQuery,
+  optionalBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive() }),
+    z.object({ branchId: z.coerce.number().int().positive().optional() }),
   ),
   async (c) => {
     const access = workOrderAccess(c.get("user"));
@@ -109,10 +109,10 @@ woRoute.get(
 woRoute.get(
   "/summary/dashboard",
   requirePermission(PERMISSIONS.REPORT_VIEW_PROFIT),
-  requireBranchQuery,
+  optionalBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive() }),
+    z.object({ branchId: z.coerce.number().int().positive().optional() }),
   ),
   async (c) => {
     const user = c.get("user");
@@ -135,7 +135,7 @@ woRoute.get(
 woRoute.get(
   "/receivables",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
-  requireBranchQuery,
+  optionalBranchQuery,
   zValidator("query", receivablesQuerySchema),
   async (c) => {
     const user = c.get("user");
@@ -156,10 +156,10 @@ woRoute.get(
 woRoute.get(
   "/receivables/summary",
   requirePermission(PERMISSIONS.EXP_VIEW_ALL),
-  requireBranchQuery,
+  optionalBranchQuery,
   zValidator(
     "query",
-    z.object({ branchId: z.coerce.number().int().positive() }),
+    z.object({ branchId: z.coerce.number().int().positive().optional() }),
   ),
   async (c) => {
     const user = c.get("user");
@@ -178,11 +178,11 @@ woRoute.get(
 
 woRoute.get(
   "/",
-  requireBranchQuery,
+  optionalBranchQuery,
   zValidator(
     "query",
     paginationQuerySchema.extend({
-      branchId: z.coerce.number().int().positive(),
+      branchId: z.coerce.number().int().positive().optional(),
       clientId: z.coerce.number().int().positive().optional(),
       workStatus: z
         .enum(["PENDING", "ASSIGNED", "DOING", "REJECTED", "DONE"])

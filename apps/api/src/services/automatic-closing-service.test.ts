@@ -35,9 +35,20 @@ afterEach(async () => {
 });
 
 describe("automatic monthly closing", () => {
-  it("closes without calculating or saving allocation even if an old configuration exists", async () => {
-    await pg.pglite.exec(
-      "INSERT INTO allocation_configs (branch_id, period, definition, updated_by) VALUES (1, '2026-01', 'invalid legacy config', 1)",
+  it("calculates and saves an allocation snapshot when a branch configuration exists", async () => {
+    const config = JSON.stringify({
+      columns: [
+        {
+          id: "rutin",
+          name: "Rutin",
+          expression: { type: "fixed", value: 150000 },
+        },
+      ],
+      pockets: [],
+    });
+    await pg.pglite.query(
+      "INSERT INTO allocation_configs (branch_id, period, definition, updated_by) VALUES (1, '2026-01', $1, 1)",
+      [config],
     );
     const preview = await closingPreview(pg.db, 1, "2026-01");
     expect(
@@ -54,7 +65,7 @@ describe("automatic monthly closing", () => {
           "SELECT count(*)::int AS n FROM allocation_snapshots",
         )
       ).rows[0].n,
-    ).toBe(0);
+    ).toBe(1);
   });
 
   it("rejects a closing if income details change after they are read even when the total stays equal", async () => {

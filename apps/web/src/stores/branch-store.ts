@@ -2,8 +2,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 type BranchState = {
-  selections: Record<number, number>;
-  select: (userId: number, branchId: number) => void;
+  selections: Record<number, number | "all">;
+  select: (userId: number, branchId: number | "all") => void;
 };
 
 // A blocked or full browser store must not prevent switching branches.

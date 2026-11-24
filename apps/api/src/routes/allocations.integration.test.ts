@@ -107,7 +107,7 @@ async function request(
 }
 
 describe("allocation API with live session and Postgres semantics", () => {
-  it("requires an authorized branch on all financial, job and location lists", async () => {
+  it("allows omitted branchId on multi-branch lists while enforcing strict branchId on allocations and scoping explicit branch queries", async () => {
     const access = await token();
     await grant(Object.values(PERMISSIONS));
     // This role does not have all-branch access; membership remains branch 1.
@@ -133,14 +133,24 @@ describe("allocation API with live session and Postgres semantics", () => {
     for (const path of paths) {
       const get = (suffix: string) =>
         fullApp.request(
-          `${path}${path.includes("?") ? "&" : "?"}${suffix}`,
+          `${path}${suffix ? `${path.includes("?") ? "&" : "?"}${suffix}` : ""}`,
           { headers: { Authorization: `Bearer ${access}` } },
           { __TEST_DB: pg.db, JWT_SECRET: secret },
         );
-      expect((await get("")).status, path).toBe(400);
+      expect((await get("")).status, path).toBe(200);
+      expect((await get("branchId=1")).status, path).toBe(200);
       expect((await get("branchId=2")).status, path).toBe(403);
       expect((await get("branchId=1&branchId=2")).status, path).toBe(400);
     }
+    expect(
+      (
+        await fullApp.request(
+          "/api/allocations?period=2026-01",
+          { headers: { Authorization: `Bearer ${access}` } },
+          { __TEST_DB: pg.db, JWT_SECRET: secret },
+        )
+      ).status,
+    ).toBe(400);
     expect(
       (
         await fullApp.request(

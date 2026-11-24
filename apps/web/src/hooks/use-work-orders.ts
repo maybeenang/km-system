@@ -55,13 +55,27 @@ export function useReceivablesSummary(branchId?: number, enabled = true) {
   });
 }
 
-export function useReceivablesInfiniteQuery(branchId?: number, limit = 20) {
+export type ReceivablesFilters = {
+  branchId?: number;
+  startDate?: string;
+  endDate?: string;
+  paymentStatus?: "NA" | "HUTANG";
+  clientId?: number;
+  q?: string;
+};
+
+export function useReceivablesInfiniteQuery(
+  filters: ReceivablesFilters,
+  limit = 20,
+  enabled = true,
+) {
   return useInfiniteQuery({
-    queryKey: ["work-orders", "receivables", branchId, limit],
+    queryKey: ["work-orders", "receivables", filters, limit],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      workOrderService.receivables({ branchId, cursor: pageParam, limit }),
+      workOrderService.receivables({ ...filters, cursor: pageParam, limit }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled,
   });
 }
 

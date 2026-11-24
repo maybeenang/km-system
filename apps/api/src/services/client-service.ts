@@ -37,7 +37,7 @@ export async function createClient(
   body: {
     name: string;
     showroomName?: string | null;
-    phone?: string | null;
+    phone: string;
     address?: string | null;
   },
 ) {

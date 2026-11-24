@@ -1,4 +1,4 @@
-import { formatPayload } from "@/lib/format";
+import { formatDateTime, formatPayload } from "@/lib/format";
 import type { AuditLogItem } from "@/services/audit-log-service";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { SurfaceCard } from "@/components/ui/surface-card";
@@ -31,7 +31,10 @@ export function AuditDetailSheet({ log, onClose }: AuditDetailSheetProps) {
               value={log.entityId !== null ? `#${log.entityId}` : "-"}
             />
             <InfoRow label="Oleh" value={log.userName ?? "Sistem"} />
-            <InfoRow label="Waktu" value={log.createdAt} />
+            <InfoRow
+              label="Waktu"
+              value={`${formatDateTime(log.createdAt)} WIB`}
+            />
           </SurfaceCard>
 
           {formattedPayload && (

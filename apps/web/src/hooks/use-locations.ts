@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { locationService } from "@/services/location-service";
 import { useAuthStore } from "@/stores/auth-store";
 
-export function useEmployeeLocations(branchId?: number) {
+export function useEmployeeLocations(branchId?: number, enabled = true) {
   const userId = useAuthStore((s) => s.user?.id);
   return useInfiniteQuery({
     queryKey: ["locations", "active", userId, branchId],
@@ -10,7 +10,7 @@ export function useEmployeeLocations(branchId?: number) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: 30_000,
-    enabled: userId !== undefined && branchId !== undefined,
+    enabled: userId !== undefined && enabled,
   });
 }
 

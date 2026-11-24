@@ -22,7 +22,7 @@ export const clientService = {
   create: (payload: {
     name: string;
     showroomName?: string | null;
-    phone?: string | null;
+    phone: string;
     address?: string | null;
   }) =>
     api

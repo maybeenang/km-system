@@ -16,18 +16,21 @@ import { CurrentPeriodOverview } from "@/components/expenses/current-period-over
 export function ClosingsPanel({
   branchId,
   branches,
+  showAllOption = false,
   onBranchChange,
 }: {
   branchId?: number;
   branches: Branch[];
+  showAllOption?: boolean;
   onBranchChange: (id: number | undefined) => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const closings = useClosings(branchId);
   const issues = useClosingIssues(branchId);
-  const branchName =
-    branches.find((branch) => branch.id === branchId)?.name ?? "Cabang";
+  const branchName = branchId
+    ? (branches.find((branch) => branch.id === branchId)?.name ?? "Cabang")
+    : "Semua cabang";
   return (
     <section className="flex flex-col gap-4">
       <CurrentPeriodOverview branchId={branchId} branchName={branchName} />
@@ -79,6 +82,9 @@ export function ClosingsPanel({
             )
           }
         >
+          {showAllOption && (
+            <NativeSelectOption value="">Semua cabang</NativeSelectOption>
+          )}
           {branches.map((branch) => (
             <NativeSelectOption key={branch.id} value={branch.id}>
               {branch.name}

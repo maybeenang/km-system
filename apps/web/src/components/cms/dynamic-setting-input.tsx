@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import {
   NativeSelect,
@@ -59,11 +60,12 @@ export function DynamicSettingInput({
 
   if (type === "number") {
     return (
-      <Input
+      <NumericInput
         id={id}
-        type="number"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        allowNegative
+        decimalScale={6}
+        onValueChange={(values) => onChange(values.value)}
         aria-invalid={isInvalid}
         placeholder={placeholder ?? "0"}
         disabled={disabled}

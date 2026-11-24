@@ -4,7 +4,10 @@ import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
 import { CreateWorkOrderSheet } from "./create-work-order-sheet";
 
-const fixture = vi.hoisted(() => ({ mutate: vi.fn() }));
+const fixture = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  branches: [{ id: 1, name: "Pusat" }],
+}));
 
 vi.mock("@/hooks/use-clients", () => ({
   useClientsInfiniteQuery: () => ({
@@ -19,6 +22,10 @@ vi.mock("@/hooks/use-clients", () => ({
 
 vi.mock("@/hooks/use-settings", () => ({
   useSettingByKeyQuery: () => ({ data: { value: "200000" } }),
+}));
+
+vi.mock("@/hooks/use-branches", () => ({
+  useAllBranchesQuery: () => ({ data: fixture.branches }),
 }));
 
 vi.mock("@/hooks/use-work-orders", () => ({

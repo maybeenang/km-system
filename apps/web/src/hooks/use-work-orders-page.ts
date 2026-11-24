@@ -89,7 +89,7 @@ export function useWorkOrdersPage() {
   const query = useWorkOrdersInfiniteQuery(
     queryFilters,
     20,
-    !!branchScope.branchId,
+    branchScope.hasBranches,
   );
   const accept = useAcceptWorkOrderMutation();
   const bulk = useBulkPaymentMutation(() => dispatch({ type: "cancel" }));
@@ -227,7 +227,13 @@ export function useWorkOrdersPage() {
       }),
     cancel: () => dispatch({ type: "cancel" }),
     submitBulk: (paymentStatus: "HUTANG" | "LUNAS") => {
-      if (branchScope.branchId) bulk.mutate({ branchId: branchScope.branchId, ids: selected.map((wo) => wo.id), paymentStatus });
+      if (branchScope.hasBranches) {
+        bulk.mutate({
+          ...(branchScope.branchId ? { branchId: branchScope.branchId } : {}),
+          ids: selected.map((wo) => wo.id),
+          paymentStatus,
+        });
+      }
     },
   };
 }

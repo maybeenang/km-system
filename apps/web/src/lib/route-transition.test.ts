@@ -8,7 +8,8 @@ describe("route-transition", () => {
     expect(getRouteDepth("/expenses")).toBe(0);
     expect(getRouteDepth("/settings")).toBe(1);
     expect(getRouteDepth("/work-orders/42")).toBe(1);
-    expect(getRouteDepth("/closings/7")).toBe(1);
+    expect(getRouteDepth("/closings")).toBe(1);
+    expect(getRouteDepth("/closings/7")).toBe(2);
     expect(getRouteDepth("/clients/10")).toBe(2);
     expect(getRouteDepth("/settings/branches")).toBe(2);
     expect(getRouteDepth("/settings/branches/3")).toBe(3);

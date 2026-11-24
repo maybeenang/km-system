@@ -396,6 +396,64 @@ describe("finance flow on migrated database", () => {
     ).toBe(1);
   });
 
+  it("supports receivables filters, search, and finance feed category/search across branches", async () => {
+    const access = await token();
+    const today = jakartaToday();
+    const otherClientId = (
+      await pg.pglite.query<{ id: number }>(
+        "INSERT INTO clients (name, showroom_name) VALUES ('Siti', 'Showroom Jaya') RETURNING id",
+      )
+    ).rows[0].id;
+    await pg.pglite.query(
+      `INSERT INTO work_orders (branch_id, client_id, created_by, assigned_to, plate_number, vehicle_info, total_amount, payment_status, work_status, completed_at)
+       VALUES (1, 1, $1, $1, 'B 111 AA', 'Beat', 150000, 'HUTANG', 'DONE', $2),
+              (1, $3, $1, $1, 'B 222 BB', 'Vario', 200000, 'NA', 'DONE', $2)`,
+      [userId, `${today}T05:00:00Z`, otherClientId],
+    );
+    await pg.pglite.query(
+      `INSERT INTO expenses (branch_id, created_by, type, title, category, amount, transaction_date)
+       VALUES (1, $1, 'EXPENSE', 'Beli Oli', 'Sparepart', 50000, $2),
+              (1, $1, 'INCOME', 'Tambal Ban', NULL, 25000, $2)`,
+      [userId, today],
+    );
+
+    const byStatusRes = await request(
+      "/api/work-orders/receivables?paymentStatus=NA",
+      access,
+    );
+    expect(byStatusRes.status).toBe(200);
+    const byStatus = (await byStatusRes.json()) as {
+      data: { clientId: number | null; workOrders: { plateNumber: string | null }[] }[];
+    };
+    expect(byStatus.data).toHaveLength(1);
+    expect(byStatus.data[0].clientId).toBe(otherClientId);
+
+    const byClientRes = await request(
+      `/api/work-orders/receivables?clientId=1&q=${encodeURIComponent("B 111")}`,
+      access,
+    );
+    expect(byClientRes.status).toBe(200);
+    const byClient = (await byClientRes.json()) as {
+      data: { workOrders: { plateNumber: string | null }[] }[];
+    };
+    expect(byClient.data).toHaveLength(1);
+    expect(byClient.data[0].workOrders[0].plateNumber).toBe("B 111 AA");
+
+    const feedByCategory = await request(
+      "/api/expenses/feed?type=EXPENSE&category=Sparepart&q=Oli",
+      access,
+    );
+    expect(feedByCategory.status).toBe(200);
+    const feedJson = (await feedByCategory.json()) as {
+      data: { title: string; category: string | null }[];
+    };
+    expect(feedJson.data).toHaveLength(1);
+    expect(feedJson.data[0]).toMatchObject({
+      title: "Beli Oli",
+      category: "Sparepart",
+    });
+  });
+
   it("keeps clientId and plateNumber required via API while supporting null DB rows in list, receivables, settle, and closings", async () => {
     const access = await token();
     expect(

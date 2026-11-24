@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   gte,
+  ilike,
   inArray,
   isNull,
   lt,
@@ -48,6 +49,8 @@ export async function listFinanceFeed(
     canViewPrice: boolean;
     branchId?: number;
     type?: "INCOME" | "EXPENSE";
+    category?: string;
+    q?: string;
     startDate?: string;
     endDate?: string;
     cursor?: string;
@@ -92,6 +95,14 @@ export async function listFinanceFeed(
   const woDateFilter = hasDateRange
     ? sql`AND ((${sql.join(woCompRange, sql` AND `)}) OR (${sql.join(woFallbackRange, sql` AND `)}))`
     : sql``;
+  const trimmedQ = params.q?.trim();
+  const qPattern = trimmedQ ? `%${trimmedQ}%` : undefined;
+  const expenseSearchFilter = qPattern
+    ? sql`AND (e.title ILIKE ${qPattern} OR coalesce(e.notes, '') ILIKE ${qPattern} OR coalesce(e.category, '') ILIKE ${qPattern} OR coalesce(c.name, '') ILIKE ${qPattern} OR coalesce(c.showroom_name, '') ILIKE ${qPattern} OR coalesce(w.plate_number, '') ILIKE ${qPattern} OR coalesce(w.vehicle_info, '') ILIKE ${qPattern})`
+    : sql``;
+  const woSearchFilter = qPattern
+    ? sql`AND (coalesce(c.name, '') ILIKE ${qPattern} OR coalesce(c.showroom_name, '') ILIKE ${qPattern} OR coalesce(w.plate_number, '') ILIKE ${qPattern} OR coalesce(w.vehicle_info, '') ILIKE ${qPattern} OR coalesce(w.description, '') ILIKE ${qPattern})`
+    : sql``;
 
   const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS "branchId", e.work_order_id AS "workOrderId",
     e.type AS type, NULL::text AS "paymentStatus", e.title AS title, e.amount::bigint AS amount, e.notes AS notes, e.category AS category,
@@ -102,7 +113,9 @@ export async function listFinanceFeed(
     FROM expenses e LEFT JOIN work_orders w ON w.id = e.work_order_id LEFT JOIN clients c ON c.id = w.client_id
     WHERE ${expenseScope} ${params.branchId ? sql`AND e.branch_id = ${params.branchId}` : sql``}
     ${params.type ? sql`AND e.type = ${params.type}` : sql``}
-    ${expenseDateFilter}`;
+    ${params.category ? sql`AND e.category = ${params.category}` : sql``}
+    ${expenseDateFilter}
+    ${expenseSearchFilter}`;
   const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS "branchId", w.id AS "workOrderId",
     'RECEIVABLE' AS type, w.payment_status AS "paymentStatus", '' AS title, ${params.canViewPrice ? sql`w.total_amount::bigint` : sql`NULL::bigint`} AS amount,
     NULL::text AS notes, NULL::text AS category, NULL::text AS "receiptKey", c.name AS "clientName", c.showroom_name AS "showroomName",
@@ -112,10 +125,12 @@ export async function listFinanceFeed(
     FROM work_orders w LEFT JOIN clients c ON c.id = w.client_id
     WHERE ${woScope} AND w.work_status = 'DONE' AND w.payment_status IN ('HUTANG', 'NA')
     ${params.branchId ? sql`AND w.branch_id = ${params.branchId}` : sql``}
-    ${woDateFilter}`;
-  const sources = params.type
-    ? expensesQuery
-    : sql`${expensesQuery} UNION ALL ${receivablesQuery}`;
+    ${woDateFilter}
+    ${woSearchFilter}`;
+  const sources =
+    params.type || params.category
+      ? expensesQuery
+      : sql`${expensesQuery} UNION ALL ${receivablesQuery}`;
   const [day, time, source, id] = params.cursor?.split("~") ?? [];
   const rows = await queryRows<FinanceFeedItem & { sortTime: string }>(
     db,
@@ -145,6 +160,8 @@ export async function listExpenses(
     limit: number;
     branchId?: number;
     type?: "INCOME" | "EXPENSE";
+    category?: string;
+    q?: string;
     startDate?: string;
     endDate?: string;
   },
@@ -159,6 +176,22 @@ export async function listExpenses(
   }
   if (params.branchId) conditions.push(eq(expenses.branchId, params.branchId));
   if (params.type) conditions.push(eq(expenses.type, params.type));
+  if (params.category) conditions.push(eq(expenses.category, params.category));
+  const trimmedQ = params.q?.trim();
+  if (trimmedQ) {
+    const pattern = `%${trimmedQ}%`;
+    conditions.push(
+      or(
+        ilike(expenses.title, pattern),
+        ilike(expenses.notes, pattern),
+        ilike(expenses.category, pattern),
+        ilike(clients.name, pattern),
+        ilike(clients.showroomName, pattern),
+        ilike(workOrders.plateNumber, pattern),
+        ilike(workOrders.vehicleInfo, pattern),
+      )!,
+    );
+  }
   const dateRange = expenseDateRangeCondition(params.startDate, params.endDate);
   if (dateRange) conditions.push(dateRange);
   if (params.cursor) conditions.push(lt(expenses.id, params.cursor));

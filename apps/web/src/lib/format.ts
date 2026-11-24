@@ -44,14 +44,39 @@ export function formatPayload(raw: string | null): string | null {
   }
 }
 
+/**
+ * Parses ISO-8601, Postgres (`YYYY-MM-DD HH:mm:ss(.ffffff)+00`), or legacy SQLite
+ * UTC timestamps into a valid `Date`, returning `null` if unparseable.
+ */
+export function parseTimestamp(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  let normalized = trimmed
+    .replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")
+    .replace(/(\.\d{3})\d+/, "$1");
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(normalized)) {
+    if (/[+-]\d{2}$/.test(normalized)) {
+      normalized = `${normalized}:00`;
+    } else if (/([+-]\d{2})(\d{2})$/.test(normalized)) {
+      normalized = normalized.replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+    } else if (!/(?:[Zz]|[+-]\d{2}:\d{2})$/.test(normalized)) {
+      normalized = `${normalized}Z`;
+    }
+  }
+
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function formatJakartaDate(date: Date): string {
   return date.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
 
 export function formatRecordedTime(value: string): string | null {
-  const timestamp = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return null;
+  const date = parseTimestamp(value);
+  if (!date) return null;
   return date.toLocaleTimeString("id-ID", {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
@@ -62,22 +87,37 @@ export function formatRecordedTime(value: string): string | null {
 export function formatPhotoTimestamp(
   value: string | undefined,
 ): string | undefined {
-  return value?.slice(11, 16);
+  if (!value) return undefined;
+  return formatRecordedTime(value) ?? value.slice(11, 16);
 }
 
 export function formatLocalDateTime(value: string): string {
-  return new Date(value).toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(value);
 }
 
-/** Formats an ISO / SQLite datetime string (`YYYY-MM-DD...`) as `Selasa, 17 Nov`. */
+/** Formats a date (`YYYY-MM-DD`) or timestamp in WIB as `Selasa, 17 Nov`. */
 export function formatDayLabel(value: string): string {
-  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+    });
+  }
+
+  const parsed = parseTimestamp(trimmed);
+  if (parsed) {
+    return parsed.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+    });
+  }
+
+  const [y, m, d] = trimmed.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return value;
   return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
     weekday: "long",
@@ -86,9 +126,29 @@ export function formatDayLabel(value: string): string {
   });
 }
 
-/** Formats an ISO / SQLite datetime string (`YYYY-MM-DD...`) as `17 Nov 2026`. */
+/** Formats a date (`YYYY-MM-DD`) or timestamp in WIB as `17 Nov 2026`. */
 export function formatDate(value: string): string {
-  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  const parsed = parseTimestamp(trimmed);
+  if (parsed) {
+    return parsed.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  const [y, m, d] = trimmed.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return value;
   return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
     day: "numeric",
@@ -97,11 +157,10 @@ export function formatDate(value: string): string {
   });
 }
 
-/** Formats an ISO / SQLite UTC timestamp in the workshop's local time. */
+/** Formats an ISO / Postgres / SQLite timestamp in WIB (`Asia/Jakarta`). */
 export function formatDateTime(value: string): string {
-  const timestamp = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return value;
+  const date = parseTimestamp(value);
+  if (!date) return value;
   return date.toLocaleString("id-ID", {
     timeZone: "Asia/Jakarta",
     day: "numeric",

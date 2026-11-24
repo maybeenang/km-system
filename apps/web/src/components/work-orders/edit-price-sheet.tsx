@@ -12,6 +12,7 @@ import {
   BottomSheetForm,
   BottomSheetSubmit,
 } from "@/components/ui/bottom-sheet";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
 
 const schema = z.object({
@@ -74,11 +75,17 @@ export function EditPriceSheet({
           control={form.control}
           name="price"
           label="Harga"
-          type="number"
-          min={0}
-          step={1}
-          inputMode="numeric"
           required
+          renderInput={({ field, isInvalid, id }) => (
+            <CurrencyInput
+              id={id}
+              value={field.value}
+              onValueChange={(values) => field.onChange(values.value)}
+              onBlur={field.onBlur}
+              getInputRef={field.ref}
+              aria-invalid={isInvalid}
+            />
+          )}
         />
         {mutation.isError && (
           <Alert variant="destructive">

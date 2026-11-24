@@ -16,6 +16,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { formatRupiah } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput, NumericInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
@@ -97,13 +98,12 @@ function ExpressionEditor({
         )}
       </NativeSelect>
       {value.type === "fixed" && (
-        <Input
+        <CurrencyInput
           aria-label="Nominal tetap"
-          type="number"
-          step="1"
+          allowNegative
           value={value.value}
-          onChange={(event) =>
-            onChange({ ...value, value: Number(event.target.value) })
+          onValueChange={(values) =>
+            onChange({ ...value, value: values.floatValue ?? 0 })
           }
         />
       )}
@@ -162,28 +162,24 @@ function ExpressionEditor({
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1 text-xs">
               Pembilang
-              <Input
+              <NumericInput
                 aria-label="Pembilang"
-                type="number"
-                step="1"
+                allowNegative
                 value={value.numerator}
-                onChange={(event) =>
-                  onChange({ ...value, numerator: Number(event.target.value) })
+                onValueChange={(values) =>
+                  onChange({ ...value, numerator: values.floatValue ?? 0 })
                 }
               />
             </label>
             <label className="space-y-1 text-xs">
               Penyebut
-              <Input
+              <NumericInput
                 aria-label="Penyebut"
-                type="number"
-                min="1"
-                step="1"
                 value={value.denominator}
-                onChange={(event) =>
+                onValueChange={(values) =>
                   onChange({
                     ...value,
-                    denominator: Number(event.target.value),
+                    denominator: values.floatValue ?? 0,
                   })
                 }
               />

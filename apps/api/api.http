@@ -124,7 +124,7 @@ Content-Type: application/json
 DELETE {{baseUrl}}/api/clients/1
 Authorization: Bearer {{token}}
 
-### Clients - Create
+### Clients - Create (name and phone required)
 POST {{baseUrl}}/api/clients
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -382,12 +382,12 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/branches/1/members
 Authorization: Bearer {{token}}
 
-### Expenses - List (optional Jakarta date range; exp-view_all; scoped by branch)
+### Expenses - List (optional Jakarta date range, category, search q; exp-view_all; omit branchId for all assigned branches)
 # Related work orders include clientName, showroomName, plateNumber, and vehicleInfo (nullable).
 GET {{baseUrl}}/api/expenses?branchId=1&startDate=2026-11-01&endDate=2026-11-30&limit=20
 Authorization: Bearer {{token}}
 
-### Finance feed - Transactions and completed unpaid work, ordered by Jakarta date; type filters show cash transactions only
+### Finance feed - Transactions and completed unpaid work, ordered by Jakarta date; supports optional type, category, q, and omit branchId for all branches
 GET {{baseUrl}}/api/expenses/feed?branchId=1&limit=20
 Authorization: Bearer {{token}}
 
@@ -431,7 +431,7 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/work-orders/receivables/summary?branchId=1
 Authorization: Bearer {{token}}
 
-### Receivables - Groups by client; items include completedAt (UTC, nullable); limit counts work orders, cursor is clientId:workOrderId; totals cover all scoped receivables
+### Receivables - Groups by client; supports optional startDate, endDate, paymentStatus (NA/HUTANG), clientId, q; omit branchId for all assigned branches
 GET {{baseUrl}}/api/work-orders/receivables?branchId=1&limit=10
 Authorization: Bearer {{token}}
 
@@ -507,7 +507,15 @@ Authorization: Bearer {{token}}
 ### Closings - Pending automatic closings and errors (scoped, paginated)
 GET {{baseUrl}}/api/closings/issues?branchId=1&limit=20
 Authorization: Bearer {{token}}
-### Ubah status pembayaran beberapa pekerjaan selesai yang belum ditutup
+### Allocations - Get editor configuration (cms-manage_access, single branchId required)
+GET {{baseUrl}}/api/allocations/editor?branchId=1
+Authorization: Bearer {{token}}
+
+### Allocations - Get monthly report (report-view_profit, single branchId & period required)
+GET {{baseUrl}}/api/allocations?branchId=1&period=2026-11
+Authorization: Bearer {{token}}
+
+### Ubah status pembayaran beberapa pekerjaan selesai yang belum ditutup (branchId opsional untuk multi-cabang)
 PATCH {{baseUrl}}/api/work-orders/bulk-payment
 Authorization: Bearer {{token}}
 Content-Type: application/json

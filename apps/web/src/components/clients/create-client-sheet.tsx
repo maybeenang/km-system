@@ -11,9 +11,9 @@ import { BottomSheet, BottomSheetForm, BottomSheetSubmit } from "@/components/ui
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const createClientSchema = z.object({
-  name: z.string().min(1, "Nama wajib diisi"),
+  name: z.string().trim().min(1, "Nama wajib diisi"),
   showroomName: z.string().optional(),
-  phone: z.string().optional(),
+  phone: z.string().trim().min(1, "Nomor HP wajib diisi"),
   address: z.string().optional(),
 });
 
@@ -66,7 +66,7 @@ export function CreateClientSheet({
               showroomName: v.showroomName?.trim()
                 ? v.showroomName.trim()
                 : null,
-              phone: v.phone?.trim() ? v.phone.trim() : null,
+              phone: v.phone.trim(),
               address: v.address?.trim() ? v.address.trim() : null,
             },
             {
@@ -104,6 +104,8 @@ export function CreateClientSheet({
             control={form.control}
             name="phone"
             label="Nomor HP"
+            type="tel"
+            required
             placeholder="081234567890"
           />
           <FormField

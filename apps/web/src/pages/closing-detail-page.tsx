@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { SurfaceCard } from "@/components/ui/surface-card";
 import { ClosingSummary } from "@/components/expenses/closing-summary";
 import { ClosingTransactions } from "@/components/expenses/closing-transactions";
+import { AllocationReport } from "@/components/expenses/allocation-report";
 
 export function ClosingDetailPage() {
   const { id } = useParams();
@@ -28,9 +29,9 @@ export function ClosingDetailPage() {
   const location = useLocation();
   const backTo =
     typeof location.state?.from === "string" &&
-    /^\/expenses(?:\?|$)/.test(location.state.from)
+    /^\/(closings|expenses)(?:\?|$)/.test(location.state.from)
       ? location.state.from
-      : "/expenses?tab=closings";
+      : "/closings";
   const query = useClosingDetail(canView ? closingId : undefined);
   const closing = query.data;
   if (!canView) return <Navigate to="/" replace />;
@@ -125,6 +126,10 @@ export function ClosingDetailPage() {
               totalIncome={closing.totalIncome}
               totalExpense={closing.totalExpense}
               netProfit={closing.netProfit}
+            />
+            <AllocationReport
+              branchId={closing.branchId}
+              period={closing.period}
             />
             {closing.paymentSummary && (
               <section className="flex flex-col gap-3">

@@ -14,6 +14,7 @@ import { KaryawanHomePage } from "./pages/karyawan-home-page";
 import { WorkOrdersPage } from "./pages/work-orders-page";
 import { WorkOrderDetailPage } from "./pages/work-order-detail-page";
 import { ExpensesPage } from "./pages/expenses-page";
+import { ClosingsPage } from "./pages/closings-page";
 import { ClosingDetailPage } from "./pages/closing-detail-page";
 import { ProfilePage } from "./pages/profile-page";
 import { ChangePasswordPage } from "./pages/change-password-page";
@@ -78,11 +79,13 @@ function ProtectedRoute({
 function FinanceRoute() {
   const tab = new URLSearchParams(useLocation().search).get("tab");
   const permissions =
-    tab === "closings"
+    tab === "allocation"
       ? [PERMISSIONS.REPORT_VIEW_PROFIT]
       : tab === "receivables"
         ? [PERMISSIONS.EXP_VIEW_ALL]
-        : [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.REPORT_VIEW_PROFIT];
+        : tab === "expenses"
+          ? [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.EXP_CREATE]
+          : [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.REPORT_VIEW_PROFIT, PERMISSIONS.EXP_CREATE];
   return (
     <ProtectedRoute anyOf={permissions}>
       <ExpensesPage />
@@ -144,6 +147,14 @@ export function App() {
             element={
               <ProtectedRoute anyOf={[PERMISSIONS.LOCATION_VIEW]}>
                 <LocationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/closings"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.REPORT_VIEW_PROFIT]}>
+                <ClosingsPage />
               </ProtectedRoute>
             }
           />

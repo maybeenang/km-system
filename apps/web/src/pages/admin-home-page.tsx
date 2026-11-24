@@ -36,6 +36,8 @@ export function AdminHomePage() {
   const {
     branches,
     branchId: selectedBranchId,
+    showAllOption,
+    hasBranches,
     setBranchId,
     isLoading: loadingBranches,
     isError: branchesError,
@@ -45,11 +47,11 @@ export function AdminHomePage() {
   const canViewReceivables = hasPermission(PERMISSIONS.EXP_VIEW_ALL);
   const receivables = useReceivablesSummary(
     selectedBranchId,
-    canViewReceivables && !!selectedBranchId,
+    canViewReceivables && hasBranches,
   );
   const { data: profit, isError: profitError } = useProfitQuery(
     selectedBranchId,
-    !!selectedBranchId,
+    hasBranches,
     {
       startDate: `${today.slice(0, 7)}-01`,
       endDate: today,
@@ -58,7 +60,7 @@ export function AdminHomePage() {
   const { data: rejectedPages } = useWorkOrdersInfiniteQuery(
     { branchId: selectedBranchId, workStatus: "REJECTED" },
     5,
-    !!selectedBranchId,
+    hasBranches,
   );
   const rejectedWos = rejectedPages?.pages.flatMap((p) => p.data) ?? [];
 
@@ -91,10 +93,17 @@ export function AdminHomePage() {
         {/* Branch Selector */}
         {branches.length > 1 && (
           <Tabs
-            value={selectedBranchId?.toString() ?? ""}
-            onValueChange={(value) => setBranchId(Number(value))}
+            value={selectedBranchId ? String(selectedBranchId) : "all"}
+            onValueChange={(value) =>
+              setBranchId(value === "all" ? undefined : Number(value))
+            }
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
+              {showAllOption && (
+                <TabsTrigger value="all" className="shrink-0 flex-none">
+                  Semua cabang
+                </TabsTrigger>
+              )}
               {branches.map((branch) => (
                 <TabsTrigger
                   key={branch.id}
@@ -201,7 +210,7 @@ export function AdminHomePage() {
           </section>
         )}
 
-        {selectedBranchId ? (
+        {hasBranches ? (
           <DashboardCharts branchId={selectedBranchId} />
         ) : (
           <p className="text-sm text-muted-foreground">
@@ -233,7 +242,7 @@ export function AdminHomePage() {
               icon={Lock}
               title="Tutup buku"
               description="Rekap & kunci periode bulanan"
-              onClick={() => navigate("/expenses?tab=closings")}
+              onClick={() => navigate("/closings")}
             />
             {hasPermission(PERMISSIONS.LOCATION_VIEW) && (
               <SettingsMenuItem

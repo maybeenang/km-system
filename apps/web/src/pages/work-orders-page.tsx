@@ -34,13 +34,24 @@ export function WorkOrdersPage() {
         </div>
         {model.branchScope.branches.length > 1 && (
           <Tabs
-            value={String(model.branchScope.branchId ?? "")}
+            value={
+              model.branchScope.branchId
+                ? String(model.branchScope.branchId)
+                : "all"
+            }
             onValueChange={(value) => {
-              model.branchScope.setBranchId(Number(value));
+              model.branchScope.setBranchId(
+                value === "all" ? undefined : Number(value),
+              );
               model.cancel();
             }}
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
+              {model.branchScope.showAllOption && (
+                <TabsTrigger value="all" className="shrink-0 flex-none">
+                  Semua cabang
+                </TabsTrigger>
+              )}
               {model.branchScope.branches.map((branch) => (
                 <TabsTrigger
                   key={branch.id}
@@ -53,7 +64,7 @@ export function WorkOrdersPage() {
             </TabsList>
           </Tabs>
         )}
-        {!model.branchScope.branchId && (
+        {!model.branchScope.hasBranches && (
           <p className="text-sm text-muted-foreground">
             {model.branchScope.isLoading
               ? "Memuat cabang..."
@@ -63,7 +74,7 @@ export function WorkOrdersPage() {
           </p>
         )}
         <WorkOrdersSearch model={model} />
-        {model.permissions.create && model.branchScope.branchId && (
+        {model.permissions.create && model.branchScope.hasBranches && (
           <Button
             type="button"
             size="lg"

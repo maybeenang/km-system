@@ -21,11 +21,13 @@ export function LocationsPage() {
   const {
     branchId,
     branches,
+    showAllOption,
+    hasBranches,
     setBranchId,
     isLoading: loadingBranches,
     isError: branchesError,
   } = useBranchScope();
-  const query = useEmployeeLocations(branchId);
+  const query = useEmployeeLocations(branchId, hasBranches);
   const employees = query.data?.pages.flatMap((page) => page.data) ?? [];
   const [selected, setSelected] = useState<EmployeeLocation | null>(null);
   const points = employees
@@ -53,13 +55,18 @@ export function LocationsPage() {
         </div>
         {branches.length > 1 && (
           <Tabs
-            value={branchId?.toString() ?? ""}
+            value={branchId ? String(branchId) : "all"}
             onValueChange={(value) => {
               setSelected(null);
-              setBranchId(Number(value));
+              setBranchId(value === "all" ? undefined : Number(value));
             }}
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
+              {showAllOption && (
+                <TabsTrigger value="all" className="shrink-0 flex-none">
+                  Semua cabang
+                </TabsTrigger>
+              )}
               {branches.map((branch) => (
                 <TabsTrigger
                   key={branch.id}
@@ -72,7 +79,7 @@ export function LocationsPage() {
             </TabsList>
           </Tabs>
         )}
-        {!branchId ? (
+        {!hasBranches ? (
           <p className="text-sm text-muted-foreground">
             {loadingBranches
               ? "Memuat cabang..."

@@ -42,6 +42,8 @@ export const expenseService = {
   feed: (params: {
     branchId?: number;
     type?: "INCOME" | "EXPENSE";
+    category?: string;
+    q?: string;
     cursor?: string;
     limit?: number;
     startDate?: string;
@@ -53,6 +55,8 @@ export const expenseService = {
   list: (params: {
     branchId?: number;
     type?: "INCOME" | "EXPENSE";
+    category?: string;
+    q?: string;
     cursor?: number;
     limit?: number;
     startDate?: string;

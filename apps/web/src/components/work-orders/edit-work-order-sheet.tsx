@@ -17,6 +17,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { formatRupiah } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { FormField } from "@/components/ui/form-field";
 import {
   BottomSheet,
@@ -217,10 +218,19 @@ export function EditWorkOrderSheet({
                       ? "Harga"
                       : "Harga (hanya owner/admin dapat mengubah)"
                   }
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  disabled={!canEditPrice}
+                  renderInput={({ field, isInvalid, id }) => (
+                    <CurrencyInput
+                      id={id}
+                      value={field.value}
+                      onValueChange={(values) =>
+                        field.onChange(values.floatValue)
+                      }
+                      onBlur={field.onBlur}
+                      getInputRef={field.ref}
+                      disabled={!canEditPrice}
+                      aria-invalid={isInvalid}
+                    />
+                  )}
                 />
               )}
               {wo.workStatus === "DONE" &&

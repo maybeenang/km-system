@@ -14,6 +14,7 @@ import auditLogsRoutes from "./routes/audit-logs";
 import attendancesRoutes from "./routes/attendances";
 import locationsRoutes from "./routes/locations";
 import closingsRoutes from "./routes/closings";
+import allocationRoutes from "./routes/allocations";
 import filesRoutes from "./routes/files";
 import type { AppEnv } from "./types/env";
 
@@ -73,6 +74,7 @@ app.route("/api/audit-logs", auditLogsRoutes);
 app.route("/api/attendances", attendancesRoutes);
 app.route("/api/locations", locationsRoutes);
 app.route("/api/closings", closingsRoutes);
+app.route("/api/allocations", allocationRoutes);
 app.route("/api/files", filesRoutes);
 
 app.onError((err, c) => {

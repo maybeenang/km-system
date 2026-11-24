@@ -1,7 +1,14 @@
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { buildPaginatedResponse } from "@bengkel/shared";
+import { buildPaginatedResponse, type AllocationConfiguration } from "@bengkel/shared";
 import { queryFirst, queryRows, type AppDb } from "../db/client";
-import { auditLogs, branches, expenses, monthlyClosings } from "../db/schema";
+import {
+  allocationSnapshots,
+  auditLogs,
+  branches,
+  expenses,
+  monthlyClosings,
+} from "../db/schema";
+import { calculatePeriod, getAllocationInputs } from "./allocation-service";
 
 const closingIncomeQuery = (branchId: number, period: string) =>
   sql`SELECT coalesce(json_agg(json_build_array(id, day, amount))::text, '[]') AS value FROM (
@@ -213,19 +220,36 @@ export async function closeMonthlyPeriod(
   },
 ) {
   const { branchId, period, userId, expected } = params;
-  const [incomeRows, jobRows] = await Promise.all([
+  const [incomeRows, jobRows, allocation] = await Promise.all([
     queryFirst<{ value: string }>(db, closingIncomeQuery(branchId, period)),
     queryFirst<{ value: string }>(db, closingJobsQuery(branchId, period)),
+    getAllocationInputs(db, branchId, period),
   ]);
+  const allocationResult = allocation.definition
+    ? JSON.stringify(
+        calculatePeriod(
+          period,
+          JSON.parse(allocation.definition) as AllocationConfiguration,
+          allocation.income,
+          allocation.jobs,
+          `${period}-31`,
+        ),
+      )
+    : null;
 
   return db.transaction(async (tx) => {
-    const [liveIncome, liveJobs] = await Promise.all([
+    const [liveIncome, liveJobs, liveAllocation] = await Promise.all([
       queryFirst<{ value: string }>(tx, closingIncomeQuery(branchId, period)),
       queryFirst<{ value: string }>(tx, closingJobsQuery(branchId, period)),
+      getAllocationInputs(tx, branchId, period),
     ]);
     if (
       (liveIncome?.value ?? "[]") !== (incomeRows?.value ?? "[]") ||
-      (liveJobs?.value ?? "[]") !== (jobRows?.value ?? "[]")
+      (liveJobs?.value ?? "[]") !== (jobRows?.value ?? "[]") ||
+      liveAllocation.definition !== allocation.definition ||
+      liveAllocation.revisionFingerprint !== allocation.revisionFingerprint ||
+      liveAllocation.income !== allocation.income ||
+      liveAllocation.jobs !== allocation.jobs
     ) {
       return null;
     }
@@ -262,6 +286,17 @@ export async function closeMonthlyPeriod(
         closedBy: userId,
       })
       .returning();
+
+    if (allocation.definition && allocationResult) {
+      await tx.insert(allocationSnapshots).values({
+        closingId: closing.id,
+        definition: allocation.definition,
+        result: allocationResult,
+        configId: allocation.configId,
+        configPeriod: allocation.configPeriod,
+        configRevision: allocation.configRevision,
+      });
+    }
 
     await tx.execute(
       sql`UPDATE work_orders SET closing_payment_status = payment_status, closing_id = ${closing.id}

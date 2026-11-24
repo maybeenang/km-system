@@ -8,6 +8,7 @@ import {
 import { MemoryRouter, Route, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTransitionRoutes } from "./page-transition-routes";
+import { clearScrollPositions } from "@/lib/scroll-restoration";
 
 function NavHarness() {
   const navigate = useNavigate();
@@ -35,7 +36,13 @@ function NavHarness() {
 }
 
 beforeEach(() => {
+  clearScrollPositions();
   vi.stubGlobal("scrollTo", vi.fn());
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    writable: true,
+    value: 0,
+  });
   delete document.documentElement.dataset.navTransition;
 });
 
@@ -120,5 +127,21 @@ describe("PageTransitionRoutes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Push Detail" }));
     expect(screen.getByText("Detail View")).toBeTruthy();
     expect(startViewTransition).not.toHaveBeenCalled();
+  });
+
+  it("saves and restores scroll position when navigating to detail and back", () => {
+    render(
+      <MemoryRouter initialEntries={["/work-orders"]}>
+        <NavHarness />
+      </MemoryRouter>,
+    );
+
+    window.scrollY = 420;
+    fireEvent.click(screen.getByRole("button", { name: "Push Detail" }));
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+
+    window.scrollY = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 420);
   });
 });
