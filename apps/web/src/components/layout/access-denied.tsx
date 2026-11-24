@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { LockKeyhole } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,9 +10,12 @@ export function AccessDenied() {
   return (
     <main className="min-h-screen bg-background px-5 pt-6 pb-10">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
-          Akses ditolak
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
+            Akses ditolak
+          </h1>
+          <PageRefreshButton />
+        </div>
         <Alert>
           <LockKeyhole />
           <AlertTitle>Halaman tidak dapat diakses</AlertTitle>

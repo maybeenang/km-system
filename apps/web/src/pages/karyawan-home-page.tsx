@@ -1,7 +1,16 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { getInitials } from "@/lib/format";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, LogIn, LogOut, MapPin, Pause, Play, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  LogIn,
+  LogOut,
+  MapPin,
+  Pause,
+  Play,
+  Plus,
+} from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatDate, formatRupiah } from "@/lib/format";
@@ -111,14 +120,17 @@ export function KaryawanHomePage() {
               {user.name}
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/profile")}
-            aria-label="Profil"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold text-primary cursor-pointer"
-          >
-            {getInitials(user.name)}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <PageRefreshButton />
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              aria-label="Profil"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold text-primary cursor-pointer"
+            >
+              {getInitials(user.name)}
+            </button>
+          </div>
         </header>
         {branchScope.branches.length > 1 && (
           <Tabs
@@ -295,7 +307,12 @@ export function KaryawanHomePage() {
         </SurfaceCard>
 
         {canCreate && branchScope.branchId && (
-          <Button type="button" size="lg" className="w-full" onClick={() => setCreateOpen(true)}>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => setCreateOpen(true)}
+          >
             <Plus />
             Tambah pekerjaan
           </Button>
@@ -402,7 +419,11 @@ export function KaryawanHomePage() {
 
       <BottomNav />
 
-      <CreateWorkOrderSheet open={createOpen} onOpenChange={setCreateOpen} branchId={branchScope.branchId} />
+      <CreateWorkOrderSheet
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        branchId={branchScope.branchId}
+      />
 
       <RejectWorkOrderSheet
         workOrder={rejectingWo}

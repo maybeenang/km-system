@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
@@ -45,10 +46,10 @@ export function ExpensesPage() {
   const tabParam = params.get("tab");
   const activeTab =
     tabParam === "receivables" && canViewList
-        ? "receivables"
-        : tabParam === "closings" && canViewProfit
-          ? "closings"
-          : "transactions";
+      ? "receivables"
+      : tabParam === "closings" && canViewProfit
+        ? "closings"
+        : "transactions";
   const typeFilter: FinanceTypeFilter =
     typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : "ALL";
   const [showCreate, setShowCreate] = useState(false);
@@ -81,7 +82,17 @@ export function ExpensesPage() {
   if (!selectedBranchId)
     return (
       <div className="min-h-screen bg-background p-5 pb-28 text-sm text-muted-foreground">
-        {loadingBranches ? "Memuat cabang..." : branchesError ? "Gagal memuat cabang." : "Tidak ada cabang yang tersedia untuk akun ini."}
+        <div className="mx-auto mb-5 flex w-full max-w-md items-center justify-between gap-3">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
+            Keuangan
+          </h1>
+          <PageRefreshButton />
+        </div>
+        {loadingBranches
+          ? "Memuat cabang..."
+          : branchesError
+            ? "Gagal memuat cabang."
+            : "Tidak ada cabang yang tersedia untuk akun ini."}
         <BottomNav />
       </div>
     );
@@ -93,31 +104,34 @@ export function ExpensesPage() {
           <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
             Keuangan
           </h1>
-          {activeTab === "transactions" && (
-            <Button
-              type="button"
-              variant="inverse"
-              size="icon-filter"
-              className="relative"
-              aria-label={
-                activeFilterCount > 0
-                  ? `Filter transaksi, ${activeFilterCount} filter aktif`
-                  : "Filter transaksi"
-              }
-              onClick={() => setShowFilter(true)}
-            >
-              <SlidersHorizontal />
-              {activeFilterCount > 0 && (
-                <Badge
-                  variant="filter-count"
-                  className="absolute -top-1 -right-1"
-                  aria-hidden="true"
-                >
-                  {activeFilterCount}
-                </Badge>
-              )}
-            </Button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            <PageRefreshButton />
+            {activeTab === "transactions" && (
+              <Button
+                type="button"
+                variant="inverse"
+                size="icon-filter"
+                className="relative"
+                aria-label={
+                  activeFilterCount > 0
+                    ? `Filter transaksi, ${activeFilterCount} filter aktif`
+                    : "Filter transaksi"
+                }
+                onClick={() => setShowFilter(true)}
+              >
+                <SlidersHorizontal />
+                {activeFilterCount > 0 && (
+                  <Badge
+                    variant="filter-count"
+                    className="absolute -top-1 -right-1"
+                    aria-hidden="true"
+                  >
+                    {activeFilterCount}
+                  </Badge>
+                )}
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Branch selector */}

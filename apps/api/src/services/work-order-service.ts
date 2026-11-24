@@ -145,6 +145,7 @@ export async function listReceivables(
       vehicleInfo: workOrders.vehicleInfo,
       paymentStatus: workOrders.paymentStatus,
       closingId: workOrders.closingId,
+      completedAt: workOrders.completedAt,
       totalAmount: workOrders.totalAmount,
       groupKey: sql<number>`coalesce(${workOrders.clientId}, 0)`.as("group_key"),
       groupCount:
@@ -200,6 +201,7 @@ export async function listReceivables(
       vehicleInfo: row.vehicleInfo,
       paymentStatus: row.paymentStatus as "NA" | "HUTANG",
       closingId: row.closingId,
+      completedAt: row.completedAt,
       totalAmount: params.canViewPrice ? row.totalAmount : null,
     });
   }

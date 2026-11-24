@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import {
   getInitials,
   formatDate,
@@ -74,14 +75,17 @@ export function AdminHomePage() {
               {user.name}
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/profile")}
-            aria-label="Profil"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold text-primary cursor-pointer"
-          >
-            {getInitials(user.name)}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <PageRefreshButton />
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              aria-label="Profil"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold text-primary cursor-pointer"
+            >
+              {getInitials(user.name)}
+            </button>
+          </div>
         </header>
 
         {/* Branch Selector */}

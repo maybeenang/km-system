@@ -1,5 +1,15 @@
 # PROGRESS.md — bengkel-erp
 
+## Tanggal dan waktu Piutang — 24 November 2026
+
+- Perubahan tanggal Piutang dan posisi ikon refresh telah di-commit bersama.
+
+- Endpoint daftar Piutang mengembalikan `completedAt` untuk setiap pekerjaan melalui tipe bersama; item Piutang menampilkan tanggal dan waktu selesai dalam WIB ketika tersedia, bersama status tutup buku. Typecheck shared, API, dan web serta build web produksi lulus; Hono CLI membaca routes. API Worker versi `5cef6365-7d3a-4186-8ac4-24636dd297d7` dan web Pages `bf62636a.km-web-7o4.pages.dev` telah dideploy; health API dan asset/service worker pada domain produksi terverifikasi. Tampilan dan respons Piutang terautentikasi belum diuji langsung.
+
+## Penempatan tombol refresh — 24 November 2026
+
+- Tombol refresh diubah menjadi ikon tanpa label visual dan ditempatkan di sisi kanan header halaman yang sudah ada, termasuk halaman dengan filter atau profil; tidak lagi menambah baris di atas halaman. Status tarik dan refresh tetap tersedia, termasuk label aksesibilitas pada tombol. Typecheck dan build web lulus; sudah dideploy ke Pages produksi, tetapi tampilan belum diuji di browser.
+
 ## Akses localhost dan pembaruan PWA — 24 November 2026
 
 - Implementasi refresh data, localhost, dan pembaruan PWA telah di-commit bersama.

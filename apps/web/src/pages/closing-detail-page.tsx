@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import {
   Navigate,
@@ -60,6 +61,7 @@ export function ClosingDetailPage() {
             <ArrowLeft />
           </Button>
           <h1 className="text-lg font-bold">Buku ditutup</h1>
+          <PageRefreshButton className="absolute right-0" />
         </header>
         {query.isLoading && closingId && (
           <p className="py-8 text-center text-sm text-muted-foreground">

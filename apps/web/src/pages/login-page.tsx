@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -71,6 +72,7 @@ export function LoginPage() {
           <span className="text-lg font-bold tracking-tight text-foreground">
             KM-System
           </span>
+          <PageRefreshButton className="ml-auto" />
         </div>
 
         {/* Heading */}

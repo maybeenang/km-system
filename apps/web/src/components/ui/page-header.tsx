@@ -3,6 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 
 type PageHeaderProps = {
   title: string;
@@ -28,7 +29,10 @@ export function PageHeader({
 
   return (
     <header
-      className={cn("relative flex h-12 items-center justify-center", className)}
+      className={cn(
+        "relative flex h-12 items-center justify-center",
+        className,
+      )}
     >
       <Button
         type="button"
@@ -40,7 +44,10 @@ export function PageHeader({
       >
         <ChevronLeft className="h-5 w-5" />
       </Button>
-      <h1 className="text-base font-bold tracking-tight text-foreground">{title}</h1>
+      <h1 className="text-base font-bold tracking-tight text-foreground">
+        {title}
+      </h1>
+      <PageRefreshButton className="absolute right-0" />
     </header>
   );
 }

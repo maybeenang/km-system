@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { useState } from "react";
 import { ChevronRight, MapPin } from "lucide-react";
 import type { EmployeeLocation } from "@bengkel/shared";
@@ -44,13 +45,19 @@ export function LocationsPage() {
   return (
     <main className="min-h-screen bg-background px-5 pt-6 pb-28">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
-          Pantau lokasi
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
+            Pantau lokasi
+          </h1>
+          <PageRefreshButton />
+        </div>
         {branches.length > 1 && (
           <Tabs
             value={branchId?.toString() ?? ""}
-            onValueChange={(value) => { setSelected(null); setBranchId(Number(value)); }}
+            onValueChange={(value) => {
+              setSelected(null);
+              setBranchId(Number(value));
+            }}
           >
             <TabsList className="max-w-full justify-start overflow-x-auto">
               {branches.map((branch) => (

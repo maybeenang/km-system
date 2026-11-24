@@ -37,7 +37,7 @@ import { useOnlineStatus } from "./hooks/use-online-status";
 import { usePwaInstall } from "./hooks/use-pwa-install";
 import { OfflineNotice } from "./components/layout/offline-notice";
 import { PwaInstallGate } from "./components/layout/pwa-install-gate";
-import { PageRefresh } from "./components/layout/page-refresh";
+import { PageRefreshProvider } from "./components/layout/page-refresh";
 
 function HomeDispatcher() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -126,148 +126,149 @@ export function App() {
         </div>
       )}
       <LocationTracker />
-      <PageRefresh />
-      <PageTransitionRoutes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <HomeDispatcher />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/expenses" element={<FinanceRoute />} />
-        <Route
-          path="/locations"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.LOCATION_VIEW]}>
-              <LocationsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/closings/:id"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.REPORT_VIEW_PROFIT]}>
-              <ClosingDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/work-orders"
-          element={
-            <ProtectedRoute>
-              <WorkOrdersPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/clients"
-          element={
-            <ProtectedRoute>
-              <ClientsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/clients/:id"
-          element={
-            <ProtectedRoute>
-              <ClientDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/work-orders/:id"
-          element={
-            <ProtectedRoute>
-              <WorkOrderDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/change-password"
-          element={
-            <ProtectedRoute>
-              <ChangePasswordPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/cms"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <CmsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/branches"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <BranchesPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/users"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <UsersPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/branches/:id"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <BranchDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/roles"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <RolesPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/permissions"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <PermissionsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/audit-logs"
-          element={
-            <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
-              <AuditLogsPage />
-            </ProtectedRoute>
-          }
-        />
-      </PageTransitionRoutes>
+      <PageRefreshProvider>
+        <PageTransitionRoutes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <HomeDispatcher />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/expenses" element={<FinanceRoute />} />
+          <Route
+            path="/locations"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.LOCATION_VIEW]}>
+                <LocationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/closings/:id"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.REPORT_VIEW_PROFIT]}>
+                <ClosingDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/work-orders"
+            element={
+              <ProtectedRoute>
+                <WorkOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/clients"
+            element={
+              <ProtectedRoute>
+                <ClientsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/clients/:id"
+            element={
+              <ProtectedRoute>
+                <ClientDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/work-orders/:id"
+            element={
+              <ProtectedRoute>
+                <WorkOrderDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/change-password"
+            element={
+              <ProtectedRoute>
+                <ChangePasswordPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <SettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/cms"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <CmsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/branches"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <BranchesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/users"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <UsersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/branches/:id"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <BranchDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/roles"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <RolesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/permissions"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <PermissionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/audit-logs"
+            element={
+              <ProtectedRoute anyOf={[PERMISSIONS.CMS_MANAGE_ACCESS]}>
+                <AuditLogsPage />
+              </ProtectedRoute>
+            }
+          />
+        </PageTransitionRoutes>
+      </PageRefreshProvider>
     </BrowserRouter>
   );
 }

@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkOrdersPage } from "@/hooks/use-work-orders-page";
@@ -25,9 +26,12 @@ export function WorkOrdersPage() {
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
       <div className="mx-auto w-full max-w-md space-y-4">
-        <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
-          Semua pekerjaan
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-[34px] leading-none font-bold tracking-tight text-foreground">
+            Semua pekerjaan
+          </h1>
+          <PageRefreshButton />
+        </div>
         {model.branchScope.branches.length > 1 && (
           <Tabs
             value={String(model.branchScope.branchId ?? "")}

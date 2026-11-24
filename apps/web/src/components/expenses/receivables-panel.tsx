@@ -10,7 +10,7 @@ import {
   useReceivablesSummary,
 } from "@/hooks/use-work-orders";
 import { useAuthStore } from "@/stores/auth-store";
-import { formatRupiah } from "@/lib/format";
+import { formatDateTime, formatRupiah } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import { mergeClientGroups } from "@/lib/receivables";
@@ -320,6 +320,11 @@ export function ReceivablesPanel({
                           <div>
                             <PaymentStatusBadge status={item.paymentStatus} />
                           </div>
+                          {item.completedAt && (
+                            <p className="text-xs text-muted-foreground">
+                              Selesai {formatDateTime(item.completedAt)} WIB
+                            </p>
+                          )}
                           {item.closingId !== null && (
                             <p className="text-xs text-muted-foreground">
                               Periode pekerjaan sudah ditutup

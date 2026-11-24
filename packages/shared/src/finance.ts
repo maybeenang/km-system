@@ -23,6 +23,7 @@ export type ReceivableItem = {
   vehicleInfo: string | null;
   paymentStatus: "NA" | "HUTANG";
   closingId: number | null;
+  completedAt: string | null;
   totalAmount: number | null;
 };
 

@@ -1,3 +1,4 @@
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { formatPhotoTimestamp } from "@/lib/format";
 import { useState } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
@@ -69,6 +70,7 @@ export function WorkOrderDetailPage() {
             <ArrowLeft />
           </Button>
           <h1 className="text-lg font-bold">Detail pekerjaan</h1>
+          <PageRefreshButton className="absolute right-0" />
         </header>
         {query.isLoading && (
           <p className="py-8 text-center text-sm text-muted-foreground">
@@ -169,8 +171,15 @@ export function WorkOrderDetailPage() {
                   </Button>
                 )}
               {wo.workStatus === "DONE" &&
-                (hasPermission(PERMISSIONS.WO_STATUS_HUTANG) || hasPermission(PERMISSIONS.WO_STATUS_LUNAS)) && (
-                  <Button type="button" variant="outline" onClick={() => setEditingPayment(true)}>Koreksi status pembayaran</Button>
+                (hasPermission(PERMISSIONS.WO_STATUS_HUTANG) ||
+                  hasPermission(PERMISSIONS.WO_STATUS_LUNAS)) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setEditingPayment(true)}
+                  >
+                    Koreksi status pembayaran
+                  </Button>
                 )}
             </SurfaceCard>
             <SurfaceCard className="divide-y divide-border px-4">
@@ -250,7 +259,10 @@ export function WorkOrderDetailPage() {
               workOrder={editingPrice ? wo : null}
               onClose={() => setEditingPrice(false)}
             />
-            <EditPaymentSheet workOrder={editingPayment ? wo : null} onClose={() => setEditingPayment(false)} />
+            <EditPaymentSheet
+              workOrder={editingPayment ? wo : null}
+              onClose={() => setEditingPayment(false)}
+            />
             <ReassignWorkOrderSheet
               workOrder={reassigning ? wo : null}
               onClose={() => setReassigning(false)}

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useOnlineStatus } from "@/hooks/use-online-status";
@@ -10,8 +18,16 @@ const PULL_THRESHOLD = 70;
 const EXCLUDED_TARGETS =
   "[role='dialog'], [data-slot='bottom-sheet-body'], .leaflet-container, form, input, textarea, select, [contenteditable='true']";
 
+type RefreshContextValue = {
+  refresh: () => Promise<void>;
+  refreshing: boolean;
+  online: boolean;
+  failed: boolean;
+};
+const RefreshContext = createContext<RefreshContextValue | null>(null);
+
 /** Refreshes server data without reloading the document or discarding form state. */
-export function PageRefresh() {
+export function PageRefreshProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const online = useOnlineStatus();
   const [refreshing, setRefreshing] = useState(false);
@@ -110,39 +126,58 @@ export function PageRefresh() {
     };
   }, [refresh]);
 
+  const status = refreshing
+    ? "Memperbarui data..."
+    : pullDistance >= PULL_THRESHOLD
+      ? "Lepaskan untuk memperbarui"
+      : pullDistance > 0
+        ? "Tarik untuk memperbarui"
+        : failed
+          ? "Gagal memperbarui data"
+          : !online
+            ? "Tidak ada koneksi"
+            : "";
+
   return (
-    <div className="mx-auto flex w-full max-w-md items-center justify-end gap-2 px-5 pt-2">
-      <span
-        className="text-xs text-muted-foreground"
+    <RefreshContext.Provider value={{ refresh, refreshing, online, failed }}>
+      {children}
+      <div
         role="status"
         aria-live="polite"
+        className={cn(
+          "pointer-events-none fixed inset-x-0 top-3 z-50 mx-auto w-fit rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-card shadow-lg",
+          !status && "sr-only",
+        )}
       >
-        {refreshing
-          ? "Memperbarui data..."
-          : pullDistance >= PULL_THRESHOLD
-            ? "Lepaskan untuk memperbarui"
-            : pullDistance > 0
-              ? "Tarik untuk memperbarui"
-              : failed
-                ? "Gagal memperbarui data"
-                : !online
-                  ? "Tidak ada koneksi"
-                  : ""}
-      </span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        aria-label="Perbarui data halaman"
-        disabled={!online || refreshing}
-        onClick={() => void refresh()}
-      >
-        <RefreshCw
-          data-icon="inline-start"
-          className={cn(refreshing && "animate-spin")}
-        />
-        Perbarui
-      </Button>
-    </div>
+        {status}
+      </div>
+    </RefreshContext.Provider>
+  );
+}
+
+export function PageRefreshButton({ className }: { className?: string }) {
+  const context = useContext(RefreshContext);
+  if (!context) return null;
+  const { refresh, refreshing, online, failed } = context;
+  const label = !online
+    ? "Tidak ada koneksi"
+    : failed
+      ? "Gagal memperbarui data, coba lagi"
+      : refreshing
+        ? "Memperbarui data"
+        : "Perbarui data halaman";
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="outline"
+      className={className}
+      aria-label={label}
+      title={label}
+      disabled={!online || refreshing}
+      onClick={() => void refresh()}
+    >
+      <RefreshCw className={cn(refreshing && "animate-spin")} />
+    </Button>
   );
 }

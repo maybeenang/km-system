@@ -419,7 +419,7 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/work-orders/receivables/summary?branchId=1
 Authorization: Bearer {{token}}
 
-### Receivables - Groups by client; limit counts work orders, cursor is clientId:workOrderId; totals cover all scoped receivables
+### Receivables - Groups by client; items include completedAt (UTC, nullable); limit counts work orders, cursor is clientId:workOrderId; totals cover all scoped receivables
 GET {{baseUrl}}/api/work-orders/receivables?branchId=1&limit=10
 Authorization: Bearer {{token}}
 
