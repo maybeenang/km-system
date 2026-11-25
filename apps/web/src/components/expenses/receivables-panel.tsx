@@ -83,7 +83,7 @@ export function ReceivablesPanel({
   const [selected, setSelected] = useState<ReceivableItem | null>(null);
   const [markingDebt, setMarkingDebt] = useState<ReceivableItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
     () => new Set(),
   );
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -120,7 +120,7 @@ export function ReceivablesPanel({
 
   useEffect(() => {
     setSelectedIds(new Set());
-    setCollapsedGroups(new Set());
+    setExpandedGroups(new Set());
     setBulkOpen(false);
     setBulkDebtOpen(false);
     onSelectingChange(false);
@@ -160,8 +160,8 @@ export function ReceivablesPanel({
       return next;
     });
 
-  const toggleCollapsed = (groupKey: string) =>
-    setCollapsedGroups((previous) => {
+  const toggleExpanded = (groupKey: string) =>
+    setExpandedGroups((previous) => {
       const next = new Set(previous);
       if (next.has(groupKey)) next.delete(groupKey);
       else next.add(groupKey);
@@ -306,7 +306,7 @@ export function ReceivablesPanel({
                   selectedIds.size >= 500);
               const groupLabel = clientName || "Tanpa client";
               const groupKey = String(groupClientId ?? "no-client");
-              const isOpen = !collapsedGroups.has(groupKey);
+              const isOpen = expandedGroups.has(groupKey);
 
               return (
                 <SurfaceCard key={groupKey} className="px-4">
@@ -334,14 +334,14 @@ export function ReceivablesPanel({
                       aria-expanded={isOpen}
                       aria-controls={`receivables-group-${groupKey}`}
                       aria-label={`${isOpen ? "Tutup" : "Buka"} daftar piutang ${groupLabel}`}
-                      onClick={() => toggleCollapsed(groupKey)}
+                      onClick={() => toggleExpanded(groupKey)}
                       onKeyDown={(event) => {
                         if (
                           event.target === event.currentTarget &&
                           (event.key === "Enter" || event.key === " ")
                         ) {
                           event.preventDefault();
-                          toggleCollapsed(groupKey);
+                          toggleExpanded(groupKey);
                         }
                       }}
                       className={cn(

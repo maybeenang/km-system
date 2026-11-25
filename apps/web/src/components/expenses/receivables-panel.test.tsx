@@ -148,37 +148,38 @@ describe("ReceivablesPanel", () => {
       name: "Pilih semua piutang Budi",
     });
     const accordionButton = screen.getByRole("button", {
-      name: "Tutup daftar piutang Budi",
+      name: "Buka daftar piutang Budi",
     });
 
-    expect(accordionButton.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("B 101 AA")).toBeTruthy();
-
-    // Clicking the header container toggles the accordion without selecting items
-    fireEvent.click(accordionButton);
+    // Starts collapsed by default.
     expect(accordionButton.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("B 101 AA")).toBeNull();
-    expect(screen.getByText("0 piutang dipilih")).toBeTruthy();
 
-    // Clicking the checkbox while collapsed selects all client work orders without expanding the accordion
+    // Clicking the checkbox while collapsed selects all client work orders without expanding the accordion.
     fireEvent.click(clientCheckbox);
     expect(clientCheckbox.getAttribute("aria-checked")).toBe("true");
     expect(accordionButton.getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByText("2 piutang dipilih")).toBeTruthy();
 
-    // Clicking header container expands the accordion again while preserving selection
+    // Clicking the header container expands the accordion while preserving selection.
     fireEvent.click(accordionButton);
     expect(accordionButton.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("B 101 AA")).toBeTruthy();
 
-    // Unchecking one child sets client checkbox to mixed/indeterminate
+    // Unchecking one child sets client checkbox to mixed/indeterminate.
     fireEvent.click(
       screen.getByRole("checkbox", { name: /Pilih piutang.*B 101 AA/ }),
     );
     expect(clientCheckbox.getAttribute("aria-checked")).toBe("mixed");
     expect(screen.getByText("1 piutang dipilih")).toBeTruthy();
 
-    // Re-checking group selects all items of that client
+    // Collapsing again hides child items without losing selection.
+    fireEvent.click(accordionButton);
+    expect(accordionButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("B 101 AA")).toBeNull();
+    expect(screen.getByText("1 piutang dipilih")).toBeTruthy();
+
+    // Re-checking group selects all items of that client.
     fireEvent.click(clientCheckbox);
     expect(clientCheckbox.getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("2 piutang dipilih")).toBeTruthy();
@@ -190,7 +191,7 @@ describe("ReceivablesPanel", () => {
     expect(screen.getByText("3 piutang dipilih")).toBeTruthy();
   });
 
-  it("supports accordion collapse and expand in normal mode and hides totals when hideTotals is true", () => {
+  it("supports accordion expand and collapse in normal mode and hides totals when hideTotals is true", () => {
     render(
       <MemoryRouter>
         <ReceivablesPanel
@@ -207,15 +208,18 @@ describe("ReceivablesPanel", () => {
     expect(screen.getByRole("link", { name: "Budi" })).toBeTruthy();
 
     const accordionButton = screen.getByRole("button", {
-      name: "Tutup daftar piutang Budi",
+      name: "Buka daftar piutang Budi",
     });
-    fireEvent.click(accordionButton);
     expect(accordionButton.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("B 101 AA")).toBeNull();
 
     fireEvent.click(accordionButton);
     expect(accordionButton.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("B 101 AA")).toBeTruthy();
+
+    fireEvent.click(accordionButton);
+    expect(accordionButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("B 101 AA")).toBeNull();
   });
 
   it("allows converting an N/A item to HUTANG individually", () => {
@@ -225,6 +229,9 @@ describe("ReceivablesPanel", () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Buka daftar piutang Budi" }),
+    );
     const markDebtButtons = screen.getAllByRole("button", {
       name: "Jadikan piutang",
     });

@@ -1,5 +1,11 @@
 # PROGRESS.md — bengkel-erp
 
+## Nonaktifkan caching Hyperdrive produksi & default accordion Piutang tertutup — 25 November 2026
+
+- **Hyperdrive `bengkel-pg-prod` (`fb629b98e3a74c34a041281503c18d0f`)**: menonaktifkan query caching (`caching.disabled = true`) agar hasil `SELECT` setelah operasi `INSERT`/`UPDATE`/`DELETE` langsung konsisten tanpa delay TTL cache (berlaku langsung di produksi tanpa perlu deploy ulang Worker; `GET https://km-api.maybeenang.dev/api/health` -> `HTTP/2 200`, `permissionsCount: 15`).
+- **Accordion Piutang default tertutup**: mengubah `ReceivablesPanel` (`apps/web/src/components/expenses/receivables-panel.tsx` & `receivables-panel.test.tsx`) dari state `collapsedGroups` ke `expandedGroups` sehingga daftar piutang per client dimulai dalam kondisi tertutup (dan kembali tertutup saat filter/cabang berubah).
+- **Verifikasi web**: `tsc -p apps/web/tsconfig.json --noEmit` lulus (`0` error) dan Vitest `@bengkel/web` (**14 files / 40 tests**) lulus. Perubahan `ReceivablesPanel` masih di working tree lokal (belum di-commit/deploy ke Cloudflare Pages).
+
 ## Sinkronisasi data, bukti pembayaran, edit/hapus foto, default hutang, PWA absensi & gate check-in — 25 November 2026
 
 - **Sinkronisasi data & hapus WO beserta pemasukan**: `deleteWorkOrder` (`apps/api/src/services/work-order-service.ts`) kini menghapus transaksi `INCOME` terkait dalam satu transaksi database (termasuk transaksi pemasukan yang sudah memiliki `closingId`), sementara WO yang sudah masuk tutup buku (`closingId IS NOT NULL`) tetap terkunci. Di frontend (`apps/web/src/hooks/use-work-orders.ts`, `use-clients.ts`, `use-branches.ts`, `use-users.ts`, `use-settings.ts`, `use-expenses.ts`), cache item/daftar diperbarui/dihapus seketika dan invalidasi query di-`await` sebelum sheet ditutup; `EditWorkOrderSheet` menutup `WoDetailSheet` / menavigasi keluar dari `WorkOrderDetailPage` saat WO dihapus.
