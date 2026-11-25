@@ -1,5 +1,10 @@
 # PROGRESS.md — bengkel-erp
 
+## Workflow CI/CD GitHub Actions ke Cloudflare produksi — 25 November 2026
+
+- Menambahkan [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) yang otomatis berjalan saat push ke branch `main` (atau manual lewat `workflow_dispatch`).
+- Alur pipeline: install `pnpm@12.15.0` & Node 24 (`--frozen-lockfile`), jalankan gate typecheck (`@bengkel/shared`, `@bengkel/api`, `@bengkel/web`) dan Vitest (`@bengkel/api`, `@bengkel/web`), validasi `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID`, deploy API Worker `bengkel-api-prod` (`--env production --keep-vars`, tanpa menjalankan migrasi DB otomatis), build `@bengkel/web` (`VITE_API_URL=https://km-api.maybeenang.dev`) dan deploy ke Cloudflare Pages `km-web`, lalu verifikasi live endpoint `https://km-api.maybeenang.dev/api/health` dan `https://km-web.maybeenang.dev/`.
+
 ## Nonaktifkan caching Hyperdrive produksi & default accordion Piutang tertutup — 25 November 2026
 
 - **Hyperdrive `bengkel-pg-prod` (`fb629b98e3a74c34a041281503c18d0f`)**: menonaktifkan query caching (`caching.disabled = true`) agar hasil `SELECT` setelah operasi `INSERT`/`UPDATE`/`DELETE` langsung konsisten tanpa delay TTL cache (berlaku langsung di produksi tanpa perlu deploy ulang Worker; `GET https://km-api.maybeenang.dev/api/health` -> `HTTP/2 200`, `permissionsCount: 15`).
