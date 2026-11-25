@@ -4,7 +4,7 @@
 
 - **Hyperdrive `bengkel-pg-prod` (`fb629b98e3a74c34a041281503c18d0f`)**: menonaktifkan query caching (`caching.disabled = true`) agar hasil `SELECT` setelah operasi `INSERT`/`UPDATE`/`DELETE` langsung konsisten tanpa delay TTL cache (berlaku langsung di produksi tanpa perlu deploy ulang Worker; `GET https://km-api.maybeenang.dev/api/health` -> `HTTP/2 200`, `permissionsCount: 15`).
 - **Accordion Piutang default tertutup**: mengubah `ReceivablesPanel` (`apps/web/src/components/expenses/receivables-panel.tsx` & `receivables-panel.test.tsx`) dari state `collapsedGroups` ke `expandedGroups` sehingga daftar piutang per client dimulai dalam kondisi tertutup (dan kembali tertutup saat filter/cabang berubah).
-- **Verifikasi web**: `tsc -p apps/web/tsconfig.json --noEmit` lulus (`0` error) dan Vitest `@bengkel/web` (**14 files / 40 tests**) lulus. Perubahan `ReceivablesPanel` masih di working tree lokal (belum di-commit/deploy ke Cloudflare Pages).
+- **Verifikasi & Deployment Produksi (`574fb8d`)**: `tsc -p apps/web/tsconfig.json --noEmit` lulus (`0` error) dan Vitest `@bengkel/web` (**14 files / 40 tests**) lulus. Build produksi `apps/web` (`VITE_API_URL=https://km-api.maybeenang.dev`, `tsc -b && vite build`) dipublikasikan ke Cloudflare Pages `km-web` (`https://e6bd4c88.km-web-7o4.pages.dev`, domain `https://km-web.maybeenang.dev/` -> `HTTP/2 200`, `GET https://km-api.maybeenang.dev/api/health` -> `HTTP/2 200` dengan `permissionsCount: 15`).
 
 ## Sinkronisasi data, bukti pembayaran, edit/hapus foto, default hutang, PWA absensi & gate check-in — 25 November 2026
 
