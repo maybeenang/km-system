@@ -114,10 +114,14 @@ export const expenseService = {
   uploadReceipt: (id: number, photo: File) => {
     const form = new FormData();
     form.append("photo", photo);
-    return api.post(`/api/expenses/${id}/receipt`, form, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    return api
+      .post<{ data: { receiptKey: string } }>(`/api/expenses/${id}/receipt`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data.data);
   },
+  deleteReceipt: (id: number) =>
+    api.delete<{ ok: true }>(`/api/expenses/${id}/receipt`).then((r) => r.data),
   getProfit: (
     branchId?: number,
     range: { startDate?: string; endDate?: string } = {},

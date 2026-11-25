@@ -39,7 +39,7 @@ export function ExpenseOnlyFilterSheet({
   const { data: categoriesSetting } = useSettingByKeyQuery(
     "expense_categories",
     branchId,
-    open,
+    open && branchId !== undefined,
   );
   const categories = Array.isArray(categoriesSetting?.value)
     ? categoriesSetting.value.filter(

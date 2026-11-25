@@ -104,7 +104,7 @@ export async function listFinanceFeed(
     ? sql`AND (coalesce(c.name, '') ILIKE ${qPattern} OR coalesce(c.showroom_name, '') ILIKE ${qPattern} OR coalesce(w.plate_number, '') ILIKE ${qPattern} OR coalesce(w.vehicle_info, '') ILIKE ${qPattern} OR coalesce(w.description, '') ILIKE ${qPattern})`
     : sql``;
 
-  const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS "branchId", e.work_order_id AS "workOrderId",
+  const expensesQuery = sql`SELECT e.id AS id, 'expense' AS source, e.branch_id AS "branchId", e.work_order_id AS "workOrderId", e.closing_id AS "closingId",
     e.type AS type, NULL::text AS "paymentStatus", e.title AS title, e.amount::bigint AS amount, e.notes AS notes, e.category AS category,
     e.receipt_key AS "receiptKey", c.name AS "clientName", c.showroom_name AS "showroomName", w.plate_number AS "plateNumber",
     w.vehicle_info AS "vehicleInfo", e.created_at AS "createdAt",
@@ -116,7 +116,7 @@ export async function listFinanceFeed(
     ${params.category ? sql`AND e.category = ${params.category}` : sql``}
     ${expenseDateFilter}
     ${expenseSearchFilter}`;
-  const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS "branchId", w.id AS "workOrderId",
+  const receivablesQuery = sql`SELECT w.id AS id, 'receivable' AS source, w.branch_id AS "branchId", w.id AS "workOrderId", w.closing_id AS "closingId",
     'RECEIVABLE' AS type, w.payment_status AS "paymentStatus", '' AS title, ${params.canViewPrice ? sql`w.total_amount::bigint` : sql`NULL::bigint`} AS amount,
     NULL::text AS notes, NULL::text AS category, NULL::text AS "receiptKey", c.name AS "clientName", c.showroom_name AS "showroomName",
     w.plate_number AS "plateNumber", w.vehicle_info AS "vehicleInfo", coalesce(w.completed_at, w.created_at) AS "createdAt",

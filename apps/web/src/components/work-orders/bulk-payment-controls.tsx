@@ -9,6 +9,7 @@ import type { WorkOrdersPageModel } from "@/hooks/use-work-orders-page";
 type Props = { model: WorkOrdersPageModel };
 export function BulkSelectionControls({ model }: Props) {
   if (
+    !model.permissions.bulkPayment ||
     (!model.permissions.hutang && !model.permissions.lunas) ||
     (!model.state.selecting && !model.hasWorkOrders)
   )

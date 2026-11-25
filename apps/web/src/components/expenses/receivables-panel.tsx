@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Check, ChevronDown, Clock3 } from "lucide-react";
 import { PERMISSIONS, type ReceivableItem } from "@bengkel/shared";
 import {
-  useBulkPaymentMutation,
+  useBulkMarkReceivablesHutangMutation,
   useBulkSettleMutation,
   useReceivablesInfiniteQuery,
   useSettleWorkOrderMutation,
@@ -97,7 +97,7 @@ export function ReceivablesPanel({
     setSelectedIds(new Set());
     onSelectingChange(false);
   });
-  const bulkDebtMutation = useBulkPaymentMutation(() => {
+  const bulkDebtMutation = useBulkMarkReceivablesHutangMutation(() => {
     setBulkDebtOpen(false);
     setSelectedIds(new Set());
     onSelectingChange(false);
@@ -606,7 +606,6 @@ export function ReceivablesPanel({
             onClick={() =>
               bulkDebtMutation.mutate({
                 ids: selectedNaItems.map((item) => item.id),
-                paymentStatus: "HUTANG",
                 ...(branchId ? { branchId } : {}),
               })
             }

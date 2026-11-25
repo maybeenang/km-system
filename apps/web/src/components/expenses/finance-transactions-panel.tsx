@@ -1,4 +1,5 @@
 import { ArrowDownLeft, CalendarDays, ChevronDown, Plus } from "lucide-react";
+import type { FinanceFeedItem } from "@bengkel/shared";
 import type { Branch } from "@/services/branch-service";
 import { useFinanceFeedQuery, useProfitQuery } from "@/hooks/use-expenses";
 import { useReceivablesSummary } from "@/hooks/use-work-orders";
@@ -33,7 +34,7 @@ type Props = {
   onShowClosedPeriods: () => void;
   onShowCreate: () => void;
   onShowCreateIncome: () => void;
-  onReceipt: (key: string | null) => void;
+  onReceipt: (item: FinanceFeedItem) => void;
 };
 
 export function FinanceTransactionsPanel({
@@ -185,6 +186,7 @@ export function FinanceTransactionsPanel({
                 hasBranchAllocation &&
                 !hideTotals,
             )}
+            canEditReceipt={canCreate}
             onReceipt={onReceipt}
           />
 

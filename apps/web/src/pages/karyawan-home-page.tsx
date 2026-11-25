@@ -14,6 +14,8 @@ import {
 import { PERMISSIONS } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatDate, formatRupiah } from "@/lib/format";
+import { requestCurrentPosition } from "@/lib/geolocation";
+import { locationService } from "@/services/location-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBranchScope } from "@/hooks/use-branch-scope";
 import { useLocationTrackingStore } from "@/stores/location-tracking-store";
@@ -47,9 +49,15 @@ import type { WorkOrderItem } from "@/services/work-order-service";
 export function KaryawanHomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const canCreate = useAuthStore((s) => s.hasPermission(PERMISSIONS.WO_CREATE));
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canCreate = hasPermission(PERMISSIONS.WO_CREATE);
+  const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
   const branchScope = useBranchScope();
   const trackingState = useLocationTrackingStore((s) => s.state);
+  const setTrackingState = useLocationTrackingStore((s) => s.setState);
+  const setGestureInFlight = useLocationTrackingStore(
+    (s) => s.setGestureInFlight,
+  );
   const { data: attendance } = useAttendanceMeQuery();
   const checkInMutation = useCheckInMutation();
   const pauseMutation = usePauseMutation();
@@ -108,6 +116,71 @@ export function KaryawanHomePage() {
   if (!user) return null;
 
   const status = attendance?.status ?? "CHECKED_OUT";
+  const isAttendancePending =
+    checkInMutation.isPending ||
+    pauseMutation.isPending ||
+    checkOutMutation.isPending;
+  const mustCheckInToCreate = !canAssign && status !== "CHECKED_IN";
+
+  const resetAttendanceErrors = () => {
+    checkInMutation.reset();
+    pauseMutation.reset();
+    checkOutMutation.reset();
+  };
+
+  const handleCheckIn = () => {
+    resetAttendanceErrors();
+    setTrackingState("requesting");
+    setGestureInFlight(true);
+    const locationPromise = requestCurrentPosition();
+    const checkInPromise = checkInMutation.mutateAsync();
+    checkInPromise.catch(() => {});
+    void locationPromise
+      .then(async (geo) => {
+        if (!geo.ok) {
+          setTrackingState(geo.reason);
+          return;
+        }
+        try {
+          await checkInPromise;
+          if (!navigator.onLine) {
+            setTrackingState("error");
+            return;
+          }
+          await locationService.record(geo.lat, geo.lng);
+          setTrackingState(
+            document.visibilityState === "visible" ? "active" : "hidden",
+          );
+        } catch {
+          setTrackingState("error");
+        }
+      })
+      .finally(() => {
+        setGestureInFlight(false);
+      });
+  };
+
+  const handleRetryLocation = () => {
+    setTrackingState("requesting");
+    setGestureInFlight(true);
+    void requestCurrentPosition()
+      .then(async (geo) => {
+        if (!geo.ok) {
+          setTrackingState(geo.reason);
+          return;
+        }
+        if (!navigator.onLine) {
+          setTrackingState("error");
+          return;
+        }
+        await locationService.record(geo.lat, geo.lng);
+        setTrackingState(
+          document.visibilityState === "visible" ? "active" : "hidden",
+        );
+      })
+      .catch(() => setTrackingState("error"))
+      .finally(() => setGestureInFlight(false));
+  };
 
   return (
     <div className="min-h-screen bg-background px-5 pt-6 pb-28">
@@ -212,8 +285,8 @@ export function KaryawanHomePage() {
               type="button"
               size="lg"
               className="w-full"
-              disabled={checkInMutation.isPending || !user.branchIds.length}
-              onClick={() => checkInMutation.mutate()}
+              disabled={isAttendancePending || !user.branchIds.length}
+              onClick={handleCheckIn}
             >
               <LogIn className="h-5 w-5" />
               <span>
@@ -229,18 +302,21 @@ export function KaryawanHomePage() {
                 variant="outline"
                 size="lg"
                 className="flex-1"
-                disabled={pauseMutation.isPending}
-                onClick={() => pauseMutation.mutate()}
+                disabled={isAttendancePending}
+                onClick={() => {
+                  resetAttendanceErrors();
+                  pauseMutation.mutate();
+                }}
               >
                 {status === "PAUSED" ? (
                   <>
                     <Play className="h-4 w-4" />
-                    <span>Lanjut</span>
+                    <span>{pauseMutation.isPending ? "Memproses..." : "Lanjut"}</span>
                   </>
                 ) : (
                   <>
                     <Pause className="h-4 w-4" />
-                    <span>Jeda</span>
+                    <span>{pauseMutation.isPending ? "Memproses..." : "Jeda"}</span>
                   </>
                 )}
               </Button>
@@ -249,11 +325,16 @@ export function KaryawanHomePage() {
                 variant="inverse"
                 size="lg"
                 className="flex-1"
-                disabled={checkOutMutation.isPending}
-                onClick={() => checkOutMutation.mutate()}
+                disabled={isAttendancePending}
+                onClick={() => {
+                  resetAttendanceErrors();
+                  checkOutMutation.mutate();
+                }}
               >
                 <LogOut className="h-4 w-4" />
-                <span>Check-out</span>
+                <span>
+                  {checkOutMutation.isPending ? "Memproses..." : "Check-out"}
+                </span>
               </Button>
             </div>
           )}
@@ -281,41 +362,67 @@ export function KaryawanHomePage() {
 
           <div
             className={cn(
-              "flex items-center gap-2 text-xs text-muted-foreground",
+              "flex items-center justify-between gap-2 text-xs text-muted-foreground",
               status === "CHECKED_IN" && "text-foreground/75",
             )}
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {status === "CHECKED_IN"
-                ? trackingState === "active"
-                  ? "Lokasi dibagikan saat aplikasi terbuka dan terlihat"
-                  : trackingState === "denied"
-                    ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser."
-                    : trackingState === "unavailable"
-                      ? "Lokasi tidak tersedia. Periksa GPS perangkat."
-                      : trackingState === "error"
-                        ? "Lokasi belum terkirim. Periksa koneksi internet."
-                        : trackingState === "hidden"
-                          ? "Lokasi dijeda saat aplikasi tidak terlihat."
-                          : "Menyiapkan lokasi..."
-                : status === "PAUSED"
-                  ? "Pelacakan lokasi dijeda"
-                  : "Lokasi baru dibagikan setelah kamu check-in"}
-            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {status === "CHECKED_IN"
+                  ? trackingState === "active"
+                    ? "Lokasi dibagikan saat aplikasi terbuka dan terlihat"
+                    : trackingState === "denied"
+                      ? "Izin lokasi ditolak. Check-in tetap aktif; aktifkan izin lokasi di browser/PWA."
+                      : trackingState === "unavailable"
+                        ? "Lokasi tidak tersedia. Periksa GPS perangkat."
+                        : trackingState === "error"
+                          ? "Lokasi belum terkirim. Periksa koneksi internet."
+                          : trackingState === "hidden"
+                            ? "Lokasi dijeda saat aplikasi tidak terlihat."
+                            : "Menyiapkan lokasi..."
+                  : status === "PAUSED"
+                    ? "Pelacakan lokasi dijeda"
+                    : "Lokasi baru dibagikan setelah kamu check-in"}
+              </span>
+            </div>
+            {status === "CHECKED_IN" &&
+              (trackingState === "denied" ||
+                trackingState === "unavailable" ||
+                trackingState === "error") && (
+                <button
+                  type="button"
+                  onClick={handleRetryLocation}
+                  className="shrink-0 font-semibold text-foreground underline underline-offset-2 cursor-pointer"
+                >
+                  Coba lagi
+                </button>
+              )}
           </div>
         </SurfaceCard>
 
         {canCreate && branchScope.branchId && (
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus />
-            Tambah pekerjaan
-          </Button>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              disabled={mustCheckInToCreate}
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus />
+              Tambah pekerjaan
+            </Button>
+            {mustCheckInToCreate && (
+              <Alert>
+                <AlertDescription>
+                  {status === "PAUSED"
+                    ? "Lanjutkan bertugas dari jeda terlebih dahulu untuk membuat pekerjaan."
+                    : "Check-in terlebih dahulu untuk membuat pekerjaan."}
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
         )}
 
         {/* Tugas: menunggu konfirmasi + sedang dikerjakan (hidden when empty) */}

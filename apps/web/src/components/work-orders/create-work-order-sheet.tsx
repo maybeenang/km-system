@@ -6,10 +6,9 @@ import { z } from "zod";
 import { Plus } from "lucide-react";
 import { PERMISSIONS } from "@bengkel/shared";
 import { useAuthStore } from "@/stores/auth-store";
-import {
-  useBranchMembersQuery,
-} from "@/hooks/use-clients";
+import { useBranchMembersQuery } from "@/hooks/use-clients";
 import { useAllBranchesQuery } from "@/hooks/use-branches";
+import { useAttendanceMeQuery } from "@/hooks/use-home";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
 import { useCreateWorkOrderMutation } from "@/hooks/use-work-orders";
 import { getApiErrorMessage } from "@/lib/error";
@@ -68,12 +67,16 @@ export function CreateWorkOrderSheet({
   const canStatusLunas = hasPermission(PERMISSIONS.WO_STATUS_LUNAS);
   const userId = user ? Number(user.id ?? 0) : 0;
 
+  const { data: attendance } = useAttendanceMeQuery();
+  const mustCheckIn = !canAssign && attendance?.status !== "CHECKED_IN";
+
   const { data: branches = [] } = useAllBranchesQuery();
   const singleBranchId = branches.length === 1 ? branches[0].id : undefined;
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
   const [afterPhotoError, setAfterPhotoError] = useState<string | null>(null);
+  const [beforePhotoError, setBeforePhotoError] = useState<string | null>(null);
   const [selfReport, setSelfReport] = useState(!canAssign);
   const [showCreateClient, setShowCreateClient] = useState(false);
 
@@ -84,13 +87,15 @@ export function CreateWorkOrderSheet({
       vehicleInfo: "",
       description: "",
       assignedTo: "",
-      paymentStatus: "NA",
+      paymentStatus: "HUTANG",
     },
   });
 
   const watchedBranchId = form.watch("branchId");
+  const watchedPaymentStatus = form.watch("paymentStatus");
   const effectiveBranchId =
-    activeBranchId ?? (Number(watchedBranchId) > 0 ? Number(watchedBranchId) : undefined);
+    activeBranchId ??
+    (Number(watchedBranchId) > 0 ? Number(watchedBranchId) : undefined);
   const { data: basePriceSetting } = useSettingByKeyQuery(
     "base_price",
     effectiveBranchId,
@@ -113,19 +118,31 @@ export function CreateWorkOrderSheet({
         vehicleInfo: "",
         description: "",
         assignedTo: "",
-        paymentStatus: "NA",
+        paymentStatus: "HUTANG",
       });
       setBeforeFile(null);
       setAfterFile(null);
       setAfterPhotoError(null);
+      setBeforePhotoError(null);
       setSelfReport(!canAssign);
     }
   }, [open, form, activeBranchId, singleBranchId, canAssign]);
 
   useEffect(() => {
-    if (open && canViewPrice && basePriceSetting?.value && !form.getFieldState("totalAmount").isDirty)
+    if (
+      open &&
+      canViewPrice &&
+      basePriceSetting?.value &&
+      !form.getFieldState("totalAmount").isDirty
+    )
       form.setValue("totalAmount", Number(basePriceSetting.value));
   }, [open, canViewPrice, basePriceSetting, form]);
+
+  useEffect(() => {
+    if (watchedPaymentStatus !== "LUNAS") {
+      setBeforePhotoError(null);
+    }
+  }, [watchedPaymentStatus]);
 
   // Assign flow is determined by the toggle, not by whether an employee was picked yet.
   const isAssignFlow = canAssign && !selfReport;
@@ -135,17 +152,21 @@ export function CreateWorkOrderSheet({
     onOpenChange(false);
   });
 
-  // BE-side guard also returns "wajib menyertakan foto after"; show it inline.
+  // BE-side guard also returns "wajib menyertakan foto after" or bukti pembayaran; show inline.
   const mutationMessage = mutation.isError
     ? getApiErrorMessage(mutation.error, "")
     : "";
   const afterError =
     afterPhotoError ??
     (mutationMessage.includes("foto after") ? mutationMessage : null);
+  const paymentProofError =
+    beforePhotoError ??
+    (mutationMessage.includes("bukti pembayaran") ? mutationMessage : null);
 
   if (!user) return null;
 
   const onSubmit = form.handleSubmit((v) => {
+    if (mustCheckIn) return;
     // Client-side guard: assigning requires picking an employee.
     if (isAssignFlow && typeof v.assignedTo !== "number") {
       form.setError("assignedTo", { message: "Pilih karyawan penerima tugas" });
@@ -161,7 +182,12 @@ export function CreateWorkOrderSheet({
       setAfterPhotoError("Laporan langsung wajib menyertakan foto after");
       return;
     }
+    if (!isAssignFlow && v.paymentStatus === "LUNAS" && !canAssign && !beforeFile) {
+      setBeforePhotoError("Foto bukti pembayaran wajib diisi saat status Lunas");
+      return;
+    }
     setAfterPhotoError(null);
+    setBeforePhotoError(null);
     const payload = {
       branchId: v.branchId,
       clientId: v.clientId,
@@ -178,7 +204,10 @@ export function CreateWorkOrderSheet({
     mutation.mutate({
       payload,
       files: {
-        before: beforeFile ?? undefined,
+        before:
+          !isAssignFlow && v.paymentStatus === "LUNAS"
+            ? (beforeFile ?? undefined)
+            : undefined,
         // Self report flow requires an after photo; assign flow skips it.
         after: isAssignFlow ? undefined : (afterFile ?? undefined),
       },
@@ -196,7 +225,10 @@ export function CreateWorkOrderSheet({
           : "Laporan pekerjaan langsung (langsung selesai)"
       }
       footer={
-        <BottomSheetSubmit form="create-wo-form" disabled={mutation.isPending}>
+        <BottomSheetSubmit
+          form="create-wo-form"
+          disabled={mutation.isPending || mustCheckIn}
+        >
           {mutation.isPending
             ? "Menyimpan..."
             : isAssignFlow
@@ -206,10 +238,20 @@ export function CreateWorkOrderSheet({
       }
     >
       <BottomSheetForm id="create-wo-form" onSubmit={onSubmit}>
+        {mustCheckIn && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {attendance?.status === "PAUSED"
+                ? "Status absensi sedang jeda. Lanjutkan bertugas di Beranda sebelum membuat pekerjaan."
+                : "Anda harus check-in terlebih dahulu di Beranda sebelum membuat pekerjaan."}
+            </AlertDescription>
+          </Alert>
+        )}
         {!isAssignFlow && (
           <PhotoInput
             label="Foto after"
             required
+            canRemove
             file={afterFile}
             error={afterError}
             onFileChange={(file) => {
@@ -218,7 +260,7 @@ export function CreateWorkOrderSheet({
             }}
           />
         )}
-        {mutation.isError && !afterError && (
+        {mutation.isError && !afterError && !paymentProofError && (
           <Alert variant="destructive">
             <AlertDescription>
               {getApiErrorMessage(mutation.error, "Gagal membuat work order.")}
@@ -297,6 +339,7 @@ export function CreateWorkOrderSheet({
                   } else {
                     form.clearErrors("plateNumber");
                     setAfterPhotoError(null);
+                    setBeforePhotoError(null);
                   }
                 }}
                 size="sm"
@@ -404,28 +447,28 @@ export function CreateWorkOrderSheet({
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
-                  canHutang={canStatusHutang}
+                  canHutang
                   canLunas={canStatusLunas}
+                  allowNa={canAssign}
                 />
               )}
             />
           )}
         </FieldGroup>
 
-        {/* Photos: hidden when assigning to another employee; shown for self report (direct DONE). */}
-        {!isAssignFlow && (
-          <div className="space-y-2">
-            <p className="text-sm font-semibold text-foreground">
-              Foto pekerjaan
-            </p>
-            <div className="space-y-3">
-              <PhotoInput
-                label="Foto before"
-                file={beforeFile}
-                onFileChange={setBeforeFile}
-              />
-            </div>
-          </div>
+        {/* Payment proof: shown only for self-report when LUNAS is selected */}
+        {!isAssignFlow && watchedPaymentStatus === "LUNAS" && (
+          <PhotoInput
+            label="Bukti pembayaran"
+            required={!canAssign}
+            canRemove
+            file={beforeFile}
+            error={paymentProofError}
+            onFileChange={(file) => {
+              setBeforeFile(file);
+              if (file) setBeforePhotoError(null);
+            }}
+          />
         )}
       </BottomSheetForm>
 

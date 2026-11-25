@@ -39,8 +39,8 @@ export function useCreateUserMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: userService.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["users"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
       onSuccess?.();
     },
   });
@@ -86,9 +86,11 @@ export function useSavePermissionMutation(onSuccess?: () => void) {
       id
         ? rbacService.updatePermission(id, payload)
         : rbacService.createPermission(payload),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["rbac"] });
-      client.invalidateQueries({ queryKey: ["users"] });
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["rbac"] }),
+        client.invalidateQueries({ queryKey: ["users"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -98,9 +100,11 @@ export function useDeletePermissionMutation(onSuccess?: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: rbacService.deletePermission,
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["rbac"] });
-      client.invalidateQueries({ queryKey: ["users"] });
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["rbac"] }),
+        client.invalidateQueries({ queryKey: ["users"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -110,8 +114,8 @@ export function useCreateRoleMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: rbacService.createRole,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
       onSuccess?.();
     },
   });
@@ -127,8 +131,8 @@ export function useUpdateRolePermissionsMutation(onSuccess?: () => void) {
       roleId: number;
       permissionIds: number[];
     }) => rbacService.updateRolePermissions(roleId, permissionIds),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
       onSuccess?.();
     },
   });
@@ -144,9 +148,11 @@ export function useUpdateRoleMutation(onSuccess?: () => void) {
       roleId: number;
       payload: { name: string; description: string | null };
     }) => rbacService.updateRole(roleId, payload),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["rbac", "roles"] });
-      client.invalidateQueries({ queryKey: ["users"] });
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["rbac", "roles"] }),
+        client.invalidateQueries({ queryKey: ["users"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -156,8 +162,8 @@ export function useDeleteRoleMutation(onSuccess?: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: rbacService.deleteRole,
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["rbac", "roles"] });
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["rbac", "roles"] });
       onSuccess?.();
     },
   });

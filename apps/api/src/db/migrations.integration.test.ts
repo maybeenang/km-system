@@ -17,7 +17,7 @@ describe("fresh database migrations and seed", () => {
       const permCount = await pglite.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM permissions",
       );
-      expect(permCount.rows[0].n).toBe(14);
+      expect(permCount.rows[0].n).toBe(15);
 
       const userBranchCount = await pglite.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM user_branches ub JOIN users u ON u.id = ub.user_id WHERE u.username = 'superadmin' AND ub.branch_id = 1",

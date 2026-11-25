@@ -426,6 +426,18 @@ export async function createWorkOrder(
     return { missingAfterPhoto: true as const, data: null };
   }
 
+  const effectivePaymentStatus = isSelfReport
+    ? (input.paymentStatus ?? "HUTANG")
+    : "NA";
+  if (
+    isSelfReport &&
+    effectivePaymentStatus === "LUNAS" &&
+    !ctx.canAssign &&
+    !files?.before
+  ) {
+    return { missingPaymentProof: true as const, data: null };
+  }
+
   const findExisting = async () => {
     if (!ctx.requestKey) return undefined;
     const [row] = await db
@@ -484,7 +496,7 @@ export async function createWorkOrder(
     assignedTo,
     workStatus: isSelfReport ? "DONE" : "PENDING",
     totalAmount,
-    paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
+    paymentStatus: effectivePaymentStatus,
   });
   const today = jakartaTodayDate();
 
@@ -517,7 +529,7 @@ export async function createWorkOrder(
           vehicleInfo: input.vehicleInfo ?? null,
           description: input.description ?? null,
           totalAmount,
-          paymentStatus: isSelfReport ? (input.paymentStatus ?? "NA") : "NA",
+          paymentStatus: effectivePaymentStatus,
           workStatus: isSelfReport ? "DONE" : "PENDING",
           completedAt: isSelfReport ? sql`now()` : null,
         })
@@ -536,7 +548,7 @@ export async function createWorkOrder(
         );
       }
 
-      if (isSelfReport && input.paymentStatus === "LUNAS") {
+      if (isSelfReport && effectivePaymentStatus === "LUNAS") {
         await tx.insert(expenses).values({
           branchId: input.branchId,
           createdBy: ctx.userId,
@@ -567,6 +579,7 @@ export async function createWorkOrder(
     return {
       forbidden: false as const,
       missingAfterPhoto: false as const,
+      missingPaymentProof: false as const,
       data: result.created,
     };
   } catch (error) {
@@ -611,6 +624,7 @@ export async function updateWorkOrder(
     createdBy: number;
     paymentStatus: string;
   },
+  canAssign = true,
 ) {
   if (body.workStatus === "DONE") {
     const hasAfter = await hasPhoto(db, id, "AFTER");
@@ -619,12 +633,19 @@ export async function updateWorkOrder(
         notFound: false as const,
         conflict: false as const,
         missingAfterPhoto: true as const,
+        missingPaymentProof: false as const,
         data: null,
       };
   }
 
+  const effectivePaymentStatus =
+    body.paymentStatus ??
+    (expected.workStatus !== "DONE" && body.workStatus === "DONE"
+      ? ("HUTANG" as const)
+      : undefined);
+
   const financialChange =
-    body.paymentStatus !== undefined || body.totalAmount !== undefined;
+    effectivePaymentStatus !== undefined || body.totalAmount !== undefined;
   // A closed WO can have a later, still-open payment corrected without changing
   // any of the work or the immutable closing snapshot.
   const paymentOnly =
@@ -643,7 +664,7 @@ export async function updateWorkOrder(
     if (!existing) return { notFound: true as const, data: null };
 
     const nextWorkStatus = body.workStatus ?? existing.workStatus;
-    const nextPaymentStatus = body.paymentStatus ?? existing.paymentStatus;
+    const nextPaymentStatus = effectivePaymentStatus ?? existing.paymentStatus;
 
     if (
       (existing.closingId !== null && !paymentOnly) ||
@@ -671,6 +692,18 @@ export async function updateWorkOrder(
         )
         .limit(1);
       if (closedPeriod) return { conflict: true as const, data: null };
+    }
+
+    if (nextPaymentStatus === "LUNAS" && !canAssign) {
+      if (!(await hasPhoto(tx, id, "BEFORE"))) {
+        return {
+          notFound: false as const,
+          conflict: false as const,
+          missingAfterPhoto: false as const,
+          missingPaymentProof: true as const,
+          data: null,
+        };
+      }
     }
 
     if (financialChange) {
@@ -717,8 +750,8 @@ export async function updateWorkOrder(
     if (body.description !== undefined) patch.description = body.description;
     if (body.totalAmount !== undefined) patch.totalAmount = body.totalAmount;
     if (body.workStatus !== undefined) patch.workStatus = body.workStatus;
-    if (body.paymentStatus !== undefined)
-      patch.paymentStatus = body.paymentStatus;
+    if (effectivePaymentStatus !== undefined)
+      patch.paymentStatus = effectivePaymentStatus;
     if (body.workStatus === "DONE") {
       patch.completedAt = sql`coalesce(${workOrders.completedAt}, now())`;
     } else if (body.workStatus) {
@@ -790,12 +823,18 @@ export async function updateWorkOrder(
       action: "UPDATE",
       entity: "work_orders",
       entityId: id,
-      payload: JSON.stringify(body),
+      payload: JSON.stringify({
+        ...body,
+        ...(effectivePaymentStatus !== undefined && body.paymentStatus === undefined
+          ? { paymentStatus: effectivePaymentStatus }
+          : {}),
+      }),
     });
 
     return {
       notFound: false as const,
       missingAfterPhoto: false as const,
+      missingPaymentProof: false as const,
       data: {
         ...updated,
         totalAmount: canViewPrice ? Number(updated.totalAmount) : null,
@@ -976,11 +1015,173 @@ export async function addWorkOrderPhoto(
   if (!canManage && wo.assignedTo !== userId && wo.createdBy !== userId) {
     return { status: "forbidden" as const };
   }
-  if (wo.workStatus === "DONE" || wo.closingId !== null)
-    return { status: "invalid_state" as const };
+  if (wo.closingId !== null) return { status: "closed" as const };
 
-  const photo = await savePhoto(db, storage, id, type, file, userId);
-  return { status: "ok" as const, data: photo };
+  const mimeType = file.type || "image/jpeg";
+  const key = buildPhotoKey(id, type, mimeType);
+  await storage.put(key, await file.arrayBuffer(), mimeType);
+
+  let oldKeys: string[] = [];
+  try {
+    const res = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({
+          id: workOrders.id,
+          closingId: workOrders.closingId,
+          assignedTo: workOrders.assignedTo,
+          createdBy: workOrders.createdBy,
+        })
+        .from(workOrders)
+        .where(eq(workOrders.id, id))
+        .limit(1)
+        .for("update");
+      if (!locked) return { status: "not_found" as const };
+      if (
+        !canManage &&
+        locked.assignedTo !== userId &&
+        locked.createdBy !== userId
+      ) {
+        return { status: "forbidden" as const };
+      }
+      if (locked.closingId !== null) return { status: "closed" as const };
+
+      const existingPhotos = await tx
+        .select({ id: workOrderPhotos.id, storageKey: workOrderPhotos.storageKey })
+        .from(workOrderPhotos)
+        .where(
+          and(eq(workOrderPhotos.workOrderId, id), eq(workOrderPhotos.type, type)),
+        );
+      oldKeys = existingPhotos.map((p) => p.storageKey);
+
+      if (existingPhotos.length > 0) {
+        await tx
+          .delete(workOrderPhotos)
+          .where(
+            and(
+              eq(workOrderPhotos.workOrderId, id),
+              eq(workOrderPhotos.type, type),
+            ),
+          );
+      }
+
+      const [photo] = await tx
+        .insert(workOrderPhotos)
+        .values({
+          workOrderId: id,
+          type,
+          storageKey: key,
+          mimeType,
+          sizeBytes: file.size,
+          uploadedBy: userId,
+        })
+        .returning();
+
+      await tx.insert(auditLogs).values({
+        userId,
+        action: "UPDATE",
+        entity: "work_order_photos",
+        entityId: id,
+        payload: JSON.stringify({
+          type,
+          storageKey: key,
+          replacedKeys: oldKeys,
+        }),
+      });
+
+      return { status: "ok" as const, data: photo };
+    });
+
+    if (res.status !== "ok") {
+      await storage.delete(key).catch(() => {});
+      return res;
+    }
+
+    if (oldKeys.length > 0) {
+      await Promise.allSettled(oldKeys.map((k) => storage.delete(k)));
+    }
+    return res;
+  } catch (error) {
+    await storage.delete(key).catch(() => {});
+    throw error;
+  }
+}
+
+export async function deleteWorkOrderPhoto(
+  db: AppDb,
+  storage: StorageProvider,
+  workOrderId: number,
+  photoId: number,
+  userId: number,
+  canManage = false,
+) {
+  const res = await db.transaction(async (tx) => {
+    const [wo] = await tx
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, workOrderId))
+      .limit(1)
+      .for("update");
+    if (!wo) return { status: "not_found" as const };
+    if (!canManage && wo.assignedTo !== userId && wo.createdBy !== userId) {
+      return { status: "forbidden" as const };
+    }
+    if (wo.closingId !== null) return { status: "closed" as const };
+
+    const [photo] = await tx
+      .select()
+      .from(workOrderPhotos)
+      .where(
+        and(
+          eq(workOrderPhotos.id, photoId),
+          eq(workOrderPhotos.workOrderId, workOrderId),
+        ),
+      )
+      .limit(1);
+    if (!photo) return { status: "photo_not_found" as const };
+
+    const [countRow] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(workOrderPhotos)
+      .where(
+        and(
+          eq(workOrderPhotos.workOrderId, workOrderId),
+          eq(workOrderPhotos.type, photo.type),
+        ),
+      );
+    const remainingSameType = Number(countRow?.total ?? 0) - 1;
+    if (remainingSameType <= 0) {
+      if (photo.type === "AFTER" && wo.workStatus === "DONE") {
+        return { status: "required_after" as const };
+      }
+      if (
+        photo.type === "BEFORE" &&
+        wo.paymentStatus === "LUNAS" &&
+        !canManage
+      ) {
+        return { status: "required_payment_proof" as const };
+      }
+    }
+
+    await tx.delete(workOrderPhotos).where(eq(workOrderPhotos.id, photoId));
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "DELETE",
+      entity: "work_order_photos",
+      entityId: workOrderId,
+      payload: JSON.stringify({
+        photoId,
+        type: photo.type,
+        storageKey: photo.storageKey,
+      }),
+    });
+
+    return { status: "ok" as const, storageKey: photo.storageKey };
+  });
+
+  if (res.status === "ok") {
+    await storage.delete(res.storageKey).catch(() => {});
+  }
+  return res;
 }
 
 export async function listWorkOrderPhotos(db: AppDb, id: number) {
@@ -1003,29 +1204,54 @@ export async function deleteWorkOrder(
   id: number,
   userId: number,
 ) {
-  const photos = await db
-    .select({ storageKey: workOrderPhotos.storageKey })
-    .from(workOrderPhotos)
-    .where(eq(workOrderPhotos.workOrderId, id));
+  const outcome = await db.transaction(async (tx) => {
+    const [wo] = await tx
+      .select({ id: workOrders.id, closingId: workOrders.closingId })
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1)
+      .for("update");
+    if (!wo || wo.closingId !== null) return null;
 
-  const [deleted] = await db
-    .delete(workOrders)
-    .where(and(eq(workOrders.id, id), isNull(workOrders.closingId)))
-    .returning();
+    const photos = await tx
+      .select({ storageKey: workOrderPhotos.storageKey })
+      .from(workOrderPhotos)
+      .where(eq(workOrderPhotos.workOrderId, id));
 
-  if (!deleted) return null;
+    const deletedIncomes = await tx
+      .delete(expenses)
+      .where(
+        and(eq(expenses.workOrderId, id), eq(expenses.type, "INCOME")),
+      )
+      .returning({ id: expenses.id });
 
-  // Best-effort blob cleanup; WO rows cascade-delete photo metadata.
-  await Promise.all(photos.map((p) => storage.delete(p.storageKey)));
+    const [deleted] = await tx
+      .delete(workOrders)
+      .where(and(eq(workOrders.id, id), isNull(workOrders.closingId)))
+      .returning();
+    if (!deleted) return null;
 
-  await logAudit(db, {
-    userId,
-    action: "DELETE",
-    entity: "work_orders",
-    entityId: id,
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "DELETE",
+      entity: "work_orders",
+      entityId: id,
+      payload: JSON.stringify({
+        deletedIncomeIds: deletedIncomes.map((row) => row.id),
+      }),
+    });
+
+    return { deleted, photos };
   });
 
-  return deleted;
+  if (!outcome) return null;
+
+  // Best-effort blob cleanup; WO rows cascade-delete photo metadata.
+  await Promise.allSettled(
+    outcome.photos.map((p) => storage.delete(p.storageKey)),
+  );
+
+  return outcome.deleted;
 }
 
 async function hasPhoto(
@@ -1045,33 +1271,6 @@ async function hasPhoto(
   return Number(row?.total ?? 0) > 0;
 }
 
-async function savePhoto(
-  db: AppDb,
-  storage: StorageProvider,
-  workOrderId: number,
-  type: "BEFORE" | "AFTER",
-  file: File,
-  userId: number,
-) {
-  const mimeType = file.type || "image/jpeg";
-  const key = buildPhotoKey(workOrderId, type, mimeType);
-  await storage.put(key, await file.arrayBuffer(), mimeType);
-
-  const [photo] = await db
-    .insert(workOrderPhotos)
-    .values({
-      workOrderId,
-      type,
-      storageKey: key,
-      mimeType,
-      sizeBytes: file.size,
-      uploadedBy: userId,
-    })
-    .returning();
-
-  return photo;
-}
-
 export async function bulkUpdatePayment(
   db: AppDb,
   ids: number[],
@@ -1080,6 +1279,7 @@ export async function bulkUpdatePayment(
   allBranches: boolean,
   branchIds: number[],
   branchId?: number,
+  onlyFromNa = false,
 ) {
   const uniqueIds = [...new Set(ids)];
   if (!uniqueIds.length) return false;
@@ -1097,6 +1297,7 @@ export async function bulkUpdatePayment(
         plateNumber: workOrders.plateNumber,
         totalAmount: workOrders.totalAmount,
         workStatus: workOrders.workStatus,
+        paymentStatus: workOrders.paymentStatus,
         closingId: workOrders.closingId,
       })
       .from(workOrders)
@@ -1108,6 +1309,7 @@ export async function bulkUpdatePayment(
       rows.some(
         (w) =>
           w.workStatus !== "DONE" ||
+          (onlyFromNa && w.paymentStatus !== "NA") ||
           (w.closingId !== null && paymentStatus !== "HUTANG") ||
           (branchId !== undefined
             ? w.branchId !== branchId

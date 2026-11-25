@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { ImagePlus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ImagePlus, RefreshCw, Trash2 } from "lucide-react";
 import Zoom from "react-medium-image-zoom";
 import "react-medium-image-zoom/dist/styles.css";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 /** Fetches an auth-protected photo as a blob and exposes its object URL. */
 function usePhotoObjectUrl(storageKey: string | null | undefined) {
@@ -38,7 +39,6 @@ function usePhotoObjectUrl(storageKey: string | null | undefined) {
 
 /**
  * Local preview URL for a File chosen via the file picker (no auth needed).
- * Downloads already-loaded remote photos as local Files when handed a key.
  */
 function useLocalFilePreview(file: File | null) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -63,17 +63,19 @@ type PhotoInputProps = {
   timestamp?: string | null;
   /** Marks the slot as required. */
   required?: boolean;
+  /** Whether the photo can be removed/cleared (defaults to `!required`). */
+  canRemove?: boolean;
   /** Inline error message shown under the caption; tile gets a red ring. */
   error?: string | null;
   disabled?: boolean;
   onFileChange?: (file: File | null) => void;
-  onClearExisting?: () => void;
+  onRemove?: () => void;
   className?: string;
 };
 
 /**
  * Design-matched photo tile: caption above with optional timestamp,
- * dark rounded slot with preview when filled, tap to pick an image.
+ * zoomable preview with separate replace & remove buttons when filled.
  */
 export function PhotoInput({
   label,
@@ -81,16 +83,19 @@ export function PhotoInput({
   file,
   timestamp,
   required = false,
+  canRemove,
   error = null,
   disabled = false,
   onFileChange,
+  onRemove,
   className,
 }: PhotoInputProps) {
   const remoteUrl = usePhotoObjectUrl(storageKey);
   const localUrl = useLocalFilePreview(file ?? null);
   const preview = localUrl ?? remoteUrl;
-
-  const inputId = `photo-input-${label.replace(/\s+/g, "-").toLowerCase()}`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const allowRemove = canRemove ?? !required;
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -105,18 +110,14 @@ export function PhotoInput({
           </span>
         )}
       </div>
-      <label
-        htmlFor={inputId}
-        className={cn(
-          "group relative flex aspect-[16/9] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl transition-colors",
-          preview
-            ? "bg-foreground/85"
-            : "border border-dashed border-border bg-muted/40 hover:bg-muted",
-          error && "ring-2 ring-destructive",
-          disabled && "pointer-events-none opacity-60",
-        )}
-      >
-        {preview ? (
+      {preview ? (
+        <div
+          className={cn(
+            "group relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/85",
+            error && "ring-2 ring-destructive",
+            disabled && "pointer-events-none opacity-60",
+          )}
+        >
           <Zoom zoomMargin={24}>
             <img
               src={preview}
@@ -124,22 +125,67 @@ export function PhotoInput({
               className="h-full w-full object-cover"
             />
           </Zoom>
-        ) : (
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+          className={cn(
+            "group relative flex aspect-[16/9] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border bg-muted/40 transition-colors hover:bg-muted",
+            error && "ring-2 ring-destructive",
+            disabled && "pointer-events-none opacity-60",
+          )}
+        >
           <span className="flex flex-col items-center gap-2 text-center text-xs font-semibold text-muted-foreground">
             <span className="flex size-10 items-center justify-center rounded-xl bg-primary/20 text-foreground">
               <ImagePlus className="size-5" />
             </span>
             Pilih foto
           </span>
-        )}
-        <input
-          id={inputId}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          onChange={(e) => onFileChange?.(e.target.files?.[0] ?? null)}
-        />
-      </label>
+        </button>
+      )}
+      {preview && !disabled && (
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="flex-1"
+            onClick={() => inputRef.current?.click()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Ganti foto</span>
+          </Button>
+          {allowRemove && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1 text-destructive hover:text-destructive"
+              onClick={() => {
+                if (onRemove) onRemove();
+                else onFileChange?.(null);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Hapus foto</span>
+            </Button>
+          )}
+        </div>
+      )}
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="file"
+        accept="image/*"
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => {
+          onFileChange?.(e.target.files?.[0] ?? null);
+          e.currentTarget.value = "";
+        }}
+      />
       {error && (
         <p className="px-0.5 text-[11px] font-medium text-destructive">
           {error}

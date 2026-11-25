@@ -44,16 +44,15 @@ type CompleteWorkOrderSheetProps = {
 };
 
 /**
- * Completion flow for accepted work: same inputs as the edit sheet (photos,
- * plate, vehicle, description, gated price) but WITHOUT a status picker —
- * submitting uploads new photos, saves the fields, and marks the WO DONE
- * (BE re-validates the required AFTER photo).
+ * Completion flow for accepted work: uploads/removes staged photos, saves
+ * fields, and marks the WO DONE (defaulting payment status to HUTANG).
  */
 export function CompleteWorkOrderSheet({
   workOrder,
   onClose,
 }: CompleteWorkOrderSheetProps) {
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
   const canEditPrice = hasPermission(PERMISSIONS.WO_EDIT_PRICE);
   const canStatusHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
@@ -68,7 +67,11 @@ export function CompleteWorkOrderSheet({
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
+  const [removeBefore, setRemoveBefore] = useState(false);
+  const [removeAfter, setRemoveAfter] = useState(false);
   const [afterError, setAfterError] = useState<string | null>(null);
+  const [beforeError, setBeforeError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const updateMutation = useUpdateWorkOrderMutation(onClose);
   const uploadMutation = useUploadWorkOrderPhotoMutation();
@@ -79,15 +82,21 @@ export function CompleteWorkOrderSheet({
       plateNumber: "",
       vehicleInfo: "",
       description: "",
-      paymentStatus: "NA",
+      paymentStatus: "HUTANG",
     },
   });
+
+  const watchedPaymentStatus = form.watch("paymentStatus");
 
   useEffect(() => {
     if (workOrder) {
       setBeforeFile(null);
       setAfterFile(null);
+      setRemoveBefore(false);
+      setRemoveAfter(false);
       setAfterError(null);
+      setBeforeError(null);
+      setUploading(false);
       updateMutation.reset();
       uploadMutation.reset();
       form.reset({
@@ -95,54 +104,75 @@ export function CompleteWorkOrderSheet({
         vehicleInfo: workOrder.vehicleInfo ?? "",
         description: workOrder.description ?? "",
         totalAmount: workOrder.totalAmount ?? 0,
-        paymentStatus: "NA",
+        paymentStatus: "HUTANG",
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workOrder]);
 
-  const { data: photos = [] } = useWorkOrderPhotosQuery(wo?.id);
+  useEffect(() => {
+    if (watchedPaymentStatus !== "LUNAS") {
+      setBeforeError(null);
+    }
+  }, [watchedPaymentStatus]);
+
+  const { data: photos = [] } = useWorkOrderPhotosQuery(
+    wo?.id,
+    Boolean(workOrder),
+  );
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
   const afterPhotos = photos.filter((p) => p.type === "AFTER");
-  const hasAfterPhoto = afterPhotos.length > 0 || Boolean(afterFile);
+  const hasAfterPhoto =
+    Boolean(afterFile) || (afterPhotos.length > 0 && !removeAfter);
+  const hasPaymentProof =
+    Boolean(beforeFile) || (beforePhotos.length > 0 && !removeBefore);
 
-  const onSubmit = form.handleSubmit((v) => {
+  const onSubmit = form.handleSubmit(async (v) => {
     if (!wo) return;
     if (!hasAfterPhoto) {
       setAfterError("Foto after wajib untuk menyelesaikan pekerjaan");
       return;
     }
+    if (v.paymentStatus === "LUNAS" && !canAssign && !hasPaymentProof) {
+      setBeforeError("Foto bukti pembayaran wajib diisi saat status Lunas");
+      return;
+    }
     setAfterError(null);
+    setBeforeError(null);
+    setUploading(true);
 
-    // Upload newly picked photos first, then save fields + mark DONE.
-    const tasks: Promise<unknown>[] = [];
-    if (beforeFile) {
-      tasks.push(workOrderService.uploadPhoto(wo.id, "BEFORE", beforeFile));
-    }
-    if (afterFile) {
-      tasks.push(workOrderService.uploadPhoto(wo.id, "AFTER", afterFile));
-    }
-
-    Promise.all(tasks)
-      .then(() => {
-        updateMutation.mutate({
-          id: wo.id,
-          payload: {
-            plateNumber: v.plateNumber.trim(),
-            vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
-            description: v.description?.trim() ? v.description.trim() : null,
-            totalAmount:
-              canViewPrice && canEditPrice && v.totalAmount !== undefined
-                ? v.totalAmount
-                : undefined,
-            workStatus: "DONE",
-            paymentStatus: v.paymentStatus,
-          },
-        });
-      })
-      .catch(() => {
-        setAfterError("Gagal mengunggah foto. Coba lagi.");
+    try {
+      const tasks: Promise<unknown>[] = [];
+      if (v.paymentStatus === "LUNAS" && beforeFile) {
+        tasks.push(workOrderService.uploadPhoto(wo.id, "BEFORE", beforeFile));
+      } else if (removeBefore && beforePhotos[0]) {
+        tasks.push(workOrderService.deletePhoto(wo.id, beforePhotos[0].id));
+      }
+      if (afterFile) {
+        tasks.push(workOrderService.uploadPhoto(wo.id, "AFTER", afterFile));
+      } else if (removeAfter && afterPhotos[0]) {
+        tasks.push(workOrderService.deletePhoto(wo.id, afterPhotos[0].id));
+      }
+      await Promise.all(tasks);
+      updateMutation.mutate({
+        id: wo.id,
+        payload: {
+          plateNumber: v.plateNumber.trim(),
+          vehicleInfo: v.vehicleInfo?.trim() ? v.vehicleInfo.trim() : null,
+          description: v.description?.trim() ? v.description.trim() : null,
+          totalAmount:
+            canViewPrice && canEditPrice && v.totalAmount !== undefined
+              ? v.totalAmount
+              : undefined,
+          workStatus: "DONE",
+          paymentStatus: v.paymentStatus,
+        },
       });
+    } catch {
+      setAfterError("Gagal mengunggah foto. Coba lagi.");
+    } finally {
+      setUploading(false);
+    }
   });
 
   return (
@@ -157,11 +187,13 @@ export function CompleteWorkOrderSheet({
         wo ? (
           <BottomSheetSubmit
             form="complete-wo-form"
-            disabled={updateMutation.isPending || uploadMutation.isPending}
+            disabled={
+              updateMutation.isPending || uploadMutation.isPending || uploading
+            }
           >
             <CheckCircle2 className="h-5 w-5" />
             <span>
-              {updateMutation.isPending || uploadMutation.isPending
+              {updateMutation.isPending || uploadMutation.isPending || uploading
                 ? "Menyelesaikan..."
                 : "Tandai selesai"}
             </span>
@@ -233,39 +265,64 @@ export function CompleteWorkOrderSheet({
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
-                    canHutang={canStatusHutang}
+                    canHutang
                     canLunas={canStatusLunas}
+                    allowNa={canAssign}
                   />
                 )}
               />
             )}
           </FieldGroup>
 
-          {/* Photos: same tiles as the edit sheet */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-foreground">Foto</p>
             </div>
             <div className="space-y-3">
               <PhotoInput
-                label="Foto before"
-                storageKey={beforePhotos[0]?.storageKey}
-                timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
-                file={beforeFile}
-                onFileChange={setBeforeFile}
-              />
-              <PhotoInput
                 label="Foto after"
                 required
-                storageKey={afterPhotos[0]?.storageKey}
+                canRemove
+                storageKey={removeAfter ? null : afterPhotos[0]?.storageKey}
                 timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
                 file={afterFile}
                 error={afterError}
                 onFileChange={(f) => {
                   setAfterFile(f);
-                  if (f) setAfterError(null);
+                  if (f) {
+                    setRemoveAfter(false);
+                    setAfterError(null);
+                  }
+                }}
+                onRemove={() => {
+                  if (afterFile) setAfterFile(null);
+                  else if (afterPhotos[0]) setRemoveAfter(true);
+                  setAfterError(null);
                 }}
               />
+              {watchedPaymentStatus === "LUNAS" && (
+                <PhotoInput
+                  label="Bukti pembayaran"
+                  required={!canAssign}
+                  canRemove={canAssign || Boolean(beforeFile)}
+                  storageKey={removeBefore ? null : beforePhotos[0]?.storageKey}
+                  timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
+                  file={beforeFile}
+                  error={beforeError}
+                  onFileChange={(f) => {
+                    setBeforeFile(f);
+                    if (f) {
+                      setRemoveBefore(false);
+                      setBeforeError(null);
+                    }
+                  }}
+                  onRemove={() => {
+                    if (beforeFile) setBeforeFile(null);
+                    else if (beforePhotos[0]) setRemoveBefore(true);
+                    setBeforeError(null);
+                  }}
+                />
+              )}
             </div>
           </div>
         </BottomSheetForm>

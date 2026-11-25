@@ -1,5 +1,6 @@
 import type { PaginatedResponse } from "@bengkel/shared";
 import type {
+  BulkMarkHutangInput,
   BulkPaymentInput,
   BulkSettleInput,
   ReassignWorkOrderInput,
@@ -149,6 +150,13 @@ export const workOrderService = {
     api
       .patch<{ updated: number }>("/api/work-orders/bulk-payment", payload)
       .then((r) => r.data),
+  bulkMarkReceivablesHutang: (payload: BulkMarkHutangInput) =>
+    api
+      .post<{ updated: number }>(
+        "/api/work-orders/receivables/bulk-hutang",
+        payload,
+      )
+      .then((r) => r.data),
   bulkSettle: (payload: BulkSettleInput) =>
     api
       .post<{ updated: number }>("/api/work-orders/bulk-settle", payload)
@@ -254,6 +262,11 @@ export const workOrderService = {
       })
       .then((r) => r.data.data);
   },
+
+  deletePhoto: (workOrderId: number, photoId: number) =>
+    api
+      .delete<{ ok: true }>(`/api/work-orders/${workOrderId}/photos/${photoId}`)
+      .then((r) => r.data),
 
   remove: (id: number) =>
     api.delete(`/api/work-orders/${id}`).then((r) => r.data),

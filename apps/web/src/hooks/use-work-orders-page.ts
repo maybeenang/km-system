@@ -4,6 +4,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { isWorkOrderBulkSelectable } from "@/lib/work-orders";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useBranchScope } from "@/hooks/use-branch-scope";
+import { useAttendanceMeQuery } from "@/hooks/use-home";
 import { positiveIdParam, useUrlFilters } from "@/hooks/use-url-filters";
 import {
   useAcceptWorkOrderMutation,
@@ -53,9 +54,14 @@ export function useWorkOrdersPage() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const permissions = {
     create: hasPermission(PERMISSIONS.WO_CREATE),
+    assign: hasPermission(PERMISSIONS.WO_ASSIGN),
     hutang: hasPermission(PERMISSIONS.WO_STATUS_HUTANG),
     lunas: hasPermission(PERMISSIONS.WO_STATUS_LUNAS),
+    bulkPayment: hasPermission(PERMISSIONS.WO_BULK_PAYMENT),
   };
+  const { data: attendance } = useAttendanceMeQuery();
+  const mustCheckIn =
+    !permissions.assign && attendance?.status !== "CHECKED_IN";
   const { params, setFilters } = useUrlFilters();
   const branchScope = useBranchScope();
   const search = params.get("q") ?? "";
@@ -197,6 +203,8 @@ export function useWorkOrdersPage() {
     state,
     setState,
     permissions,
+    attendanceStatus: attendance?.status ?? "CHECKED_OUT",
+    mustCheckIn,
     filters,
     search,
     changeSearch,

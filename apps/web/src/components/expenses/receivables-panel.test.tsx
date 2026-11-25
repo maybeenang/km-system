@@ -101,7 +101,7 @@ vi.mock("@/hooks/use-work-orders", () => ({
     isPending: false,
     isError: false,
   }),
-  useBulkPaymentMutation: () => ({
+  useBulkMarkReceivablesHutangMutation: () => ({
     mutate: fixture.bulkPaymentMutate,
     reset: vi.fn(),
     isPending: false,
@@ -254,7 +254,6 @@ describe("ReceivablesPanel", () => {
     );
     expect(fixture.bulkPaymentMutate).toHaveBeenCalledWith({
       ids: [102],
-      paymentStatus: "HUTANG",
     });
   });
 });

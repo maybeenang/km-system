@@ -1,4 +1,5 @@
 import { CalendarDays, ChevronDown, Plus } from "lucide-react";
+import type { FinanceFeedItem } from "@bengkel/shared";
 import type { Branch } from "@/services/branch-service";
 import { useFinanceFeedQuery, useProfitQuery } from "@/hooks/use-expenses";
 import { formatMonth, formatRupiah } from "@/lib/format";
@@ -29,7 +30,7 @@ type Props = {
   validRange: boolean;
   onShowClosedPeriods: () => void;
   onShowCreate: () => void;
-  onReceipt: (key: string | null) => void;
+  onReceipt: (item: FinanceFeedItem) => void;
 };
 
 export function ExpensesOnlyPanel({
@@ -158,6 +159,7 @@ export function ExpensesOnlyPanel({
             validRange={validRange}
             isError={isError}
             isLoading={isLoading}
+            canEditReceipt={canCreate}
             onReceipt={onReceipt}
           />
           <InfiniteScrollSentinel

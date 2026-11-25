@@ -48,7 +48,7 @@ export function WoFilterSheet({
   const [endDate, setEndDate] = useState(filters.endDate ?? "");
 
   const { data: members = [] } = useBranchMembersQuery(
-    canAssign && branchId ? branchId : undefined,
+    open && canAssign && branchId ? branchId : undefined,
   );
 
   // Re-sync local state each time the sheet opens.

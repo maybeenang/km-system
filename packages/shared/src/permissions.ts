@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   WO_VIEW_PRICE: "wo-view_price",
   WO_STATUS_HUTANG: "wo-status_hutang",
   WO_STATUS_LUNAS: "wo-status_lunas",
+  WO_BULK_PAYMENT: "wo-bulk_payment",
   WO_DELETE: "wo-delete",
   EXP_CREATE: "exp-create",
   EXP_VIEW_ALL: "exp-view_all",

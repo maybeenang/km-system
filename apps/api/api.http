@@ -322,7 +322,7 @@ Content-Type: image/jpeg
 < ./../../Downloads/after.jpg
 --WebAppBoundary--
 
-### Work Orders - Upload photo (BEFORE recommended / AFTER required before DONE)
+### Work Orders - Upload or replace photo (BEFORE = bukti pembayaran, AFTER required before DONE; allowed on DONE until closed)
 POST {{baseUrl}}/api/work-orders/1/photos
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=WebAppBoundary
@@ -337,6 +337,10 @@ Content-Type: image/jpeg
 
 < ./../../Downloads/after.jpg
 --WebAppBoundary--
+
+### Work Orders - Delete photo (allowed until closed; required AFTER on DONE and required BEFORE on LUNAS for non-wo-assign cannot be removed)
+DELETE {{baseUrl}}/api/work-orders/1/photos/1
+Authorization: Bearer {{token}}
 
 ### Work Orders - List photos (same branch and ownership/team-view rules as WO)
 GET {{baseUrl}}/api/work-orders/1/photos
@@ -407,7 +411,7 @@ Content-Type: application/json
   "transactionDate": "2026-11-10"
 }
 
-### Expenses - Optional receipt (multipart image, up to 5 MB)
+### Expenses - Add or replace optional receipt (multipart image, up to 10 MB; editable until closed)
 POST {{baseUrl}}/api/expenses/1/receipt
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=WebAppBoundary
@@ -418,6 +422,10 @@ Content-Type: image/jpeg
 
 < ./../../Downloads/receipt.jpg
 --WebAppBoundary--
+
+### Expenses - Delete receipt (editable until closed)
+DELETE {{baseUrl}}/api/expenses/1/receipt
+Authorization: Bearer {{token}}
 
 ### Expenses - Profit Report (optional Jakarta date range)
 GET {{baseUrl}}/api/expenses/profit?branchId=1&startDate=2026-11-01&endDate=2026-11-30
@@ -441,6 +449,16 @@ Authorization: Bearer {{token}}
 
 ### Receivables - Settle up to 500 debts atomically (including previously closed work)
 POST {{baseUrl}}/api/work-orders/bulk-settle
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ids": [1, 2],
+  "branchId": 1
+}
+
+### Receivables - Bulk convert N/A work orders to HUTANG (requires exp-view_all & wo-status_hutang)
+POST {{baseUrl}}/api/work-orders/receivables/bulk-hutang
 Authorization: Bearer {{token}}
 Content-Type: application/json
 

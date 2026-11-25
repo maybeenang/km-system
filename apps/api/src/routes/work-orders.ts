@@ -6,6 +6,7 @@ import {
   PERMISSIONS,
   paginationQuerySchema,
   receivablesQuerySchema,
+  bulkMarkHutangSchema,
   bulkPaymentSchema,
   bulkSettleSchema,
   reassignWorkOrderSchema,
@@ -15,6 +16,7 @@ import { optionalBranchQuery } from "../middlewares/branch-query";
 import { getStorageProvider } from "../lib/storage";
 import { workOrders, userBranches, users } from "../db/schema";
 import { workOrderAccess } from "../lib/work-order-access";
+import { getActiveAttendance } from "../services/attendance-service";
 import { getDashboardWorkSummary } from "../services/dashboard-service";
 import {
   bulkUpdatePayment,
@@ -24,6 +26,7 @@ import {
   createWorkOrder,
   countMyCompletedThisMonth,
   deleteWorkOrder,
+  deleteWorkOrderPhoto,
   listWorkOrderPhotos,
   listWorkOrders,
   listReceivables,
@@ -297,6 +300,26 @@ woRoute.post("/", async (c) => {
     return c.json({ error: "Forbidden: wo-create required" }, 403);
   }
 
+  const access = workOrderAccess(user);
+  if (!access.canManage) {
+    const activeAttendance = await getActiveAttendance(db, access.userId);
+    if (!activeAttendance) {
+      return c.json(
+        { error: "Anda harus check-in terlebih dahulu untuk membuat pekerjaan" },
+        403,
+      );
+    }
+    if (activeAttendance.status !== "CHECKED_IN") {
+      return c.json(
+        {
+          error:
+            "Status absensi sedang jeda. Lanjutkan bertugas terlebih dahulu untuk membuat pekerjaan",
+        },
+        403,
+      );
+    }
+  }
+
   for (const file of [files?.before, files?.after]) {
     if (
       file &&
@@ -311,7 +334,6 @@ woRoute.post("/", async (c) => {
       );
   }
 
-  const access = workOrderAccess(user);
   const plateNumber = input.plateNumber ?? null;
   const isAssignFlow = Boolean(
     input.assignedTo && input.assignedTo !== access.userId,
@@ -331,15 +353,24 @@ woRoute.post("/", async (c) => {
         },
         400,
       );
-    const permission =
-      input.paymentStatus === "LUNAS"
-        ? PERMISSIONS.WO_STATUS_LUNAS
-        : PERMISSIONS.WO_STATUS_HUTANG;
     if (
+      input.paymentStatus === "LUNAS" &&
       user.roleName !== "super-admin" &&
-      !user.permissions.includes(permission)
+      !user.permissions.includes(PERMISSIONS.WO_STATUS_LUNAS)
     )
-      return c.json({ error: `Forbidden: ${permission} required` }, 403);
+      return c.json(
+        { error: `Forbidden: ${PERMISSIONS.WO_STATUS_LUNAS} required` },
+        403,
+      );
+  }
+  const effectiveSelfPayment = !isAssignFlow
+    ? (input.paymentStatus ?? "HUTANG")
+    : "NA";
+  if (effectiveSelfPayment === "LUNAS" && !access.canManage && !files?.before) {
+    return c.json(
+      { error: "Foto bukti pembayaran wajib diisi saat status Lunas" },
+      400,
+    );
   }
   if (!access.canViewAllBranches && !user.branchIds.includes(input.branchId))
     return c.json({ error: "Cabang di luar akses Anda" }, 403);
@@ -412,8 +443,47 @@ woRoute.post("/", async (c) => {
       400,
     );
   }
+  if (res.missingPaymentProof) {
+    return c.json(
+      { error: "Foto bukti pembayaran wajib diisi saat status Lunas" },
+      400,
+    );
+  }
   return c.json({ data: res.data }, res.replayed ? 200 : 201);
 });
+
+woRoute.post(
+  "/receivables/bulk-hutang",
+  requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requirePermission(PERMISSIONS.WO_STATUS_HUTANG),
+  zValidator("json", bulkMarkHutangSchema),
+  async (c) => {
+    const user = c.get("user");
+    const { ids, branchId } = c.req.valid("json");
+    const allBranches =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    const updated = await bulkUpdatePayment(
+      c.get("db"),
+      ids,
+      "HUTANG",
+      Number(user.sub),
+      allBranches,
+      user.branchIds,
+      branchId,
+      true,
+    );
+    if (!updated)
+      return c.json(
+        {
+          error:
+            "Pilihan tidak lagi valid, di luar cabang Anda, atau sudah diubah. Muat ulang daftar.",
+        },
+        409,
+      );
+    return c.json({ updated: ids.length });
+  },
+);
 
 woRoute.post(
   "/bulk-settle",
@@ -447,6 +517,7 @@ woRoute.post(
 
 woRoute.patch(
   "/bulk-payment",
+  requirePermission(PERMISSIONS.WO_BULK_PAYMENT),
   zValidator("json", bulkPaymentSchema),
   async (c) => {
     const user = c.get("user");
@@ -503,12 +574,6 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
       return c.json({ error: "Forbidden: wo-edit_price required" }, 403);
     }
     if (
-      body.paymentStatus === "HUTANG" &&
-      !user.permissions.includes(PERMISSIONS.WO_STATUS_HUTANG)
-    ) {
-      return c.json({ error: "Forbidden: wo-status_hutang required" }, 403);
-    }
-    if (
       body.paymentStatus === "LUNAS" &&
       !user.permissions.includes(PERMISSIONS.WO_STATUS_LUNAS)
     ) {
@@ -531,6 +596,16 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
     .where(eq(workOrders.id, id))
     .limit(1);
   if (!existing) return c.json({ error: "Work order not found" }, 404);
+  const isCompletingToDone =
+    existing.workStatus === "DOING" && body.workStatus === "DONE";
+  if (
+    user.roleName !== "super-admin" &&
+    body.paymentStatus === "HUTANG" &&
+    !isCompletingToDone &&
+    !user.permissions.includes(PERMISSIONS.WO_STATUS_HUTANG)
+  ) {
+    return c.json({ error: "Forbidden: wo-status_hutang required" }, 403);
+  }
   const nextPlateNumber =
     body.plateNumber !== undefined ? body.plateNumber : existing.plateNumber;
   if (body.workStatus === "DONE" && !nextPlateNumber) {
@@ -608,6 +683,7 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
       createdBy: existing.createdBy,
       paymentStatus: existing.paymentStatus,
     },
+    access.canManage,
   );
 
   if (res.notFound) return c.json({ error: "Work order not found" }, 404);
@@ -619,6 +695,12 @@ woRoute.patch("/:id", zValidator("json", updateWoSchema), async (c) => {
   if (res.missingAfterPhoto) {
     return c.json(
       { error: "Foto after wajib diisi sebelum menandai selesai" },
+      400,
+    );
+  }
+  if (res.missingPaymentProof) {
+    return c.json(
+      { error: "Foto bukti pembayaran wajib diisi saat status Lunas" },
       400,
     );
   }
@@ -781,8 +863,14 @@ woRoute.post(
       .from(workOrders)
       .where(eq(workOrders.id, id))
       .limit(1);
-    if (!wo || !workOrderAccess(user).canView(wo))
+    const access = workOrderAccess(user);
+    if (!wo || !access.canView(wo))
       return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
+    if (!access.canEdit(wo))
+      return c.json(
+        { error: "Tidak berhak mengunggah foto untuk WO ini" },
+        403,
+      );
     const storage = getStorageProvider(c.env, db);
     const res = await addWorkOrderPhoto(
       db,
@@ -791,7 +879,7 @@ woRoute.post(
       Number(user.sub),
       type,
       file,
-      workOrderAccess(user).canManage,
+      access.canManage,
     );
 
     if (res.status === "not_found") {
@@ -803,10 +891,79 @@ woRoute.post(
         403,
       );
     }
-    if (res.status === "invalid_state") {
-      return c.json({ error: "Work order sudah selesai" }, 400);
+    if (res.status === "closed") {
+      return c.json({ error: "Pekerjaan sudah masuk tutup buku" }, 409);
     }
     return c.json({ data: res.data }, 201);
+  },
+);
+
+woRoute.delete(
+  "/:id/photos/:photoId",
+  zValidator(
+    "param",
+    z.object({
+      id: z.coerce.number().int().positive(),
+      photoId: z.coerce.number().int().positive(),
+    }),
+  ),
+  async (c) => {
+    const { id, photoId } = c.req.valid("param");
+    const user = c.get("user");
+    const db = c.get("db");
+    const [wo] = await db
+      .select()
+      .from(workOrders)
+      .where(eq(workOrders.id, id))
+      .limit(1);
+    const access = workOrderAccess(user);
+    if (!wo || !access.canView(wo))
+      return c.json({ error: "Pekerjaan tidak ditemukan" }, 404);
+    if (!access.canEdit(wo))
+      return c.json(
+        { error: "Tidak berhak menghapus foto untuk WO ini" },
+        403,
+      );
+    const storage = getStorageProvider(c.env, db);
+    const res = await deleteWorkOrderPhoto(
+      db,
+      storage,
+      id,
+      photoId,
+      access.userId,
+      access.canManage,
+    );
+    if (res.status === "not_found" || res.status === "photo_not_found") {
+      return c.json({ error: "Foto tidak ditemukan" }, 404);
+    }
+    if (res.status === "forbidden") {
+      return c.json(
+        { error: "Tidak berhak menghapus foto untuk WO ini" },
+        403,
+      );
+    }
+    if (res.status === "closed") {
+      return c.json({ error: "Pekerjaan sudah masuk tutup buku" }, 409);
+    }
+    if (res.status === "required_after") {
+      return c.json(
+        {
+          error:
+            "Foto after wajib ada untuk pekerjaan selesai. Gunakan ganti foto.",
+        },
+        400,
+      );
+    }
+    if (res.status === "required_payment_proof") {
+      return c.json(
+        {
+          error:
+            "Foto bukti pembayaran wajib ada untuk status Lunas. Gunakan ganti foto.",
+        },
+        400,
+      );
+    }
+    return c.json({ ok: true });
   },
 );
 

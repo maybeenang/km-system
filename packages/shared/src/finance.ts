@@ -67,6 +67,7 @@ export type FinanceFeedItem = {
   source: "expense" | "receivable";
   branchId: number;
   workOrderId: number | null;
+  closingId: number | null;
   type: "INCOME" | "EXPENSE" | "RECEIVABLE";
   paymentStatus: "HUTANG" | "NA" | null;
   title: string;

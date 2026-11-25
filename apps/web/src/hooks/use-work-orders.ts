@@ -3,9 +3,19 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
-import { workOrderService } from "@/services/work-order-service";
-import type { WorkOrderCreatePayload } from "@/services/work-order-service";
+import type {
+  FinanceFeedPage,
+  PaginatedResponse,
+  ReceivablesPage,
+} from "@bengkel/shared";
+import {
+  workOrderService,
+  type WorkOrderCreatePayload,
+  type WorkOrderItem,
+} from "@/services/work-order-service";
+import type { ExpenseItem } from "@/services/expense-service";
 
 export type WorkOrderFilters = {
   branchId?: number;
@@ -83,10 +93,27 @@ export function useBulkPaymentMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: workOrderService.bulkPayment,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
+      onSuccess?.();
+    },
+  });
+}
+
+export function useBulkMarkReceivablesHutangMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: workOrderService.bulkMarkReceivablesHutang,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -96,14 +123,16 @@ export function useBulkSettleMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: workOrderService.bulkSettle,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
     onError: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
     },
   });
 }
@@ -133,13 +162,26 @@ export function useCreateWorkOrderMutation(onSuccess?: () => void) {
       payload: WorkOrderCreatePayload;
       files?: { before?: File; after?: File };
     }) => workOrderService.create(payload, files),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });
+}
+
+function isInfinitePages<T>(
+  value: unknown,
+): value is InfiniteData<{ data: T[] }> {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      "pages" in value &&
+      Array.isArray((value as InfiniteData<unknown>).pages),
+  );
 }
 
 export function useUpdateWorkOrderMutation(onSuccess?: () => void) {
@@ -152,12 +194,41 @@ export function useUpdateWorkOrderMutation(onSuccess?: () => void) {
       id: number;
       payload: Parameters<typeof workOrderService.update>[1];
     }) => workOrderService.update(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async (updatedWo, variables) => {
+      queryClient.setQueryData<WorkOrderItem>(
+        ["work-orders", "detail", variables.id],
+        (old) => (old ? { ...old, ...updatedWo } : old),
+      );
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<WorkOrderItem>>>(
+        {
+          queryKey: ["work-orders"],
+          predicate: (query) =>
+            !query.queryKey.includes("receivables") &&
+            !query.queryKey.includes("detail") &&
+            !query.queryKey.includes("summary") &&
+            !query.queryKey.includes("receivables-summary"),
+        },
+        (old) => {
+          if (!isInfinitePages<WorkOrderItem>(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.map((item) =>
+                item.id === variables.id ? { ...item, ...updatedWo } : item,
+              ),
+            })),
+          };
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["work-order-photos", variables.id],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -167,12 +238,84 @@ export function useDeleteWorkOrderMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: workOrderService.remove,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "profit"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "feed"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses", "cash-flow"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async (_res, deletedId) => {
+      queryClient.removeQueries({
+        queryKey: ["work-orders", "detail", deletedId],
+      });
+      queryClient.removeQueries({
+        queryKey: ["work-order-photos", deletedId],
+      });
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<WorkOrderItem>>>(
+        {
+          queryKey: ["work-orders"],
+          predicate: (query) =>
+            !query.queryKey.includes("receivables") &&
+            !query.queryKey.includes("detail") &&
+            !query.queryKey.includes("summary") &&
+            !query.queryKey.includes("receivables-summary"),
+        },
+        (old) => {
+          if (!isInfinitePages<WorkOrderItem>(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter((item) => item.id !== deletedId),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<ReceivablesPage>>(
+        { queryKey: ["work-orders", "receivables"] },
+        (old) => {
+          if (!isInfinitePages(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data
+                .map((group) => ({
+                  ...group,
+                  workOrders: group.workOrders.filter(
+                    (wo) => wo.id !== deletedId,
+                  ),
+                }))
+                .filter((group) => group.workOrders.length > 0),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
+        { queryKey: ["expenses", "feed"] },
+        (old) => {
+          if (!isInfinitePages(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter((item) => item.workOrderId !== deletedId),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<ExpenseItem>>>(
+        { queryKey: ["expenses", "list"] },
+        (old) => {
+          if (!isInfinitePages<ExpenseItem>(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter((item) => item.workOrderId !== deletedId),
+            })),
+          };
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -182,8 +325,8 @@ export function useAcceptWorkOrderMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: workOrderService.accept,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       onSuccess?.();
     },
   });
@@ -194,8 +337,8 @@ export function useRejectWorkOrderMutation(onSuccess?: () => void) {
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) =>
       workOrderService.reject(id, reason),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       onSuccess?.();
     },
   });
@@ -206,8 +349,8 @@ export function useReassignWorkOrderMutation(onSuccess?: () => void) {
   return useMutation({
     mutationFn: ({ id, assignedTo }: { id: number; assignedTo: number }) =>
       workOrderService.reassign(id, { assignedTo }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       onSuccess?.();
     },
   });
@@ -217,10 +360,12 @@ export function useSettleWorkOrderMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: workOrderService.settle,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });
@@ -238,18 +383,43 @@ export function useUploadWorkOrderPhotoMutation(onSuccess?: () => void) {
       type: "BEFORE" | "AFTER";
       file: File;
     }) => workOrderService.uploadPhoto(id, type, file),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["work-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["work-order-photos"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["work-order-photos"] }),
+      ]);
       onSuccess?.();
     },
   });
 }
 
-export function useWorkOrderPhotosQuery(id: number | undefined) {
+export function useDeleteWorkOrderPhotoMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      workOrderId,
+      photoId,
+    }: {
+      workOrderId: number;
+      photoId: number;
+    }) => workOrderService.deletePhoto(workOrderId, photoId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["work-order-photos"] }),
+      ]);
+      onSuccess?.();
+    },
+  });
+}
+
+export function useWorkOrderPhotosQuery(
+  id: number | undefined,
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["work-order-photos", id],
     queryFn: () => workOrderService.photos(id as number),
-    enabled: id !== undefined,
+    enabled: enabled && id !== undefined,
   });
 }

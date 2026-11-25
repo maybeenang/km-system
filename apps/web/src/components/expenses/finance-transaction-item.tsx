@@ -11,13 +11,15 @@ export function FinanceTransactionItem({
   selectedBranchId,
   branchCount,
   branchName,
+  canEditReceipt = false,
   onReceipt,
 }: {
   item: FinanceFeedItem;
   selectedBranchId?: number;
   branchCount: number;
   branchName?: string;
-  onReceipt: (key: string | null) => void;
+  canEditReceipt?: boolean;
+  onReceipt: (item: FinanceFeedItem) => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -121,19 +123,20 @@ export function FinanceTransactionItem({
           {formatRupiah(item.amount)}
         </span>
       )}
-      {item.receiptKey && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            onReceipt(item.receiptKey);
-          }}
-        >
-          Struk
-        </Button>
-      )}
+      {item.type === "EXPENSE" &&
+        (item.receiptKey || (canEditReceipt && item.closingId === null)) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              onReceipt(item);
+            }}
+          >
+            {item.receiptKey ? "Struk" : "+ Struk"}
+          </Button>
+        )}
     </div>
   );
 }

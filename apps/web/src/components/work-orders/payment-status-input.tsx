@@ -8,6 +8,7 @@ type Props = {
   onBlur?: () => void;
   canLunas: boolean;
   canHutang: boolean;
+  allowNa?: boolean;
 };
 
 export function PaymentStatusInput({
@@ -16,9 +17,10 @@ export function PaymentStatusInput({
   onBlur,
   canLunas,
   canHutang,
+  allowNa = true,
 }: Props) {
   const options: { value: PaymentStatus; label: string; allowed: boolean }[] = [
-    { value: "NA", label: "N/A", allowed: true },
+    { value: "NA", label: "N/A", allowed: allowNa },
     { value: "LUNAS", label: "Lunas", allowed: canLunas },
     { value: "HUTANG", label: "Hutang", allowed: canHutang },
   ];

@@ -21,6 +21,7 @@ INSERT INTO permissions (slug, description) VALUES
   ('wo-assign', 'Assign work orders to other employees'),
   ('wo-view_price', 'View work order price'),
   ('wo-view_all', 'View work orders in accessible branches'),
+  ('wo-bulk_payment', 'Bulk select and update payment status on work orders list'),
   ('location-view', 'View employee locations in accessible branches')
 ON CONFLICT (slug) DO NOTHING;
 
@@ -28,13 +29,13 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO role_permissions (role_id, permission_id)
   SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
   WHERE r.name = 'super-admin'
-  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','cms-manage_access','wo-assign','wo-view_price','wo-view_all','location-view')
+  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-bulk_payment','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','cms-manage_access','wo-assign','wo-view_price','wo-view_all','location-view')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id)
   SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
   WHERE r.name = 'owner'
-  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','wo-assign','wo-view_price','wo-view_all','location-view')
+  AND p.slug IN ('wo-create','wo-edit_price','wo-status_hutang','wo-status_lunas','wo-bulk_payment','wo-delete','exp-create','exp-view_all','report-view_profit','branch-view_all','wo-assign','wo-view_price','wo-view_all','location-view')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id)

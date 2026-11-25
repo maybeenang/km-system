@@ -1,5 +1,7 @@
 import { PageRefreshButton } from "@/components/layout/page-refresh";
 import { Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useWorkOrdersPage } from "@/hooks/use-work-orders-page";
 import {
@@ -75,15 +77,35 @@ export function WorkOrdersPage() {
         )}
         <WorkOrdersSearch model={model} />
         {model.permissions.create && model.branchScope.hasBranches && (
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            onClick={() => setState({ createOpen: true })}
-          >
-            <Plus className="h-5 w-5" />
-            <span>Tambah pekerjaan</span>
-          </Button>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              disabled={model.mustCheckIn}
+              onClick={() => setState({ createOpen: true })}
+            >
+              <Plus className="h-5 w-5" />
+              <span>Tambah pekerjaan</span>
+            </Button>
+            {model.mustCheckIn && (
+              <Alert>
+                <AlertDescription className="flex items-center justify-between gap-2">
+                  <span>
+                    {model.attendanceStatus === "PAUSED"
+                      ? "Status absensi sedang jeda. Lanjutkan bertugas sebelum membuat pekerjaan."
+                      : "Check-in terlebih dahulu untuk membuat pekerjaan."}
+                  </span>
+                  <Link
+                    to="/"
+                    className="shrink-0 font-semibold text-foreground underline underline-offset-2"
+                  >
+                    Ke Beranda
+                  </Link>
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
         )}
         <BulkSelectionControls model={model} />
         <WorkOrdersList model={model} />

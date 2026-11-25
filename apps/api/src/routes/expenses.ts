@@ -175,8 +175,8 @@ expensesRoute.post(
           (file) =>
             file.type.startsWith("image/") &&
             file.size > 0 &&
-            file.size <= 5 * 1024 * 1024,
-          "Struk harus berupa gambar maksimal 5 MB",
+            file.size <= 10 * 1024 * 1024,
+          "Struk harus berupa gambar maksimal 10 MB",
         ),
     }),
   ),
@@ -197,17 +197,30 @@ expensesRoute.post(
       !user.branchIds.includes(expense.branchId)
     )
       return c.json({ error: "Cabang di luar akses Anda" }, 403);
-    if (
-      expense.type !== "EXPENSE" ||
-      expense.closingId !== null ||
-      expense.receiptKey !== null
-    )
-      return c.json({ error: "Struk tidak dapat ditambahkan" }, 409);
+    if (expense.type !== "EXPENSE" || expense.closingId !== null)
+      return c.json({ error: "Struk tidak dapat diubah" }, 409);
+
     const key = `expenses/${id}/${crypto.randomUUID()}`;
     const storage = getStorageProvider(c.env, db);
     await storage.put(key, await photo.arrayBuffer(), photo.type);
+    let oldReceiptKey: string | null = null;
     try {
       const updated = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({
+            id: expenses.id,
+            type: expenses.type,
+            closingId: expenses.closingId,
+            receiptKey: expenses.receiptKey,
+          })
+          .from(expenses)
+          .where(eq(expenses.id, id))
+          .limit(1)
+          .for("update");
+        if (!locked || locked.type !== "EXPENSE" || locked.closingId !== null) {
+          return false;
+        }
+        oldReceiptKey = locked.receiptKey;
         const [row] = await tx
           .update(expenses)
           .set({ receiptKey: key })
@@ -216,7 +229,6 @@ expensesRoute.post(
               eq(expenses.id, id),
               eq(expenses.type, "EXPENSE"),
               isNull(expenses.closingId),
-              isNull(expenses.receiptKey),
             ),
           )
           .returning({ id: expenses.id });
@@ -226,19 +238,89 @@ expensesRoute.post(
           action: "UPDATE",
           entity: "expenses",
           entityId: id,
-          payload: JSON.stringify({ receiptKey: key }),
+          payload: JSON.stringify({
+            receiptKey: key,
+            replacedReceiptKey: oldReceiptKey,
+          }),
         });
         return true;
       });
       if (!updated) {
-        await storage.delete(key);
-        return c.json({ error: "Struk tidak dapat ditambahkan" }, 409);
+        await storage.delete(key).catch(() => {});
+        return c.json({ error: "Struk tidak dapat diubah" }, 409);
+      }
+      if (oldReceiptKey) {
+        await storage.delete(oldReceiptKey).catch(() => {});
       }
     } catch (error) {
-      await storage.delete(key);
+      await storage.delete(key).catch(() => {});
       throw error;
     }
     return c.json({ data: { receiptKey: key } }, 201);
+  },
+);
+
+expensesRoute.delete(
+  "/:id/receipt",
+  requirePermission(PERMISSIONS.EXP_CREATE),
+  zValidator("param", z.object({ id: z.coerce.number().int().positive() })),
+  async (c) => {
+    const { id } = c.req.valid("param");
+    const user = c.get("user");
+    const db = c.get("db");
+    const [expense] = await db
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, id))
+      .limit(1);
+    if (!expense) return c.json({ error: "Pengeluaran tidak ditemukan" }, 404);
+    if (
+      user.roleName !== "super-admin" &&
+      !user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL) &&
+      !user.branchIds.includes(expense.branchId)
+    )
+      return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    if (expense.type !== "EXPENSE" || expense.closingId !== null)
+      return c.json({ error: "Struk tidak dapat dihapus" }, 409);
+
+    const outcome = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({
+          id: expenses.id,
+          type: expenses.type,
+          closingId: expenses.closingId,
+          receiptKey: expenses.receiptKey,
+        })
+        .from(expenses)
+        .where(eq(expenses.id, id))
+        .limit(1)
+        .for("update");
+      if (!locked || locked.type !== "EXPENSE" || locked.closingId !== null) {
+        return { ok: false as const, oldKey: null };
+      }
+      await tx
+        .update(expenses)
+        .set({ receiptKey: null })
+        .where(eq(expenses.id, id));
+      await tx.insert(auditLogs).values({
+        userId: Number(user.sub),
+        action: "UPDATE",
+        entity: "expenses",
+        entityId: id,
+        payload: JSON.stringify({
+          receiptKey: null,
+          removedReceiptKey: locked.receiptKey,
+        }),
+      });
+      return { ok: true as const, oldKey: locked.receiptKey };
+    });
+
+    if (!outcome.ok) return c.json({ error: "Struk tidak dapat dihapus" }, 409);
+    if (outcome.oldKey) {
+      const storage = getStorageProvider(c.env, db);
+      await storage.delete(outcome.oldKey).catch(() => {});
+    }
+    return c.json({ ok: true });
   },
 );
 

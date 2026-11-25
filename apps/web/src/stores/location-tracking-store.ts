@@ -8,13 +8,19 @@ export type TrackingState =
   | "unavailable"
   | "error"
   | "hidden";
+
 type LocationTrackingStore = {
   state: TrackingState;
+  gestureInFlight: boolean;
   setState: (state: TrackingState) => void;
+  setGestureInFlight: (inFlight: boolean) => void;
 };
+
 export const useLocationTrackingStore = create<LocationTrackingStore>(
   (set) => ({
     state: "inactive",
+    gestureInFlight: false,
     setState: (state) => set({ state }),
+    setGestureInFlight: (gestureInFlight) => set({ gestureInFlight }),
   }),
 );

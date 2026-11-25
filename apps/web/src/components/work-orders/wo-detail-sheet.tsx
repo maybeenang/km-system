@@ -50,7 +50,10 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
   const [editWo, setEditWo] = useState<WorkOrderItem | null>(null);
   const [reassignWo, setReassignWo] = useState<WorkOrderItem | null>(null);
 
-  const { data: photos = [] } = useWorkOrderPhotosQuery(wo?.id);
+  const { data: photos = [] } = useWorkOrderPhotosQuery(
+    wo?.id,
+    Boolean(workOrder),
+  );
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
   const afterPhotos = photos.filter((p) => p.type === "AFTER");
 
@@ -165,7 +168,7 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
             <div className="grid grid-cols-2 gap-3">
               {beforePhotos.length > 0 && (
                 <PhotoView
-                  label="Foto before"
+                  label="Bukti pembayaran"
                   storageKey={beforePhotos[0]?.storageKey}
                   timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
                 />
@@ -181,7 +184,14 @@ export function WoDetailSheet({ workOrder, onClose }: WoDetailSheetProps) {
       </div>
 
       {/* Nested edit sheet: mounts on top of this detail sheet. */}
-      <EditWorkOrderSheet workOrder={editWo} onClose={() => setEditWo(null)} />
+      <EditWorkOrderSheet
+        workOrder={editWo}
+        onClose={() => setEditWo(null)}
+        onDeleted={() => {
+          setEditWo(null);
+          onClose();
+        }}
+      />
       <ReassignWorkOrderSheet
         workOrder={reassignWo}
         onClose={() => setReassignWo(null)}

@@ -3,8 +3,11 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
-import { expenseService } from "@/services/expense-service";
+import type { FinanceFeedPage, PaginatedResponse } from "@bengkel/shared";
+import { expenseService, type ExpenseItem } from "@/services/expense-service";
+import { compressImage } from "@/lib/image";
 
 export type ExpenseFilters = {
   branchId?: number;
@@ -70,10 +73,76 @@ export function useCreateExpenseMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: expenseService.create,
-    onSuccess: () => {
+    onSuccess: async () => {
       // Invalidates both the list and the profit summary.
-      queryClient.invalidateQueries({ queryKey: ["expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["allocation", "report"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
+      onSuccess?.();
+    },
+  });
+}
+
+function patchReceiptKey(
+  queryClient: ReturnType<typeof useQueryClient>,
+  expenseId: number,
+  receiptKey: string | null,
+) {
+  queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
+    { queryKey: ["expenses", "feed"] },
+    (old) => {
+      if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+      return {
+        ...old,
+        pages: old.pages.map((page) => ({
+          ...page,
+          data: page.data.map((item) =>
+            item.source === "expense" && item.id === expenseId
+              ? { ...item, receiptKey }
+              : item,
+          ),
+        })),
+      };
+    },
+  );
+  queryClient.setQueriesData<InfiniteData<PaginatedResponse<ExpenseItem>>>(
+    { queryKey: ["expenses", "list"] },
+    (old) => {
+      if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+      return {
+        ...old,
+        pages: old.pages.map((page) => ({
+          ...page,
+          data: page.data.map((item) =>
+            item.id === expenseId ? { ...item, receiptKey } : item,
+          ),
+        })),
+      };
+    },
+  );
+}
+
+export function useUploadExpenseReceiptMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, photo }: { id: number; photo: File }) =>
+      expenseService.uploadReceipt(id, await compressImage(photo)),
+    onSuccess: async (data, variables) => {
+      patchReceiptKey(queryClient, variables.id, data.receiptKey);
+      await queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useDeleteExpenseReceiptMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: expenseService.deleteReceipt,
+    onSuccess: async (_res, expenseId) => {
+      patchReceiptKey(queryClient, expenseId, null);
+      await queryClient.invalidateQueries({ queryKey: ["expenses"] });
       onSuccess?.();
     },
   });

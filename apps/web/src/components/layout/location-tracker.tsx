@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useAttendanceMeQuery } from "@/hooks/use-home";
 import { useSettingByKeyQuery } from "@/hooks/use-settings";
+import { requestCurrentPosition } from "@/lib/geolocation";
 import { locationService } from "@/services/location-service";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLocationTrackingStore } from "@/stores/location-tracking-store";
@@ -37,7 +38,9 @@ export function LocationTracker() {
       if (!stopped) timer = setTimeout(sendLocation, interval);
     };
     const sendLocation = () => {
-      if (stopped || inFlight) return;
+      if (stopped || inFlight || useLocationTrackingStore.getState().gestureInFlight) {
+        return;
+      }
       if (document.visibilityState !== "visible") {
         setState("hidden");
         return;
@@ -49,43 +52,38 @@ export function LocationTracker() {
       }
       inFlight = true;
       setState("requesting");
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          if (stopped) return;
-          if (document.visibilityState !== "visible") {
-            inFlight = false;
-            setState("hidden");
-            return;
-          }
-          void locationService
-            .record(position.coords.latitude, position.coords.longitude)
-            .then(() => {
-              if (!stopped)
-                setState(
-                  document.visibilityState === "visible" ? "active" : "hidden",
-                );
-            })
-            .catch(() => {
-              if (!stopped)
-                setState(
-                  document.visibilityState === "visible" ? "error" : "hidden",
-                );
-            })
-            .finally(() => {
-              inFlight = false;
-              schedule();
-            });
-        },
-        (error) => {
-          if (stopped) return;
+      void requestCurrentPosition().then((geo) => {
+        if (stopped) return;
+        if (!geo.ok) {
           inFlight = false;
-          setState(
-            error.code === error.PERMISSION_DENIED ? "denied" : "unavailable",
-          );
+          setState(geo.reason);
           schedule();
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
-      );
+          return;
+        }
+        if (document.visibilityState !== "visible") {
+          inFlight = false;
+          setState("hidden");
+          return;
+        }
+        void locationService
+          .record(geo.lat, geo.lng)
+          .then(() => {
+            if (!stopped)
+              setState(
+                document.visibilityState === "visible" ? "active" : "hidden",
+              );
+          })
+          .catch(() => {
+            if (!stopped)
+              setState(
+                document.visibilityState === "visible" ? "error" : "hidden",
+              );
+          })
+          .finally(() => {
+            inFlight = false;
+            schedule();
+          });
+      });
     };
     const onVisibility = () => {
       if (timer) clearTimeout(timer);
@@ -94,7 +92,11 @@ export function LocationTracker() {
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onVisibility);
-    sendLocation();
+    if (useLocationTrackingStore.getState().gestureInFlight) {
+      schedule();
+    } else {
+      sendLocation();
+    }
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);

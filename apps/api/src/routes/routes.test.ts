@@ -77,7 +77,7 @@ function req(path: string, init: RequestInit = {}, token?: string) {
   }
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !headers.has("Content-Type")) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   return app.request(
@@ -132,7 +132,7 @@ describe("Health", () => {
     expect(await res.json()).toEqual({
       ok: true,
       service: "@bengkel/api",
-      permissionsCount: 14,
+      permissionsCount: 15,
     });
   });
 });
@@ -991,6 +991,316 @@ describe("Work Orders Routes", () => {
         )
       ).status,
     ).toBe(403);
+  });
+
+  it("enforces check-in gate, HUTANG default, payment proof on LUNAS, photo edit/delete, and income cleanup on WO delete", async () => {
+    const clientId = await seedClient("Dina");
+    const karyawanToken = await makeToken(
+      [PERMISSIONS.WO_CREATE, PERMISSIONS.WO_STATUS_LUNAS],
+      [1],
+      "karyawan",
+    );
+
+    const makeForm = (extra: Record<string, string> = {}, withProof = false) => {
+      const form = new FormData();
+      form.append("branchId", "1");
+      form.append("clientId", String(clientId));
+      form.append("plateNumber", "B 5555 KK");
+      form.append(
+        "after",
+        new File([new Uint8Array([1, 2, 3])], "after.jpg", {
+          type: "image/jpeg",
+        }),
+      );
+      if (withProof) {
+        form.append(
+          "before",
+          new File([new Uint8Array([4, 5, 6])], "proof.jpg", {
+            type: "image/jpeg",
+          }),
+        );
+      }
+      for (const [k, v] of Object.entries(extra)) form.append(k, v);
+      return form;
+    };
+
+    // Blocked when checked out
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          { method: "POST", body: makeForm() },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(403);
+
+    // Check in, then pause -> blocked while paused
+    expect(
+      (await req("/api/attendances/check-in", { method: "POST" }, karyawanToken))
+        .status,
+    ).toBe(201);
+    expect(
+      (await req("/api/attendances/pause", { method: "POST" }, karyawanToken))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          { method: "POST", body: makeForm() },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(403);
+
+    // Resume -> succeeds and defaults to HUTANG even without wo-status_hutang
+    expect(
+      (await req("/api/attendances/pause", { method: "POST" }, karyawanToken))
+        .status,
+    ).toBe(200);
+    const defaultHutangRes = await req(
+      "/api/work-orders",
+      { method: "POST", body: makeForm() },
+      karyawanToken,
+    );
+    expect(defaultHutangRes.status).toBe(201);
+    const createdWo = (
+      (await defaultHutangRes.json()) as {
+        data: { id: number; paymentStatus: string; workStatus: string };
+      }
+    ).data;
+    expect(createdWo.paymentStatus).toBe("HUTANG");
+    expect(createdWo.workStatus).toBe("DONE");
+
+    // Non-wo-assign creating LUNAS without payment proof gets 400
+    expect(
+      (
+        await req(
+          "/api/work-orders",
+          { method: "POST", body: makeForm({ paymentStatus: "LUNAS" }) },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(400);
+
+    // Non-wo-assign editing DONE WO to LUNAS without proof gets 400
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}`,
+          { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(400);
+
+    // Upload payment proof (allowed on DONE WO) then mark LUNAS -> succeeds
+    const proofForm = new FormData();
+    proofForm.append("type", "BEFORE");
+    proofForm.append(
+      "photo",
+      new File([new Uint8Array([7, 8, 9])], "proof.jpg", {
+        type: "image/jpeg",
+      }),
+    );
+    const uploadProofRes = await req(
+      `/api/work-orders/${createdWo.id}/photos`,
+      { method: "POST", body: proofForm },
+      karyawanToken,
+    );
+    expect(uploadProofRes.status).toBe(201);
+    const proofPhoto = ((await uploadProofRes.json()) as { data: { id: number } })
+      .data;
+
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}`,
+          { method: "PATCH", body: JSON.stringify({ paymentStatus: "LUNAS" }) },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(200);
+
+    // Cannot delete required AFTER photo on DONE WO or required BEFORE on LUNAS for non-wo-assign
+    const photosRes = await req(
+      `/api/work-orders/${createdWo.id}/photos`,
+      {},
+      karyawanToken,
+    );
+    const allPhotos = (
+      (await photosRes.json()) as { data: { id: number; type: string }[] }
+    ).data;
+    const afterPhoto = allPhotos.find((p) => p.type === "AFTER")!;
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}/photos/${afterPhoto.id}`,
+          { method: "DELETE" },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}/photos/${proofPhoto.id}`,
+          { method: "DELETE" },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(400);
+
+    // Replacing AFTER photo on DONE WO replaces the slot cleanly
+    const replaceAfterForm = new FormData();
+    replaceAfterForm.append("type", "AFTER");
+    replaceAfterForm.append(
+      "photo",
+      new File([new Uint8Array([9, 9, 9])], "after2.jpg", {
+        type: "image/jpeg",
+      }),
+    );
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}/photos`,
+          { method: "POST", body: replaceAfterForm },
+          karyawanToken,
+        )
+      ).status,
+    ).toBe(201);
+    const updatedPhotos = (
+      (await (
+        await req(
+          `/api/work-orders/${createdWo.id}/photos`,
+          {},
+          karyawanToken,
+        )
+      ).json()) as { data: { type: string }[] }
+    ).data;
+    expect(updatedPhotos.filter((p) => p.type === "AFTER")).toHaveLength(1);
+
+    // Deleting WO removes linked INCOME transaction even if income has a closing_id
+    await pg.pglite.exec(
+      "INSERT INTO monthly_closings (id, branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by) VALUES (9, 1, '2026-02', 1, 0, 0, 0, 1);",
+    );
+    await pg.pglite.query(
+      "UPDATE expenses SET closing_id = 9 WHERE work_order_id = $1",
+      [createdWo.id],
+    );
+    const adminToken = await makeToken();
+    expect(
+      (
+        await req(
+          `/api/work-orders/${createdWo.id}`,
+          { method: "DELETE" },
+          adminToken,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM expenses WHERE work_order_id = $1",
+          [createdWo.id],
+        )
+      ).rows[0].n,
+    ).toBe(0);
+  });
+
+  it("enforces wo-bulk_payment on bulk-payment while allowing receivables bulk-hutang with wo-status_hutang", async () => {
+    const clientId = await seedClient("Eko");
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, total_amount, created_by)
+       VALUES (11, 1, $1, 'B 1111 XX', 'DONE', 'NA', 100000, 1)`,
+      [clientId],
+    );
+
+    const noBulkPermToken = await makeToken(
+      [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.WO_STATUS_HUTANG, PERMISSIONS.WO_STATUS_LUNAS],
+      [1],
+      "owner",
+    );
+    expect(
+      (
+        await req(
+          "/api/work-orders/bulk-payment",
+          {
+            method: "PATCH",
+            body: JSON.stringify({ ids: [11], paymentStatus: "LUNAS" }),
+          },
+          noBulkPermToken,
+        )
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await req(
+          "/api/work-orders/receivables/bulk-hutang",
+          { method: "POST", body: JSON.stringify({ ids: [11] }) },
+          noBulkPermToken,
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("allows adding, replacing, and deleting expense receipt until closed", async () => {
+    const token = await makeToken([PERMISSIONS.EXP_CREATE], [1], "owner");
+    const createExpRes = await req(
+      "/api/expenses",
+      {
+        method: "POST",
+        body: JSON.stringify({ branchId: 1, title: "Beli baut", amount: 15000 }),
+      },
+      token,
+    );
+    const expId = ((await createExpRes.json()) as { data: { id: number } }).data
+      .id;
+
+    const form1 = new FormData();
+    form1.append(
+      "photo",
+      new File([new Uint8Array([1, 2])], "r1.jpg", { type: "image/jpeg" }),
+    );
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}/receipt`,
+          { method: "POST", body: form1 },
+          token,
+        )
+      ).status,
+    ).toBe(201);
+
+    const form2 = new FormData();
+    form2.append(
+      "photo",
+      new File([new Uint8Array([3, 4])], "r2.jpg", { type: "image/jpeg" }),
+    );
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}/receipt`,
+          { method: "POST", body: form2 },
+          token,
+        )
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (await req(`/api/expenses/${expId}/receipt`, { method: "DELETE" }, token))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await pg.pglite.query<{ receipt_key: string | null }>(
+          "SELECT receipt_key FROM expenses WHERE id = $1",
+          [expId],
+        )
+      ).rows[0].receipt_key,
+    ).toBeNull();
   });
 });
 

@@ -118,7 +118,7 @@ export function WorkOrderDetailPage() {
               <div className="grid grid-cols-2 gap-3">
                 {before && (
                   <PhotoView
-                    label="Foto before"
+                    label="Bukti pembayaran"
                     storageKey={before?.storageKey}
                     timestamp={formatPhotoTimestamp(before?.createdAt)}
                   />
@@ -254,6 +254,10 @@ export function WorkOrderDetailPage() {
             <EditWorkOrderSheet
               workOrder={editing ? wo : null}
               onClose={() => setEditing(false)}
+              onDeleted={() => {
+                setEditing(false);
+                navigate(from, { replace: true });
+              }}
             />
             <EditPriceSheet
               workOrder={editingPrice ? wo : null}

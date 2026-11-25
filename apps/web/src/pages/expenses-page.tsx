@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { PERMISSIONS } from "@bengkel/shared";
+import { PERMISSIONS, type FinanceFeedItem } from "@bengkel/shared";
 import { cn } from "@/lib/utils";
 import { formatDate, formatJakartaDate } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
@@ -14,9 +14,8 @@ import { allocationService } from "@/services/allocation-service";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { PhotoView } from "@/components/work-orders/photo-view";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ExpenseReceiptSheet } from "@/components/expenses/expense-receipt-sheet";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
 import { FinanceTransactionsPanel } from "@/components/expenses/finance-transactions-panel";
 import { ExpensesOnlyPanel } from "@/components/expenses/expenses-only-panel";
@@ -109,7 +108,9 @@ export function ExpensesPage() {
   const [showFilter, setShowFilter] = useState(false);
   const [showClosedPeriods, setShowClosedPeriods] = useState(false);
   const [selectingReceivables, setSelectingReceivables] = useState(false);
-  const [receiptKey, setReceiptKey] = useState<string | null>(null);
+  const [receiptExpense, setReceiptExpense] = useState<FinanceFeedItem | null>(
+    null,
+  );
 
   const startDate = params.get("startDate") ?? "";
   const endDate = params.get("endDate") ?? "";
@@ -329,7 +330,7 @@ export function ExpensesPage() {
               onShowClosedPeriods={() => setShowClosedPeriods(true)}
               onShowCreate={() => setShowCreate(true)}
               onShowCreateIncome={() => setShowCreateIncome(true)}
-              onReceipt={setReceiptKey}
+              onReceipt={setReceiptExpense}
             />
           )}
           {activeTab === "receivables" && (
@@ -369,7 +370,7 @@ export function ExpensesPage() {
               validRange={validRange}
               onShowClosedPeriods={() => setShowClosedPeriods(true)}
               onShowCreate={() => setShowCreate(true)}
-              onReceipt={setReceiptKey}
+              onReceipt={setReceiptExpense}
             />
           )}
           {activeTab === "allocation" &&
@@ -465,15 +466,11 @@ export function ExpensesPage() {
           });
         }}
       />
-      <BottomSheet
-        open={Boolean(receiptKey)}
-        onOpenChange={(open) => {
-          if (!open) setReceiptKey(null);
-        }}
-        title="Foto struk"
-      >
-        <PhotoView label="Foto struk" storageKey={receiptKey} />
-      </BottomSheet>
+      <ExpenseReceiptSheet
+        expense={receiptExpense}
+        canEdit={canCreate}
+        onClose={() => setReceiptExpense(null)}
+      />
     </div>
   );
 }

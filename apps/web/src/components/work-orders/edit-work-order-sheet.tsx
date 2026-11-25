@@ -1,4 +1,4 @@
-import { formatPhotoTimestamp } from "@/lib/format";
+import { formatPhotoTimestamp, woClientTitle } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@bengkel/shared";
 import type { WorkOrderItem } from "@/services/work-order-service";
 import {
   useDeleteWorkOrderMutation,
+  useDeleteWorkOrderPhotoMutation,
   useUpdateWorkOrderMutation,
   useUploadWorkOrderPhotoMutation,
   useWorkOrderPhotosQuery,
@@ -31,7 +32,6 @@ import {
   WorkStatusBadge,
 } from "@/components/work-orders/wo-badges";
 import { PhotoInput } from "@/components/work-orders/photo-input";
-import { woClientTitle } from "@/lib/format";
 
 const editWorkOrderSchema = z.object({
   plateNumber: z.string().optional(),
@@ -46,13 +46,16 @@ type EditWorkOrderForm = z.infer<typeof editWorkOrderSchema>;
 type EditWorkOrderSheetProps = {
   workOrder: WorkOrderItem | null;
   onClose: () => void;
+  onDeleted?: () => void;
 };
 
 export function EditWorkOrderSheet({
   workOrder,
   onClose,
+  onDeleted,
 }: EditWorkOrderSheetProps) {
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canAssign = hasPermission(PERMISSIONS.WO_ASSIGN);
   const canViewPrice = hasPermission(PERMISSIONS.WO_VIEW_PRICE);
   const canEditPrice = hasPermission(PERMISSIONS.WO_EDIT_PRICE);
   const canStatusHutang = hasPermission(PERMISSIONS.WO_STATUS_HUTANG);
@@ -68,6 +71,13 @@ export function EditWorkOrderSheet({
   const wo = workOrder ?? cachedWo;
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [beforeFile, setBeforeFile] = useState<File | null>(null);
+  const [afterFile, setAfterFile] = useState<File | null>(null);
+  const [removeBefore, setRemoveBefore] = useState(false);
+  const [removeAfter, setRemoveAfter] = useState(false);
+  const [beforeError, setBeforeError] = useState<string | null>(null);
+  const [afterError, setAfterError] = useState<string | null>(null);
+  const [savingPhotos, setSavingPhotos] = useState(false);
 
   const form = useForm<EditWorkOrderForm>({
     resolver: zodResolver(editWorkOrderSchema),
@@ -79,9 +89,18 @@ export function EditWorkOrderSheet({
     },
   });
 
+  const watchedPaymentStatus = form.watch("paymentStatus");
+
   useEffect(() => {
     if (workOrder) {
       setConfirmDelete(false);
+      setBeforeFile(null);
+      setAfterFile(null);
+      setRemoveBefore(false);
+      setRemoveAfter(false);
+      setBeforeError(null);
+      setAfterError(null);
+      setSavingPhotos(false);
       form.reset({
         plateNumber: workOrder.plateNumber ?? "",
         vehicleInfo: workOrder.vehicleInfo ?? "",
@@ -92,35 +111,50 @@ export function EditWorkOrderSheet({
     }
   }, [workOrder, form]);
 
-  const { data: photos = [] } = useWorkOrderPhotosQuery(wo?.id);
+  useEffect(() => {
+    if (watchedPaymentStatus !== "LUNAS") {
+      setBeforeError(null);
+    }
+  }, [watchedPaymentStatus]);
+
+  const { data: photos = [] } = useWorkOrderPhotosQuery(
+    wo?.id,
+    Boolean(workOrder),
+  );
 
   const updateMutation = useUpdateWorkOrderMutation(onClose);
-  const deleteMutation = useDeleteWorkOrderMutation(onClose);
+  const deleteMutation = useDeleteWorkOrderMutation(onDeleted ?? onClose);
   const uploadMutation = useUploadWorkOrderPhotoMutation();
+  const deletePhotoMutation = useDeleteWorkOrderPhotoMutation();
 
   const beforePhotos = photos.filter((p) => p.type === "BEFORE");
   const afterPhotos = photos.filter((p) => p.type === "AFTER");
   const plateRequired = Boolean(wo && wo.workStatus === "DONE" && wo.plateNumber);
+  const photosLocked = Boolean(wo && wo.closingId !== null);
+  const hasExistingBefore = Boolean(beforePhotos[0]) && !removeBefore;
+  const showPaymentProof =
+    watchedPaymentStatus === "LUNAS" ||
+    hasExistingBefore ||
+    Boolean(beforeFile);
+  const isBusy =
+    savingPhotos ||
+    updateMutation.isPending ||
+    deleteMutation.isPending ||
+    uploadMutation.isPending ||
+    deletePhotoMutation.isPending;
 
   return (
     <BottomSheet
       open={Boolean(workOrder)}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isBusy) onClose();
       }}
       title={wo ? woClientTitle(wo) : ""}
       description={wo?.plateNumber || undefined}
       footer={
         wo ? (
-          <BottomSheetSubmit
-            form="edit-wo-form"
-            disabled={
-              updateMutation.isPending ||
-              deleteMutation.isPending ||
-              uploadMutation.isPending
-            }
-          >
-            {updateMutation.isPending ? "Menyimpan..." : "Simpan perubahan"}
+          <BottomSheetSubmit form="edit-wo-form" disabled={isBusy}>
+            {isBusy ? "Menyimpan..." : "Simpan perubahan"}
           </BottomSheetSubmit>
         ) : undefined
       }
@@ -147,13 +181,15 @@ export function EditWorkOrderSheet({
 
           {(updateMutation.isError ||
             deleteMutation.isError ||
-            uploadMutation.isError) && (
+            uploadMutation.isError ||
+            deletePhotoMutation.isError) && (
             <Alert variant="destructive">
               <AlertDescription>
                 {getApiErrorMessage(
                   updateMutation.error ??
                     deleteMutation.error ??
-                    uploadMutation.error,
+                    uploadMutation.error ??
+                    deletePhotoMutation.error,
                   "Gagal menyimpan work order.",
                 )}
               </AlertDescription>
@@ -162,12 +198,65 @@ export function EditWorkOrderSheet({
 
           <BottomSheetForm
             id="edit-wo-form"
-            onSubmit={form.handleSubmit((v) => {
+            onSubmit={form.handleSubmit(async (v) => {
               const trimmedPlate = v.plateNumber?.trim() ?? "";
               if (plateRequired && !trimmedPlate) {
-                form.setError("plateNumber", { message: "Plat nomor wajib diisi" });
+                form.setError("plateNumber", {
+                  message: "Plat nomor wajib diisi",
+                });
                 return;
               }
+              const hasAfter =
+                Boolean(afterFile) || (Boolean(afterPhotos[0]) && !removeAfter);
+              if (wo.workStatus === "DONE" && !hasAfter) {
+                setAfterError("Foto after wajib diisi untuk pekerjaan selesai");
+                return;
+              }
+              const hasProof =
+                Boolean(beforeFile) ||
+                (Boolean(beforePhotos[0]) && !removeBefore);
+              if (v.paymentStatus === "LUNAS" && !canAssign && !hasProof) {
+                setBeforeError(
+                  "Foto bukti pembayaran wajib diisi saat status Lunas",
+                );
+                return;
+              }
+              setAfterError(null);
+              setBeforeError(null);
+
+              setSavingPhotos(true);
+              try {
+                if (beforeFile) {
+                  await uploadMutation.mutateAsync({
+                    id: wo.id,
+                    type: "BEFORE",
+                    file: beforeFile,
+                  });
+                } else if (removeBefore && beforePhotos[0]) {
+                  await deletePhotoMutation.mutateAsync({
+                    workOrderId: wo.id,
+                    photoId: beforePhotos[0].id,
+                  });
+                }
+
+                if (afterFile) {
+                  await uploadMutation.mutateAsync({
+                    id: wo.id,
+                    type: "AFTER",
+                    file: afterFile,
+                  });
+                } else if (removeAfter && afterPhotos[0]) {
+                  await deletePhotoMutation.mutateAsync({
+                    workOrderId: wo.id,
+                    photoId: afterPhotos[0].id,
+                  });
+                }
+              } catch {
+                setSavingPhotos(false);
+                return;
+              }
+              setSavingPhotos(false);
+
               updateMutation.mutate({
                 id: wo.id,
                 payload: {
@@ -260,39 +349,52 @@ export function EditWorkOrderSheet({
               <p className="text-sm font-semibold text-foreground">Foto</p>
             </div>
             <div className="space-y-3">
-              <div className="space-y-2">
+              {showPaymentProof && (
                 <PhotoInput
-                  label="Foto before"
-                  storageKey={beforePhotos[0]?.storageKey}
+                  label="Bukti pembayaran"
+                  required={watchedPaymentStatus === "LUNAS" && !canAssign}
+                  canRemove={!(watchedPaymentStatus === "LUNAS" && !canAssign)}
+                  storageKey={removeBefore ? null : beforePhotos[0]?.storageKey}
+                  file={beforeFile}
                   timestamp={formatPhotoTimestamp(beforePhotos[0]?.createdAt)}
-                  disabled={wo.workStatus === "DONE"}
+                  disabled={photosLocked}
+                  error={beforeError}
                   onFileChange={(f) => {
-                    if (!f) return;
-                    uploadMutation.mutate({
-                      id: wo.id,
-                      type: "BEFORE",
-                      file: f,
-                    });
+                    setBeforeFile(f);
+                    if (f) {
+                      setRemoveBefore(false);
+                      setBeforeError(null);
+                    }
+                  }}
+                  onRemove={() => {
+                    if (beforeFile) setBeforeFile(null);
+                    else if (beforePhotos[0]) setRemoveBefore(true);
+                    setBeforeError(null);
                   }}
                 />
-              </div>
-              <div className="space-y-2">
-                <PhotoInput
-                  label="Foto after"
-                  required
-                  storageKey={afterPhotos[0]?.storageKey}
-                  timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
-                  disabled={wo.workStatus === "DONE"}
-                  onFileChange={(f) => {
-                    if (!f) return;
-                    uploadMutation.mutate({
-                      id: wo.id,
-                      type: "AFTER",
-                      file: f,
-                    });
-                  }}
-                />
-              </div>
+              )}
+              <PhotoInput
+                label="Foto after"
+                required={wo.workStatus === "DONE"}
+                canRemove={wo.workStatus !== "DONE"}
+                storageKey={removeAfter ? null : afterPhotos[0]?.storageKey}
+                file={afterFile}
+                timestamp={formatPhotoTimestamp(afterPhotos[0]?.createdAt)}
+                disabled={photosLocked}
+                error={afterError}
+                onFileChange={(f) => {
+                  setAfterFile(f);
+                  if (f) {
+                    setRemoveAfter(false);
+                    setAfterError(null);
+                  }
+                }}
+                onRemove={() => {
+                  if (afterFile) setAfterFile(null);
+                  else if (afterPhotos[0]) setRemoveAfter(true);
+                  setAfterError(null);
+                }}
+              />
             </div>
           </div>
 
@@ -304,7 +406,7 @@ export function EditWorkOrderSheet({
                     type="button"
                     variant="outline"
                     className="flex-1"
-                    disabled={deleteMutation.isPending}
+                    disabled={isBusy}
                     onClick={() => setConfirmDelete(false)}
                   >
                     Batal
@@ -313,7 +415,7 @@ export function EditWorkOrderSheet({
                     type="button"
                     variant="destructive"
                     className="flex-1"
-                    disabled={deleteMutation.isPending}
+                    disabled={isBusy}
                     onClick={() => deleteMutation.mutate(wo.id)}
                   >
                     {deleteMutation.isPending ? "Menghapus..." : "Ya, hapus"}
