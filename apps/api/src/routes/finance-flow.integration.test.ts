@@ -711,4 +711,75 @@ describe("finance flow on migrated database", () => {
       ).data,
     ).toMatchObject({ plateNumber: "B 9999 XY", workStatus: "DONE" });
   });
+
+  it("supports detail, update, and delete for manual expenses including receipt blob cleanup", async () => {
+    const access = await token();
+    const today = jakartaToday();
+
+    const createRes = await request(
+      "/api/expenses",
+      access,
+      json("POST", {
+        branchId: 1,
+        type: "EXPENSE",
+        title: "Beli Kabel",
+        amount: 45000,
+        category: "Sparepart",
+        notes: "Kabel body",
+        transactionDate: today,
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const expId = ((await createRes.json()) as { data: { id: number } }).data.id;
+
+    const form = new FormData();
+    form.append(
+      "photo",
+      new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
+        type: "image/jpeg",
+      }),
+    );
+    const receiptRes = await request(`/api/expenses/${expId}/receipt`, access, {
+      method: "POST",
+      body: form,
+    });
+    expect(receiptRes.status).toBe(201);
+    const receiptKey = (
+      (await receiptRes.json()) as { data: { receiptKey: string } }
+    ).data.receiptKey;
+    expect(objects.has(receiptKey)).toBe(true);
+
+    const detailRes = await request(`/api/expenses/${expId}`, access);
+    expect(detailRes.status).toBe(200);
+    expect(await detailRes.json()).toMatchObject({
+      data: {
+        id: expId,
+        title: "Beli Kabel",
+        amount: 45000,
+        receiptKey,
+      },
+    });
+
+    const patchRes = await request(
+      `/api/expenses/${expId}`,
+      access,
+      json("PATCH", { title: "Beli Kabel 2 Roll", amount: 80000 }),
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toMatchObject({
+      data: {
+        id: expId,
+        title: "Beli Kabel 2 Roll",
+        amount: 80000,
+        receiptKey,
+      },
+    });
+
+    const deleteRes = await request(`/api/expenses/${expId}`, access, {
+      method: "DELETE",
+    });
+    expect(deleteRes.status).toBe(200);
+    expect(objects.has(receiptKey)).toBe(false);
+    expect((await request(`/api/expenses/${expId}`, access)).status).toBe(404);
+  });
 });

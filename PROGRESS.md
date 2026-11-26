@@ -1,5 +1,14 @@
 # PROGRESS.md — bengkel-erp
 
+## CRUD pengeluaran & pemasukan manual serta item Keuangan interaktif — 26 November 2026
+
+- **Shared (`packages/shared/src/finance.ts`)**: menambahkan `expenseUpdateSchema`, `ExpenseUpdateInput`, dan `ExpenseDetail`.
+- **API (`apps/api/src/services/expense-service.ts`, `apps/api/src/routes/expenses.ts`, `apps/api/api.http`)**: menambahkan `GET /api/expenses/:id` (`exp-view_all`, branch-scoped), `PATCH /api/expenses/:id` (`exp-create`), dan `DELETE /api/expenses/:id` (`exp-create`) lengkap dengan audit log (`UPDATE`/`DELETE`), validasi akses cabang sumber/tujuan, penghapusan blob struk di storage saat hapus pengeluaran, serta guard `409` untuk transaksi terkait work order (`workOrderId !== null`) maupun transaksi/periode tutup buku (`closingId !== null` / `monthly_closings`).
+- **Web (`apps/web/src/services/expense-service.ts`, `apps/web/src/hooks/use-expenses.ts`, `apps/web/src/components/expenses/`, `apps/web/src/pages/expenses-page.tsx`)**:
+  - Membuat seluruh item pada daftar Keuangan (`FinanceTransactionItem` pada tab `Transaksi` & `Pengeluaran`) dapat diklik: item terkait pekerjaan (pelunasan WO & piutang) tetap menavigasi ke `/work-orders/:id`, sedangkan pengeluaran manual dan pemasukan manual membuka `ExpenseDetailSheet` (menampilkan detail lengkap, foto struk, status terkunci tutup buku, dan tombol ubah bila memenuhi syarat).
+  - Menambahkan `EditExpenseSheet` (nested sheet dari detail) untuk mengubah cabang, judul, nominal, kategori (mempertahankan kategori lama yang tidak ada di pengaturan CMS), tanggal transaksi, catatan, foto struk, serta hapus transaksi dengan konfirmasi 2 langkah, beserta pembaruan cache & invalidasi query `["expenses"]` dan `["allocation", "report"]`.
+- **Verifikasi**: `tsc --noEmit` lulus (`0` error) pada `@bengkel/shared`, `@bengkel/api`, dan `@bengkel/web`; Vitest `@bengkel/api` (**16 files / 96 tests**) dan Vitest `@bengkel/web` (**17 files / 47 tests**) lulus.
+
 ## Workflow CI/CD GitHub Actions ke Cloudflare produksi — 25 November 2026
 
 - Menambahkan [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) yang otomatis berjalan saat push ke branch `main` (atau manual lewat `workflow_dispatch`).

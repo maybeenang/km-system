@@ -1,5 +1,7 @@
 import type {
   CurrentCashFlow,
+  ExpenseDetail,
+  ExpenseUpdateInput,
   FinanceFeedPage,
   PaginatedResponse,
 } from "@bengkel/shared";
@@ -122,6 +124,16 @@ export const expenseService = {
   },
   deleteReceipt: (id: number) =>
     api.delete<{ ok: true }>(`/api/expenses/${id}/receipt`).then((r) => r.data),
+  detail: (id: number) =>
+    api
+      .get<{ data: ExpenseDetail }>(`/api/expenses/${id}`)
+      .then((r) => r.data.data),
+  update: (id: number, payload: ExpenseUpdateInput) =>
+    api
+      .patch<{ data: ExpenseDetail }>(`/api/expenses/${id}`, payload)
+      .then((r) => r.data.data),
+  remove: (id: number) =>
+    api.delete<{ ok: true }>(`/api/expenses/${id}`).then((r) => r.data),
   getProfit: (
     branchId?: number,
     range: { startDate?: string; endDate?: string } = {},

@@ -12,6 +12,7 @@ export function FinanceTransactionItem({
   branchCount,
   branchName,
   canEditReceipt = false,
+  onSelect,
   onReceipt,
 }: {
   item: FinanceFeedItem;
@@ -19,6 +20,7 @@ export function FinanceTransactionItem({
   branchCount: number;
   branchName?: string;
   canEditReceipt?: boolean;
+  onSelect: (item: FinanceFeedItem) => void;
   onReceipt: (item: FinanceFeedItem) => void;
 }) {
   const navigate = useNavigate();
@@ -53,41 +55,33 @@ export function FinanceTransactionItem({
       ? "text-success"
       : "text-destructive";
   const recordedTime = formatRecordedTime(item.createdAt);
+  const handleActivate = () => {
+    if (isWorkOrderIncome) {
+      navigate(`/work-orders/${item.workOrderId}`, {
+        state: {
+          from: location.pathname + location.search,
+        },
+      });
+      return;
+    }
+    onSelect(item);
+  };
   return (
     <div
-      role={isWorkOrderIncome ? "button" : undefined}
-      tabIndex={isWorkOrderIncome ? 0 : undefined}
-      onClick={
-        isWorkOrderIncome
-          ? () =>
-              navigate(`/work-orders/${item.workOrderId}`, {
-                state: {
-                  from: location.pathname + location.search,
-                },
-              })
-          : undefined
-      }
-      onKeyDown={
-        isWorkOrderIncome
-          ? (event) => {
-              if (
-                event.target === event.currentTarget &&
-                (event.key === "Enter" || event.key === " ")
-              ) {
-                event.preventDefault();
-                navigate(`/work-orders/${item.workOrderId}`, {
-                  state: {
-                    from: location.pathname + location.search,
-                  },
-                });
-              }
-            }
-          : undefined
-      }
+      role="button"
+      tabIndex={0}
+      onClick={handleActivate}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          handleActivate();
+        }
+      }}
       className={cn(
-        "flex items-center gap-3 py-3",
-        isWorkOrderIncome &&
-          "cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex cursor-pointer items-center gap-3 rounded-lg py-3 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
       <Icon className={cn("h-5 w-5 shrink-0", color)} />

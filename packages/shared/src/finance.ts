@@ -116,6 +116,46 @@ export const expenseInputSchema = z.object({
 });
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 
+export const expenseUpdateSchema = z
+  .object({
+    branchId: z.coerce.number().int().positive().optional(),
+    title: z.string().trim().min(1, "Judul wajib diisi").optional(),
+    amount: z.coerce
+      .number()
+      .int("Nominal harus bilangan bulat")
+      .positive("Nominal harus lebih dari 0")
+      .optional(),
+    notes: z.string().optional().nullable(),
+    category: z.string().trim().min(1).max(100).optional().nullable(),
+    transactionDate: financeDateSchema.optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Minimal satu kolom harus diubah",
+  });
+export type ExpenseUpdateInput = z.infer<typeof expenseUpdateSchema>;
+
+export type ExpenseDetail = {
+  id: number;
+  branchId: number;
+  branchName: string | null;
+  createdBy: number;
+  createdByName: string | null;
+  workOrderId: number | null;
+  closingId: number | null;
+  type: "INCOME" | "EXPENSE";
+  title: string;
+  amount: number;
+  notes: string | null;
+  category: string | null;
+  transactionDate: string;
+  receiptKey: string | null;
+  clientName: string | null;
+  showroomName: string | null;
+  plateNumber: string | null;
+  vehicleInfo: string | null;
+  createdAt: string;
+};
+
 export type ClosingIssue = {
   id: number;
   branchId: number;

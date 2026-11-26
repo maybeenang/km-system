@@ -8,6 +8,7 @@ import {
   financeRangeSchema,
   financeFeedQuerySchema,
   expenseInputSchema,
+  expenseUpdateSchema,
 } from "@bengkel/shared";
 import { authMiddleware, requirePermission } from "../middlewares/auth";
 import { optionalBranchQuery } from "../middlewares/branch-query";
@@ -15,14 +16,18 @@ import { auditLogs, expenses } from "../db/schema";
 import { getStorageProvider } from "../lib/storage";
 import {
   createExpense,
+  deleteExpense,
+  getExpenseById,
   getProfitSummary,
   getCurrentCashFlow,
   listExpenses,
   listFinanceFeed,
+  updateExpense,
 } from "../services/expense-service";
 import type { AppEnv } from "../types/env";
 
 const expensesRoute = new Hono<AppEnv>();
+const expenseIdParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
 expensesRoute.use("*", authMiddleware);
 
@@ -357,6 +362,130 @@ expensesRoute.get(
         endDate,
       }),
     });
+  },
+);
+
+expensesRoute.get(
+  "/:id",
+  requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  zValidator("param", expenseIdParamSchema),
+  async (c) => {
+    const { id } = c.req.valid("param");
+    const user = c.get("user");
+    const expense = await getExpenseById(c.get("db"), id);
+    if (!expense) {
+      return c.json({ error: "Transaksi tidak ditemukan" }, 404);
+    }
+    const canViewAll =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    if (!canViewAll && !user.branchIds.includes(expense.branchId)) {
+      return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    }
+    return c.json({ data: expense });
+  },
+);
+
+expensesRoute.patch(
+  "/:id",
+  requirePermission(PERMISSIONS.EXP_CREATE),
+  zValidator("param", expenseIdParamSchema),
+  zValidator("json", expenseUpdateSchema),
+  async (c) => {
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const user = c.get("user");
+    const canViewAll =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    const result = await updateExpense(c.get("db"), {
+      id,
+      userId: Number(user.sub),
+      canViewAll,
+      userBranchIds: user.branchIds,
+      body,
+    });
+    if (result.status === "not_found") {
+      return c.json({ error: "Transaksi tidak ditemukan" }, 404);
+    }
+    if (result.status === "forbidden") {
+      return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    }
+    if (result.status === "invalid_branch") {
+      return c.json({ error: "Cabang tidak ditemukan" }, 404);
+    }
+    if (result.status === "work_order_linked") {
+      return c.json(
+        {
+          error:
+            "Transaksi dari pekerjaan hanya dapat diubah melalui detail pekerjaan",
+        },
+        409,
+      );
+    }
+    if (result.status === "closed") {
+      return c.json(
+        {
+          error:
+            "Transaksi pada periode yang sudah ditutup tidak dapat diubah",
+        },
+        409,
+      );
+    }
+    if (result.status === "target_period_closed") {
+      return c.json({ error: "Periode transaksi sudah ditutup" }, 409);
+    }
+    return c.json({ data: result.data });
+  },
+);
+
+expensesRoute.delete(
+  "/:id",
+  requirePermission(PERMISSIONS.EXP_CREATE),
+  zValidator("param", expenseIdParamSchema),
+  async (c) => {
+    const { id } = c.req.valid("param");
+    const user = c.get("user");
+    const db = c.get("db");
+    const canViewAll =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    const result = await deleteExpense(db, {
+      id,
+      userId: Number(user.sub),
+      canViewAll,
+      userBranchIds: user.branchIds,
+    });
+    if (result.status === "not_found") {
+      return c.json({ error: "Transaksi tidak ditemukan" }, 404);
+    }
+    if (result.status === "forbidden") {
+      return c.json({ error: "Cabang di luar akses Anda" }, 403);
+    }
+    if (result.status === "work_order_linked") {
+      return c.json(
+        {
+          error:
+            "Transaksi dari pekerjaan hanya dapat dihapus melalui detail pekerjaan",
+        },
+        409,
+      );
+    }
+    if (result.status === "closed") {
+      return c.json(
+        {
+          error:
+            "Transaksi pada periode yang sudah ditutup tidak dapat dihapus",
+        },
+        409,
+      );
+    }
+    if (result.receiptKey) {
+      await getStorageProvider(c.env, db)
+        .delete(result.receiptKey)
+        .catch(() => {});
+    }
+    return c.json({ ok: true });
   },
 );
 

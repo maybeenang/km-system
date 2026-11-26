@@ -34,6 +34,7 @@ type Props = {
   onShowClosedPeriods: () => void;
   onShowCreate: () => void;
   onShowCreateIncome: () => void;
+  onSelect: (item: FinanceFeedItem) => void;
   onReceipt: (item: FinanceFeedItem) => void;
 };
 
@@ -59,6 +60,7 @@ export function FinanceTransactionsPanel({
   onShowClosedPeriods,
   onShowCreate,
   onShowCreateIncome,
+  onSelect,
   onReceipt,
 }: Props) {
   const branchNames = new Map(
@@ -187,6 +189,7 @@ export function FinanceTransactionsPanel({
                 !hideTotals,
             )}
             canEditReceipt={canCreate}
+            onSelect={onSelect}
             onReceipt={onReceipt}
           />
 

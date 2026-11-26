@@ -30,6 +30,7 @@ type Props = {
   validRange: boolean;
   onShowClosedPeriods: () => void;
   onShowCreate: () => void;
+  onSelect: (item: FinanceFeedItem) => void;
   onReceipt: (item: FinanceFeedItem) => void;
 };
 
@@ -53,6 +54,7 @@ export function ExpensesOnlyPanel({
   validRange,
   onShowClosedPeriods,
   onShowCreate,
+  onSelect,
   onReceipt,
 }: Props) {
   const branchNames = new Map(
@@ -160,6 +162,7 @@ export function ExpensesOnlyPanel({
             isError={isError}
             isLoading={isLoading}
             canEditReceipt={canCreate}
+            onSelect={onSelect}
             onReceipt={onReceipt}
           />
           <InfiniteScrollSentinel

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ExpenseDetailSheet } from "@/components/expenses/expense-detail-sheet";
 import { ExpenseReceiptSheet } from "@/components/expenses/expense-receipt-sheet";
 import { ReceivablesPanel } from "@/components/expenses/receivables-panel";
 import { FinanceTransactionsPanel } from "@/components/expenses/finance-transactions-panel";
@@ -108,6 +109,8 @@ export function ExpensesPage() {
   const [showFilter, setShowFilter] = useState(false);
   const [showClosedPeriods, setShowClosedPeriods] = useState(false);
   const [selectingReceivables, setSelectingReceivables] = useState(false);
+  const [selectedExpense, setSelectedExpense] =
+    useState<FinanceFeedItem | null>(null);
   const [receiptExpense, setReceiptExpense] = useState<FinanceFeedItem | null>(
     null,
   );
@@ -330,6 +333,7 @@ export function ExpensesPage() {
               onShowClosedPeriods={() => setShowClosedPeriods(true)}
               onShowCreate={() => setShowCreate(true)}
               onShowCreateIncome={() => setShowCreateIncome(true)}
+              onSelect={setSelectedExpense}
               onReceipt={setReceiptExpense}
             />
           )}
@@ -370,6 +374,7 @@ export function ExpensesPage() {
               validRange={validRange}
               onShowClosedPeriods={() => setShowClosedPeriods(true)}
               onShowCreate={() => setShowCreate(true)}
+              onSelect={setSelectedExpense}
               onReceipt={setReceiptExpense}
             />
           )}
@@ -465,6 +470,12 @@ export function ExpensesPage() {
             category: filters.category || undefined,
           });
         }}
+      />
+      <ExpenseDetailSheet
+        expense={selectedExpense}
+        branches={branches}
+        canEdit={canCreate}
+        onClose={() => setSelectedExpense(null)}
       />
       <ExpenseReceiptSheet
         expense={receiptExpense}

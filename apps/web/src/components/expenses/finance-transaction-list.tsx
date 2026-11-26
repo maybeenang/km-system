@@ -15,6 +15,7 @@ type Props = {
   isLoading: boolean;
   showDailyAllocation?: boolean;
   canEditReceipt?: boolean;
+  onSelect: (item: FinanceFeedItem) => void;
   onReceipt: (item: FinanceFeedItem) => void;
 };
 
@@ -27,6 +28,7 @@ export function FinanceTransactionList({
   isLoading,
   showDailyAllocation = false,
   canEditReceipt = false,
+  onSelect,
   onReceipt,
 }: Props) {
   if (!validRange) return null;
@@ -75,6 +77,7 @@ export function FinanceTransactionList({
                   branchCount={branches.length}
                   branchName={branchNames.get(item.branchId)}
                   canEditReceipt={canEditReceipt}
+                  onSelect={onSelect}
                   onReceipt={onReceipt}
                 />
               ))}

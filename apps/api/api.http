@@ -427,6 +427,27 @@ Content-Type: image/jpeg
 DELETE {{baseUrl}}/api/expenses/1/receipt
 Authorization: Bearer {{token}}
 
+### Expenses - Detail (exp-view_all; branch scoped)
+GET {{baseUrl}}/api/expenses/1
+Authorization: Bearer {{token}}
+
+### Expenses - Update manual expense or manual income (exp-create; editable until closed; WO-linked rows return 409)
+PATCH {{baseUrl}}/api/expenses/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Beli Oli Mesin 12L",
+  "amount": 550000,
+  "category": "Operasional",
+  "transactionDate": "2026-11-10",
+  "notes": "Revisi nota"
+}
+
+### Expenses - Delete manual expense or manual income (exp-create; editable until closed; deletes linked receipt blob)
+DELETE {{baseUrl}}/api/expenses/1
+Authorization: Bearer {{token}}
+
 ### Expenses - Profit Report (optional Jakarta date range)
 GET {{baseUrl}}/api/expenses/profit?branchId=1&startDate=2026-11-01&endDate=2026-11-30
 Authorization: Bearer {{token}}

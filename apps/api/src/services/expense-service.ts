@@ -13,11 +13,21 @@ import {
 } from "drizzle-orm";
 import {
   buildPaginatedResponse,
+  type ExpenseDetail,
+  type ExpenseUpdateInput,
   type FinanceFeedItem,
   type FinanceFeedPage,
 } from "@bengkel/shared";
 import { getPgErrorCode, queryRows, type AppDb } from "../db/client";
-import { auditLogs, clients, expenses, monthlyClosings, workOrders } from "../db/schema";
+import {
+  auditLogs,
+  branches,
+  clients,
+  expenses,
+  monthlyClosings,
+  users,
+  workOrders,
+} from "../db/schema";
 import {
   jakartaTodayDate,
   wibDateEndExclusiveUtc,
@@ -378,4 +388,289 @@ export async function getCurrentCashFlow(
       totalExpense: Number(d.totalExpense),
     })),
   };
+}
+
+export async function getExpenseById(
+  db: AppDb,
+  id: number,
+): Promise<ExpenseDetail | null> {
+  const [row] = await db
+    .select({
+      expense: expenses,
+      branchName: branches.name,
+      createdByName: users.name,
+      transactionDate: expenseDate,
+      clientName: clients.name,
+      showroomName: clients.showroomName,
+      plateNumber: workOrders.plateNumber,
+      vehicleInfo: workOrders.vehicleInfo,
+    })
+    .from(expenses)
+    .leftJoin(branches, eq(expenses.branchId, branches.id))
+    .leftJoin(users, eq(expenses.createdBy, users.id))
+    .leftJoin(workOrders, eq(expenses.workOrderId, workOrders.id))
+    .leftJoin(clients, eq(workOrders.clientId, clients.id))
+    .where(eq(expenses.id, id))
+    .limit(1);
+
+  if (!row) return null;
+
+  return {
+    id: row.expense.id,
+    branchId: row.expense.branchId,
+    branchName: row.branchName,
+    createdBy: row.expense.createdBy,
+    createdByName: row.createdByName,
+    workOrderId: row.expense.workOrderId,
+    closingId: row.expense.closingId,
+    type: row.expense.type,
+    title: row.expense.title,
+    amount: Number(row.expense.amount),
+    notes: row.expense.notes,
+    category: row.expense.category,
+    transactionDate: row.transactionDate,
+    receiptKey: row.expense.receiptKey,
+    clientName: row.clientName,
+    showroomName: row.showroomName,
+    plateNumber: row.plateNumber,
+    vehicleInfo: row.vehicleInfo,
+    createdAt: row.expense.createdAt,
+  };
+}
+
+export async function updateExpense(
+  db: AppDb,
+  params: {
+    id: number;
+    userId: number;
+    canViewAll: boolean;
+    userBranchIds: number[];
+    body: ExpenseUpdateInput;
+  },
+) {
+  const { id, userId, canViewAll, userBranchIds, body } = params;
+  const result = await db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({
+        id: expenses.id,
+        branchId: expenses.branchId,
+        workOrderId: expenses.workOrderId,
+        closingId: expenses.closingId,
+        type: expenses.type,
+        title: expenses.title,
+        amount: expenses.amount,
+        notes: expenses.notes,
+        category: expenses.category,
+        receiptKey: expenses.receiptKey,
+        currentDate: expenseDate,
+      })
+      .from(expenses)
+      .where(eq(expenses.id, id))
+      .limit(1)
+      .for("update");
+
+    if (!locked) return { status: "not_found" as const };
+
+    if (!canViewAll && !userBranchIds.includes(locked.branchId)) {
+      return { status: "forbidden" as const };
+    }
+
+    if (body.branchId !== undefined) {
+      if (!canViewAll && !userBranchIds.includes(body.branchId)) {
+        return { status: "forbidden" as const };
+      }
+      const [targetBranch] = await tx
+        .select({ id: branches.id })
+        .from(branches)
+        .where(eq(branches.id, body.branchId))
+        .limit(1);
+      if (!targetBranch) {
+        return { status: "invalid_branch" as const };
+      }
+    }
+
+    if (locked.workOrderId !== null) {
+      return { status: "work_order_linked" as const };
+    }
+
+    if (locked.closingId !== null) {
+      return { status: "closed" as const };
+    }
+
+    const [currentPeriodClosed] = await tx
+      .select({ id: monthlyClosings.id })
+      .from(monthlyClosings)
+      .where(
+        and(
+          eq(monthlyClosings.branchId, locked.branchId),
+          eq(monthlyClosings.period, locked.currentDate.slice(0, 7)),
+        ),
+      )
+      .limit(1);
+    if (currentPeriodClosed) {
+      return { status: "closed" as const };
+    }
+
+    const nextBranchId = body.branchId ?? locked.branchId;
+    const nextTitle = body.title ?? locked.title;
+    const nextAmount = body.amount ?? Number(locked.amount);
+    const nextNotes =
+      body.notes === undefined
+        ? locked.notes
+        : body.notes?.trim()
+          ? body.notes.trim()
+          : null;
+    const nextCategory =
+      locked.type === "INCOME"
+        ? null
+        : body.category === undefined
+          ? locked.category
+          : body.category?.trim()
+            ? body.category.trim()
+            : null;
+    const nextDate = body.transactionDate ?? locked.currentDate;
+
+    if (
+      nextBranchId !== locked.branchId ||
+      nextDate.slice(0, 7) !== locked.currentDate.slice(0, 7)
+    ) {
+      const [targetClosed] = await tx
+        .select({ id: monthlyClosings.id })
+        .from(monthlyClosings)
+        .where(
+          and(
+            eq(monthlyClosings.branchId, nextBranchId),
+            eq(monthlyClosings.period, nextDate.slice(0, 7)),
+          ),
+        )
+        .limit(1);
+      if (targetClosed) {
+        return { status: "target_period_closed" as const };
+      }
+    }
+
+    await tx
+      .update(expenses)
+      .set({
+        branchId: nextBranchId,
+        title: nextTitle,
+        amount: nextAmount,
+        notes: nextNotes,
+        category: nextCategory,
+        transactionDate: nextDate,
+      })
+      .where(eq(expenses.id, id));
+
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "UPDATE",
+      entity: "expenses",
+      entityId: id,
+      payload: JSON.stringify({
+        before: {
+          branchId: locked.branchId,
+          title: locked.title,
+          amount: Number(locked.amount),
+          notes: locked.notes,
+          category: locked.category,
+          transactionDate: locked.currentDate,
+        },
+        after: {
+          branchId: nextBranchId,
+          title: nextTitle,
+          amount: nextAmount,
+          notes: nextNotes,
+          category: nextCategory,
+          transactionDate: nextDate,
+        },
+      }),
+    });
+
+    return { status: "ok" as const };
+  });
+
+  if (result.status !== "ok") return result;
+  const detail = await getExpenseById(db, id);
+  return { status: "ok" as const, data: detail! };
+}
+
+export async function deleteExpense(
+  db: AppDb,
+  params: {
+    id: number;
+    userId: number;
+    canViewAll: boolean;
+    userBranchIds: number[];
+  },
+) {
+  const { id, userId, canViewAll, userBranchIds } = params;
+  return db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({
+        id: expenses.id,
+        branchId: expenses.branchId,
+        workOrderId: expenses.workOrderId,
+        closingId: expenses.closingId,
+        type: expenses.type,
+        title: expenses.title,
+        amount: expenses.amount,
+        notes: expenses.notes,
+        category: expenses.category,
+        receiptKey: expenses.receiptKey,
+        currentDate: expenseDate,
+      })
+      .from(expenses)
+      .where(eq(expenses.id, id))
+      .limit(1)
+      .for("update");
+
+    if (!locked) return { status: "not_found" as const };
+
+    if (!canViewAll && !userBranchIds.includes(locked.branchId)) {
+      return { status: "forbidden" as const };
+    }
+
+    if (locked.workOrderId !== null) {
+      return { status: "work_order_linked" as const };
+    }
+
+    if (locked.closingId !== null) {
+      return { status: "closed" as const };
+    }
+
+    const [currentPeriodClosed] = await tx
+      .select({ id: monthlyClosings.id })
+      .from(monthlyClosings)
+      .where(
+        and(
+          eq(monthlyClosings.branchId, locked.branchId),
+          eq(monthlyClosings.period, locked.currentDate.slice(0, 7)),
+        ),
+      )
+      .limit(1);
+    if (currentPeriodClosed) {
+      return { status: "closed" as const };
+    }
+
+    await tx.delete(expenses).where(eq(expenses.id, id));
+
+    await tx.insert(auditLogs).values({
+      userId,
+      action: "DELETE",
+      entity: "expenses",
+      entityId: id,
+      payload: JSON.stringify({
+        branchId: locked.branchId,
+        type: locked.type,
+        title: locked.title,
+        amount: Number(locked.amount),
+        notes: locked.notes,
+        category: locked.category,
+        transactionDate: locked.currentDate,
+        receiptKey: locked.receiptKey,
+      }),
+    });
+
+    return { status: "ok" as const, receiptKey: locked.receiptKey };
+  });
 }

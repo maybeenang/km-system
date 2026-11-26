@@ -5,7 +5,12 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import type { FinanceFeedPage, PaginatedResponse } from "@bengkel/shared";
+import type {
+  ExpenseDetail,
+  ExpenseUpdateInput,
+  FinanceFeedPage,
+  PaginatedResponse,
+} from "@bengkel/shared";
 import { expenseService, type ExpenseItem } from "@/services/expense-service";
 import { compressImage } from "@/lib/image";
 
@@ -17,6 +22,14 @@ export type ExpenseFilters = {
   startDate?: string;
   endDate?: string;
 };
+
+export function useExpenseDetailQuery(id?: number, enabled = true) {
+  return useQuery({
+    queryKey: ["expenses", "detail", id],
+    queryFn: () => expenseService.detail(id!),
+    enabled: Boolean(id) && enabled,
+  });
+}
 
 export function useCurrentCashFlow(branchId?: number, enabled = true) {
   return useQuery({
@@ -89,6 +102,10 @@ function patchReceiptKey(
   expenseId: number,
   receiptKey: string | null,
 ) {
+  queryClient.setQueryData<ExpenseDetail>(
+    ["expenses", "detail", expenseId],
+    (old) => (old ? { ...old, receiptKey } : old),
+  );
   queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
     { queryKey: ["expenses", "feed"] },
     (old) => {
@@ -143,6 +160,126 @@ export function useDeleteExpenseReceiptMutation(onSuccess?: () => void) {
     onSuccess: async (_res, expenseId) => {
       patchReceiptKey(queryClient, expenseId, null);
       await queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      onSuccess?.();
+    },
+  });
+}
+
+export function useUpdateExpenseMutation(
+  onSuccess?: (updated: ExpenseDetail) => void,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: ExpenseUpdateInput;
+    }) => expenseService.update(id, payload),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(["expenses", "detail", updated.id], updated);
+      queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
+        { queryKey: ["expenses", "feed"] },
+        (old) => {
+          if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.map((item) =>
+                item.source === "expense" && item.id === updated.id
+                  ? {
+                      ...item,
+                      branchId: updated.branchId,
+                      title: updated.title,
+                      amount: updated.amount,
+                      notes: updated.notes,
+                      category: updated.category,
+                      transactionDate: updated.transactionDate,
+                      receiptKey: updated.receiptKey,
+                    }
+                  : item,
+              ),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<ExpenseItem>>>(
+        { queryKey: ["expenses", "list"] },
+        (old) => {
+          if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.map((item) =>
+                item.id === updated.id
+                  ? {
+                      ...item,
+                      branchId: updated.branchId,
+                      title: updated.title,
+                      amount: updated.amount,
+                      notes: updated.notes,
+                      category: updated.category,
+                      transactionDate: updated.transactionDate,
+                      receiptKey: updated.receiptKey,
+                    }
+                  : item,
+              ),
+            })),
+          };
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
+      onSuccess?.(updated);
+    },
+  });
+}
+
+export function useDeleteExpenseMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: expenseService.remove,
+    onSuccess: async (_res, expenseId) => {
+      queryClient.removeQueries({
+        queryKey: ["expenses", "detail", expenseId],
+      });
+      queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
+        { queryKey: ["expenses", "feed"] },
+        (old) => {
+          if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter(
+                (item) => !(item.source === "expense" && item.id === expenseId),
+              ),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<ExpenseItem>>>(
+        { queryKey: ["expenses", "list"] },
+        (old) => {
+          if (!old || !("pages" in old) || !Array.isArray(old.pages)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter((item) => item.id !== expenseId),
+            })),
+          };
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
       onSuccess?.();
     },
   });

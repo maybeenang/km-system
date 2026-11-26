@@ -1389,6 +1389,311 @@ describe("Expenses Routes", () => {
       ).status,
     ).toBe(400);
   });
+
+  it("supports GET/PATCH/DELETE /api/expenses/:id with RBAC, branch scope, audit logs, and WO/closing guards", async () => {
+    await pg.pglite.exec("INSERT INTO branches (id, name) VALUES (2, 'Cabang 2');");
+    const adminToken = await makeToken();
+    const viewOnlyToken = await makeToken([PERMISSIONS.EXP_VIEW_ALL], [1], "owner");
+    const createScopedToken = await makeToken(
+      [PERMISSIONS.EXP_CREATE, PERMISSIONS.EXP_VIEW_ALL],
+      [1],
+      "owner",
+    );
+    const noExpToken = await makeToken([PERMISSIONS.WO_VIEW_ALL], [1], "karyawan");
+
+    const createExp = await req(
+      "/api/expenses",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branchId: 1,
+          type: "EXPENSE",
+          title: "Beli Solder",
+          amount: 75000,
+          category: "Operasional",
+          notes: "Nota awal",
+          transactionDate: "2026-11-10",
+        }),
+      },
+      adminToken,
+    );
+    expect(createExp.status).toBe(201);
+    const expId = ((await createExp.json()) as { data: { id: number } }).data.id;
+
+    const createInc = await req(
+      "/api/expenses",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branchId: 1,
+          type: "INCOME",
+          title: "Jual Limbah",
+          amount: 50000,
+          transactionDate: "2026-11-10",
+        }),
+      },
+      adminToken,
+    );
+    expect(createInc.status).toBe(201);
+    const incId = ((await createInc.json()) as { data: { id: number } }).data.id;
+
+    const otherBranchExp = (
+      await pg.pglite.query<{ id: number }>(
+        `INSERT INTO expenses (branch_id, created_by, type, title, amount, transaction_date)
+         VALUES (2, 1, 'EXPENSE', 'Cabang lain', 10000, '2026-11-10') RETURNING id`,
+      )
+    ).rows[0].id;
+
+    // GET /:id validation & permissions
+    expect((await req("/api/expenses/abc", {}, adminToken)).status).toBe(400);
+    expect((await req("/api/expenses/9999", {}, adminToken)).status).toBe(404);
+    expect((await req(`/api/expenses/${expId}`, {}, noExpToken)).status).toBe(403);
+    expect(
+      (await req(`/api/expenses/${otherBranchExp}`, {}, createScopedToken)).status,
+    ).toBe(403);
+
+    const detailRes = await req(`/api/expenses/${expId}`, {}, viewOnlyToken);
+    expect(detailRes.status).toBe(200);
+    expect(await detailRes.json()).toMatchObject({
+      data: {
+        id: expId,
+        branchId: 1,
+        branchName: "Cabang Pusat",
+        createdByName: "Super Admin",
+        type: "EXPENSE",
+        title: "Beli Solder",
+        amount: 75000,
+        category: "Operasional",
+        notes: "Nota awal",
+        transactionDate: "2026-11-10",
+      },
+    });
+
+    // PATCH /:id validation & guards
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}`,
+          { method: "PATCH", body: JSON.stringify({ title: "X" }) },
+          viewOnlyToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}`,
+          { method: "PATCH", body: JSON.stringify({}) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await req(
+          "/api/expenses/9999",
+          { method: "PATCH", body: JSON.stringify({ title: "X" }) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await req(
+          `/api/expenses/${otherBranchExp}`,
+          { method: "PATCH", body: JSON.stringify({ title: "X" }) },
+          createScopedToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}`,
+          { method: "PATCH", body: JSON.stringify({ branchId: 2 }) },
+          createScopedToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/expenses/${expId}`,
+          { method: "PATCH", body: JSON.stringify({ branchId: 999 }) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(404);
+
+    // Successful PATCH on EXPENSE and INCOME
+    const patchExpRes = await req(
+      `/api/expenses/${expId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          branchId: 2,
+          title: "Beli Solder Baru",
+          amount: 90000,
+          category: "Sparepart",
+          notes: "  Nota revisi  ",
+          transactionDate: "2026-11-11",
+        }),
+      },
+      adminToken,
+    );
+    expect(patchExpRes.status).toBe(200);
+    expect(await patchExpRes.json()).toMatchObject({
+      data: {
+        id: expId,
+        branchId: 2,
+        branchName: "Cabang 2",
+        title: "Beli Solder Baru",
+        amount: 90000,
+        category: "Sparepart",
+        notes: "Nota revisi",
+        transactionDate: "2026-11-11",
+      },
+    });
+
+    // INCOME keeps category null even if category sent
+    const patchIncRes = await req(
+      `/api/expenses/${incId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: "Jual Limbah Besi",
+          amount: 65000,
+          category: "ShouldIgnore",
+        }),
+      },
+      adminToken,
+    );
+    expect(patchIncRes.status).toBe(200);
+    expect(await patchIncRes.json()).toMatchObject({
+      data: {
+        id: incId,
+        type: "INCOME",
+        title: "Jual Limbah Besi",
+        amount: 65000,
+        category: null,
+      },
+    });
+
+    // Audit log recorded with before/after
+    const updateLogs = (
+      await pg.pglite.query<{ action: string; payload: string }>(
+        "SELECT action, payload FROM audit_logs WHERE entity = 'expenses' AND entity_id = $1 AND action = 'UPDATE'",
+        [expId],
+      )
+    ).rows;
+    expect(updateLogs).toHaveLength(1);
+    expect(JSON.parse(updateLogs[0].payload)).toMatchObject({
+      before: { branchId: 1, title: "Beli Solder", amount: 75000 },
+      after: { branchId: 2, title: "Beli Solder Baru", amount: 90000 },
+    });
+
+    // WO-linked row cannot be edited or deleted directly
+    const clientId = await seedClient("WO Client");
+    const woId = (
+      await pg.pglite.query<{ id: number }>(
+        `INSERT INTO work_orders (branch_id, client_id, created_by, plate_number, work_status, payment_status, total_amount)
+         VALUES (1, $1, 1, 'B 123 WO', 'DONE', 'LUNAS', 200000) RETURNING id`,
+        [clientId],
+      )
+    ).rows[0].id;
+    const woExpId = (
+      await pg.pglite.query<{ id: number }>(
+        `INSERT INTO expenses (branch_id, created_by, work_order_id, type, title, amount, transaction_date)
+         VALUES (1, 1, $1, 'INCOME', 'Pembayaran WO', 200000, '2026-11-10') RETURNING id`,
+        [woId],
+      )
+    ).rows[0].id;
+    expect(
+      (
+        await req(
+          `/api/expenses/${woExpId}`,
+          { method: "PATCH", body: JSON.stringify({ amount: 100 }) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (await req(`/api/expenses/${woExpId}`, { method: "DELETE" }, adminToken))
+        .status,
+    ).toBe(409);
+
+    // Closed month guard (moving into closed month & editing/deleting closed item)
+    await pg.pglite.exec(
+      "INSERT INTO monthly_closings (id, branch_id, period, total_jobs, total_income, total_expense, net_profit, closed_by) VALUES (77, 1, '2026-10', 0, 0, 0, 0, 1);",
+    );
+    expect(
+      (
+        await req(
+          `/api/expenses/${incId}`,
+          { method: "PATCH", body: JSON.stringify({ transactionDate: "2026-10-15" }) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(409);
+
+    const closedExpId = (
+      await pg.pglite.query<{ id: number }>(
+        `INSERT INTO expenses (branch_id, created_by, closing_id, type, title, amount, transaction_date)
+         VALUES (1, 1, 77, 'EXPENSE', 'Terkunci', 30000, '2026-10-15') RETURNING id`,
+      )
+    ).rows[0].id;
+    expect(
+      (
+        await req(
+          `/api/expenses/${closedExpId}`,
+          { method: "PATCH", body: JSON.stringify({ title: "Ubah" }) },
+          adminToken,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (await req(`/api/expenses/${closedExpId}`, { method: "DELETE" }, adminToken))
+        .status,
+    ).toBe(409);
+
+    // DELETE /:id guards & success
+    expect(
+      (await req(`/api/expenses/${incId}`, { method: "DELETE" }, viewOnlyToken))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/expenses/${otherBranchExp}`,
+          { method: "DELETE" },
+          createScopedToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await req("/api/expenses/9999", { method: "DELETE" }, adminToken)).status,
+    ).toBe(404);
+
+    expect(
+      (await req(`/api/expenses/${incId}`, { method: "DELETE" }, adminToken))
+        .status,
+    ).toBe(200);
+    expect(
+      (await req(`/api/expenses/${expId}`, { method: "DELETE" }, adminToken))
+        .status,
+    ).toBe(200);
+    expect(
+      (await req(`/api/expenses/${incId}`, {}, adminToken)).status,
+    ).toBe(404);
+    expect(
+      (
+        await pg.pglite.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM audit_logs WHERE entity = 'expenses' AND entity_id = $1 AND action = 'DELETE'",
+          [expId],
+        )
+      ).rows[0].n,
+    ).toBe(1);
+  });
 });
 
 describe("Negative Validation (Zod 400)", () => {
