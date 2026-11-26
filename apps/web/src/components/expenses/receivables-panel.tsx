@@ -349,7 +349,7 @@ export function ReceivablesPanel({
                       )}
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-base leading-tight font-bold">
+                        <p className="break-words text-base leading-tight font-bold">
                           {selecting ? (
                             groupLabel
                           ) : (
@@ -363,7 +363,7 @@ export function ReceivablesPanel({
                           )}
                         </p>
                         {showroomName && (
-                          <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          <p className="mt-0.5 break-words text-sm text-muted-foreground">
                             {showroomName}
                           </p>
                         )}

@@ -92,12 +92,12 @@ export function FinanceTransactionItem({
     >
       <Icon className={cn("h-5 w-5 shrink-0", color)} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-foreground">{title}</p>
+        <p className="break-words text-sm font-bold text-foreground">{title}</p>
         {isReceivable && item.paymentStatus && (
           <PaymentStatusBadge status={item.paymentStatus} />
         )}
         {(subtitle || (selectedBranchId === undefined && branchCount > 1)) && (
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="break-words text-xs text-muted-foreground">
             {[
               subtitle,
               selectedBranchId === undefined && branchCount > 1
