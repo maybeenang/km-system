@@ -1,33 +1,33 @@
 # km-system (bengkel-erp)
 
-**Multi-branch automotive workshop ERP** — monorepo pnpm workspaces untuk sistem ERP bengkel mobil multi-cabang, dengan API di Cloudflare Workers dan web admin modern.
+A **multi-branch automotive workshop ERP** in a pnpm workspace monorepo, with an API running on Cloudflare Workers and a modern web admin.
 
-## Arsitektur
+## Architecture
 
-| Paket | Path | Teknologi |
+| Package | Path | Technology |
 |---|---|---|
 | `@bengkel/api` | `apps/api` | Cloudflare Workers + Hono + Drizzle ORM (D1) + Zod + `jose` (JWT) + bcryptjs |
 | `@bengkel/web` | `apps/web` | React 19 + Vite + TypeScript + Tailwind CSS v4 + React Router v7 + TanStack Query v5 + React Hook Form + Zod |
-| `@bengkel/shared` | `packages/shared` | Konstanta bersama, permission RBAC (`PERMISSIONS`) |
+| `@bengkel/shared` | `packages/shared` | Shared constants, RBAC permissions (`PERMISSIONS`) |
 
-## Fitur (dari struktur & panduan AGENTS.md)
+## Features (from structure and AGENTS.md)
 
-- RBAC (role-based access control) dengan permission granular
-- Multi-branch (multi-cabang bengkel)
-- Deployment otomatis via GitHub Actions (`.github/workflows/deploy.yml`)
+- Role-based access control with granular permissions
+- Multi-branch workshop support
+- Automated deployment via GitHub Actions (`.github/workflows/deploy.yml`)
 
-## Prasyarat
+## Prerequisites
 
 - Node.js + pnpm
-- Akun Cloudflare (Workers + D1)
+- A Cloudflare account (Workers + D1)
 
-## Instalasi
+## Installation
 
 ```bash
 pnpm install
 ```
 
-## Menjalankan
+## Running
 
 ```bash
 pnpm dev:api          # API (Wrangler dev)
@@ -38,18 +38,18 @@ pnpm dev:web          # Web frontend (Vite)
 
 ```bash
 pnpm db:generate          # generate Drizzle client
-pnpm db:migrate:local     # migrasi (lokal D1)
-pnpm db:seed:local        # seed data lokal
+pnpm db:migrate:local     # run migrations (local D1)
+pnpm db:seed:local        # seed local data
 ```
 
 ## Deployment
 
-Workflow `.github/workflows/deploy.yml` menangani deploy ke Cloudflare Workers.
+The `.github/workflows/deploy.yml` workflow handles deployment to Cloudflare Workers.
 
-## Dokumentasi Agent
+## Agent Documentation
 
-Repo ini menyertakan panduan AI-agent: `AGENTS.md` dan `.agents/skills/` (hono, shadcn) — berguna untuk pengembangan berbantuan AI (Arsitektur, konvensi, dan aturan komposisi UI terdokumentasi di sana).
+This repo ships AI agent guides: `AGENTS.md` and `.agents/skills/` (hono, shadcn). They document architecture, conventions, and UI composition rules for AI assisted development.
 
-## Lisensi
+## License
 
-Private — tidak ada lisensi yang dideklarasikan.
+Private; no license declared.
