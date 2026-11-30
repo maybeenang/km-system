@@ -22,6 +22,7 @@ import {
 import type { AppDb } from "../db/client";
 import {
   clients,
+  closingWorkOrderSnapshots,
   auditLogs,
   expenses,
   monthlyClosings,
@@ -1605,7 +1606,6 @@ export async function bulkDeleteReceivables(
         (w) =>
           w.workStatus !== "DONE" ||
           !["HUTANG", "NA"].includes(w.paymentStatus) ||
-          w.closingId !== null ||
           (branchId !== undefined
             ? w.branchId !== branchId
             : !canViewAll && !branchIds.includes(w.branchId)),
@@ -1619,6 +1619,14 @@ export async function bulkDeleteReceivables(
       .from(workOrderPhotos)
       .where(inArray(workOrderPhotos.workOrderId, uniqueIds));
 
+    const deletedSnapshots = await tx
+      .delete(closingWorkOrderSnapshots)
+      .where(inArray(closingWorkOrderSnapshots.workOrderId, uniqueIds))
+      .returning({ workOrderId: closingWorkOrderSnapshots.workOrderId });
+    const deletedSnapshotIds = new Set(
+      deletedSnapshots.map((row) => row.workOrderId),
+    );
+
     const deletedIncomes = await tx
       .delete(expenses)
       .where(
@@ -1631,7 +1639,7 @@ export async function bulkDeleteReceivables(
 
     const deleted = await tx
       .delete(workOrders)
-      .where(and(inArray(workOrders.id, uniqueIds), isNull(workOrders.closingId)))
+      .where(inArray(workOrders.id, uniqueIds))
       .returning({ id: workOrders.id });
 
     if (deleted.length !== uniqueIds.length) return null;
@@ -1652,6 +1660,8 @@ export async function bulkDeleteReceivables(
         entityId: w.id,
         payload: JSON.stringify({
           source: "receivables_bulk_delete",
+          closingId: w.closingId,
+          deletedClosingSnapshot: deletedSnapshotIds.has(w.id),
           deletedIncomeIds: deletedIncomeIdsByWo.get(w.id) ?? [],
         }),
       })),

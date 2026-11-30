@@ -7,7 +7,6 @@ import {
   useBulkDeleteReceivablesMutation,
   useBulkMarkReceivablesHutangMutation,
   useBulkSettleMutation,
-  useDeleteWorkOrderMutation,
   useReceivablesInfiniteQuery,
   useSettleWorkOrderMutation,
   useReceivablesSummary,
@@ -97,7 +96,9 @@ export function ReceivablesPanel({
   const markDebtMutation = useUpdateWorkOrderMutation(() =>
     setMarkingDebt(null),
   );
-  const deleteMutation = useDeleteWorkOrderMutation(() => setDeleting(null));
+  const deleteMutation = useBulkDeleteReceivablesMutation(() =>
+    setDeleting(null),
+  );
   const bulk = useBulkSettleMutation(() => {
     setBulkOpen(false);
     setSelectedIds(new Set());
@@ -125,24 +126,14 @@ export function ReceivablesPanel({
   const selectedNaItems = selectedItems.filter(
     (item) => item.paymentStatus === "NA",
   );
-  const selectedDeletableItems = selectedItems.filter(
-    (item) => item.closingId === null,
-  );
-  const selectedClosedCount =
-    selectedItems.length - selectedDeletableItems.length;
+  const selectedClosedCount = selectedItems.filter(
+    (item) => item.closingId !== null,
+  ).length;
   const allDisplayedSelected =
     items.length > 0 &&
     items.slice(0, 500).every((item) => selectedIds.has(item.id));
   const selectedTotal = selectedItems.every((item) => item.totalAmount !== null)
     ? selectedItems.reduce((sum, item) => sum + (item.totalAmount ?? 0), 0)
-    : null;
-  const selectedDeletableTotal = selectedDeletableItems.every(
-    (item) => item.totalAmount !== null,
-  )
-    ? selectedDeletableItems.reduce(
-        (sum, item) => sum + (item.totalAmount ?? 0),
-        0,
-      )
     : null;
 
   useEffect(() => {
@@ -564,24 +555,22 @@ export function ReceivablesPanel({
                               Tandai lunas
                             </Button>
                           )}
-                          {canDelete &&
-                            !selecting &&
-                            item.closingId === null && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  deleteMutation.reset();
-                                  setDeleting(item);
-                                }}
-                              >
-                                <Trash2 data-icon="inline-start" />
-                                Hapus
-                              </Button>
-                            )}
+                          {canDelete && !selecting && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                deleteMutation.reset();
+                                setDeleting(item);
+                              }}
+                            >
+                              <Trash2 data-icon="inline-start" />
+                              Hapus
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );
@@ -610,7 +599,7 @@ export function ReceivablesPanel({
               {selectedItems.length} dipilih
             </span>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {canDelete && selectedDeletableItems.length > 0 && (
+              {canDelete && selectedItems.length > 0 && (
                 <Button
                   type="button"
                   variant="destructive"
@@ -822,19 +811,18 @@ export function ReceivablesPanel({
           if (!bulkDeleteMutation.isPending) setBulkDeleteOpen(open);
         }}
         title="Hapus piutang"
-        description={`${selectedDeletableItems.length} piutang akan dihapus permanen`}
+        description={`${selectedItems.length} piutang akan dihapus permanen`}
         footer={
           <Button
             type="button"
             variant="destructive"
             size="lg"
             disabled={
-              bulkDeleteMutation.isPending ||
-              selectedDeletableItems.length === 0
+              bulkDeleteMutation.isPending || selectedItems.length === 0
             }
             onClick={() =>
               bulkDeleteMutation.mutate({
-                ids: selectedDeletableItems.map((item) => item.id),
+                ids: selectedItems.map((item) => item.id),
                 ...(branchId ? { branchId } : {}),
               })
             }
@@ -850,14 +838,15 @@ export function ReceivablesPanel({
         {selectedClosedCount > 0 && (
           <Alert className="mt-3">
             <AlertDescription>
-              {selectedClosedCount} piutang dari periode yang sudah ditutup
-              tidak ikut dihapus.
+              {selectedClosedCount} piutang berasal dari periode yang sudah
+              tutup buku. Catatan piutang pada laporan tutup buku terkait akan
+              ikut diperbarui (kas &amp; laba rugi tetap sama).
             </AlertDescription>
           </Alert>
         )}
-        {selectedDeletableTotal !== null && (
+        {selectedTotal !== null && (
           <p className="mt-3 font-display text-2xl font-bold">
-            {formatRupiah(selectedDeletableTotal)}
+            {formatRupiah(selectedTotal)}
           </p>
         )}
         {bulkDeleteMutation.isError && (
@@ -886,7 +875,12 @@ export function ReceivablesPanel({
             size="lg"
             disabled={deleteMutation.isPending}
             onClick={() => {
-              if (deleting) deleteMutation.mutate(deleting.id);
+              if (deleting) {
+                deleteMutation.mutate({
+                  ids: [deleting.id],
+                  ...(branchId ? { branchId } : {}),
+                });
+              }
             }}
           >
             {deleteMutation.isPending ? "Menghapus..." : "Konfirmasi hapus"}
@@ -897,6 +891,15 @@ export function ReceivablesPanel({
           Pekerjaan (WO) beserta foto terkait akan dihapus permanen dan tidak
           dapat dikembalikan.
         </p>
+        {deleting?.closingId !== null && deleting !== null && (
+          <Alert className="mt-3">
+            <AlertDescription>
+              Piutang ini berasal dari periode yang sudah tutup buku. Catatan
+              piutang pada laporan tutup buku terkait akan ikut diperbarui (kas
+              &amp; laba rugi tetap sama).
+            </AlertDescription>
+          </Alert>
+        )}
         {deleting?.totalAmount !== null &&
           deleting?.totalAmount !== undefined && (
             <p className="mt-3 font-display text-2xl font-bold">

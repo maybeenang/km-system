@@ -97,6 +97,7 @@ export function useBulkPaymentMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -112,6 +113,7 @@ export function useBulkMarkReceivablesHutangMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -208,6 +210,7 @@ export function useBulkDeleteReceivablesMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -226,6 +229,7 @@ export function useBulkSettleMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -265,6 +269,7 @@ export function useCreateWorkOrderMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -413,6 +418,7 @@ export function useDeleteWorkOrderMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();
@@ -463,6 +469,7 @@ export function useSettleWorkOrderMutation(onSuccess?: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["closings"] }),
         queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
       ]);
       onSuccess?.();

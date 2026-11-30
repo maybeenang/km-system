@@ -3,10 +3,10 @@
 ## Hapus piutang satuan & bulk select — 30 November 2026
 
 - **Shared (`packages/shared/src/bulk-payment.ts`)**: menambahkan `bulkDeleteReceivablesSchema` dan `BulkDeleteReceivablesInput`.
-- **API (`apps/api/src/services/work-order-service.ts`, `apps/api/src/routes/work-orders.ts`, `apps/api/api.http`)**: menambahkan `POST /api/work-orders/receivables/bulk-delete` (`exp-view_all` & `wo-delete`, branch-scoped) yang menghapus permanen Work Order piutang (`DONE` dengan status `NA`/`HUTANG`) secara atomik dalam satu transaksi DB beserta pembersihan foto storage dan catatan `DELETE` di `audit_logs`, serta menolak (`409`) jika ada item yang sudah tutup buku (`closingId !== null`), sudah lunas, atau di luar cabang.
+- **API (`apps/api/src/services/work-order-service.ts`, `apps/api/src/routes/work-orders.ts`, `apps/api/api.http`)**: menambahkan `POST /api/work-orders/receivables/bulk-delete` (`exp-view_all` & `wo-delete`, branch-scoped) yang menghapus permanen Work Order piutang (`DONE` dengan status `NA`/`HUTANG`, termasuk dari periode yang sudah tutup buku beserta pembersihan `closing_work_order_snapshots` terkait) secara atomik dalam satu transaksi DB, menghapus foto dari storage, dan mencatat `DELETE` di `audit_logs`, serta menolak (`409`) jika ada item yang sudah lunas atau di luar cabang.
 - **Web (`apps/web/src/services/work-order-service.ts`, `apps/web/src/hooks/use-work-orders.ts`, `apps/web/src/components/expenses/receivables-panel.tsx`)**:
-  - Menambahkan `workOrderService.bulkDeleteReceivables` dan `useBulkDeleteReceivablesMutation` dengan pembaruan cache optimistik & invalidasi query `["work-orders"]`, `["expenses"]`, dan `["allocation", "report"]`.
-  - Menambahkan tombol **Hapus** satuan per baris piutang (`closingId === null`, izin `wo-delete`) dengan dialog konfirmasi `BottomSheet`, serta tombol **Hapus** pada mode **Bulk Select** yang otomatis melewatkan piutang dari periode tutup buku disertai pemberitahuan jelas di dialog konfirmasi.
+  - Menambahkan `workOrderService.bulkDeleteReceivables` dan `useBulkDeleteReceivablesMutation` dengan pembaruan cache optimistik & invalidasi query `["work-orders"]`, `["expenses"]`, `["closings"]`, dan `["allocation", "report"]`.
+  - Menambahkan tombol **Hapus** satuan per baris piutang dan pada mode **Bulk Select** (izin `wo-delete`), termasuk untuk piutang dari periode tutup buku dengan pemberitahuan pada `BottomSheet` konfirmasi.
 - **Verifikasi**: `tsc --noEmit` lulus (`0` error) pada `@bengkel/shared`, `@bengkel/api`, dan `@bengkel/web`; Vitest `apps/api/src/routes/routes.test.ts` (**32 tests**) dan Vitest `@bengkel/web` (**17 files / 49 tests**) lulus.
 
 ## CRUD pengeluaran & pemasukan manual serta item Keuangan interaktif — 26 November 2026

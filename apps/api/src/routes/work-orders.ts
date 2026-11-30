@@ -513,7 +513,7 @@ woRoute.post(
       return c.json(
         {
           error:
-            "Sebagian piutang tidak lagi valid, sudah tutup buku, sudah lunas, atau di luar cabang Anda. Muat ulang daftar.",
+            "Sebagian piutang tidak lagi valid, sudah lunas, atau di luar cabang Anda. Muat ulang daftar.",
         },
         409,
       );

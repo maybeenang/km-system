@@ -488,7 +488,7 @@ Content-Type: application/json
   "branchId": 1
 }
 
-### Receivables - Bulk delete open receivables (requires exp-view_all & wo-delete)
+### Receivables - Bulk delete receivables including closed periods (requires exp-view_all & wo-delete)
 POST {{baseUrl}}/api/work-orders/receivables/bulk-delete
 Authorization: Bearer {{token}}
 Content-Type: application/json

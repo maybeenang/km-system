@@ -280,7 +280,10 @@ describe("ReceivablesPanel", () => {
     });
   });
 
-  it("allows deleting an open receivable individually when user has WO_DELETE", () => {
+  it("allows deleting a closed-period receivable individually when user has WO_DELETE", () => {
+    const originalClosingId = fixture.groups[0].workOrders[0].closingId;
+    (fixture.groups[0].workOrders[0] as { closingId: number | null }).closingId =
+      99;
     useAuthStore.setState((state) => ({
       ...state,
       user: state.user
@@ -291,23 +294,34 @@ describe("ReceivablesPanel", () => {
         : null,
     }));
 
-    render(
-      <MemoryRouter>
-        <ReceivablesPanel selecting={false} onSelectingChange={vi.fn()} />
-      </MemoryRouter>,
-    );
+    try {
+      render(
+        <MemoryRouter>
+          <ReceivablesPanel selecting={false} onSelectingChange={vi.fn()} />
+        </MemoryRouter>,
+      );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Buka daftar piutang Budi" }),
-    );
-    const deleteButtons = screen.getAllByRole("button", { name: "Hapus" });
-    expect(deleteButtons).toHaveLength(2);
-    fireEvent.click(deleteButtons[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi hapus" }));
-    expect(fixture.deleteWorkOrderMutate).toHaveBeenCalledWith(101);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Buka daftar piutang Budi" }),
+      );
+      const deleteButtons = screen.getAllByRole("button", { name: "Hapus" });
+      expect(deleteButtons).toHaveLength(2);
+      fireEvent.click(deleteButtons[0]);
+      expect(
+        screen.getByText(/Piutang ini berasal dari periode yang sudah tutup buku/),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Konfirmasi hapus" }));
+      expect(fixture.bulkDeleteMutate).toHaveBeenCalledWith({
+        ids: [101],
+      });
+    } finally {
+      (
+        fixture.groups[0].workOrders[0] as { closingId: number | null }
+      ).closingId = originalClosingId;
+    }
   });
 
-  it("bulk deletes open receivables and skips closed ones with notice", () => {
+  it("bulk deletes receivables including closed-period items with notice", () => {
     const originalClosingId = fixture.groups[0].workOrders[0].closingId;
     (fixture.groups[0].workOrders[0] as { closingId: number | null }).closingId =
       99;
@@ -334,14 +348,14 @@ describe("ReceivablesPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
       expect(
         screen.getByText(
-          "1 piutang dari periode yang sudah ditutup tidak ikut dihapus.",
+          /1 piutang berasal dari periode yang sudah tutup buku/,
         ),
       ).toBeTruthy();
       fireEvent.click(
         screen.getByRole("button", { name: "Konfirmasi hapus" }),
       );
       expect(fixture.bulkDeleteMutate).toHaveBeenCalledWith({
-        ids: [102],
+        ids: [101, 102],
       });
     } finally {
       (
