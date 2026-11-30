@@ -65,6 +65,8 @@ const fixture = vi.hoisted(() => ({
   summary: { count: 3, total: 450000 },
   bulkMutate: vi.fn(),
   bulkPaymentMutate: vi.fn(),
+  bulkDeleteMutate: vi.fn(),
+  deleteWorkOrderMutate: vi.fn(),
   updateWorkOrderMutate: vi.fn(),
 }));
 
@@ -95,6 +97,12 @@ vi.mock("@/hooks/use-work-orders", () => ({
     isPending: false,
     isError: false,
   }),
+  useDeleteWorkOrderMutation: () => ({
+    mutate: fixture.deleteWorkOrderMutate,
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+  }),
   useBulkSettleMutation: () => ({
     mutate: fixture.bulkMutate,
     reset: vi.fn(),
@@ -107,11 +115,19 @@ vi.mock("@/hooks/use-work-orders", () => ({
     isPending: false,
     isError: false,
   }),
+  useBulkDeleteReceivablesMutation: () => ({
+    mutate: fixture.bulkDeleteMutate,
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+  }),
 }));
 
 beforeEach(() => {
   fixture.bulkMutate.mockReset();
   fixture.bulkPaymentMutate.mockReset();
+  fixture.bulkDeleteMutate.mockReset();
+  fixture.deleteWorkOrderMutate.mockReset();
   fixture.updateWorkOrderMutate.mockReset();
   useAuthStore.setState({
     user: {
@@ -262,5 +278,75 @@ describe("ReceivablesPanel", () => {
     expect(fixture.bulkPaymentMutate).toHaveBeenCalledWith({
       ids: [102],
     });
+  });
+
+  it("allows deleting an open receivable individually when user has WO_DELETE", () => {
+    useAuthStore.setState((state) => ({
+      ...state,
+      user: state.user
+        ? {
+            ...state.user,
+            permissions: [...state.user.permissions, PERMISSIONS.WO_DELETE],
+          }
+        : null,
+    }));
+
+    render(
+      <MemoryRouter>
+        <ReceivablesPanel selecting={false} onSelectingChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Buka daftar piutang Budi" }),
+    );
+    const deleteButtons = screen.getAllByRole("button", { name: "Hapus" });
+    expect(deleteButtons).toHaveLength(2);
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi hapus" }));
+    expect(fixture.deleteWorkOrderMutate).toHaveBeenCalledWith(101);
+  });
+
+  it("bulk deletes open receivables and skips closed ones with notice", () => {
+    const originalClosingId = fixture.groups[0].workOrders[0].closingId;
+    (fixture.groups[0].workOrders[0] as { closingId: number | null }).closingId =
+      99;
+    useAuthStore.setState((state) => ({
+      ...state,
+      user: state.user
+        ? {
+            ...state.user,
+            permissions: [...state.user.permissions, PERMISSIONS.WO_DELETE],
+          }
+        : null,
+    }));
+
+    try {
+      render(
+        <MemoryRouter>
+          <ReceivablesPanel selecting={true} onSelectingChange={vi.fn()} />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Pilih semua piutang Budi" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+      expect(
+        screen.getByText(
+          "1 piutang dari periode yang sudah ditutup tidak ikut dihapus.",
+        ),
+      ).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Konfirmasi hapus" }),
+      );
+      expect(fixture.bulkDeleteMutate).toHaveBeenCalledWith({
+        ids: [102],
+      });
+    } finally {
+      (
+        fixture.groups[0].workOrders[0] as { closingId: number | null }
+      ).closingId = originalClosingId;
+    }
   });
 });

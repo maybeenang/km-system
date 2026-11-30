@@ -119,6 +119,105 @@ export function useBulkMarkReceivablesHutangMutation(onSuccess?: () => void) {
   });
 }
 
+export function useBulkDeleteReceivablesMutation(onSuccess?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: workOrderService.bulkDeleteReceivables,
+    onSuccess: async (_res, payload) => {
+      const deletedSet = new Set(payload.ids);
+      for (const deletedId of deletedSet) {
+        queryClient.removeQueries({
+          queryKey: ["work-orders", "detail", deletedId],
+        });
+        queryClient.removeQueries({
+          queryKey: ["work-order-photos", deletedId],
+        });
+      }
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<WorkOrderItem>>>(
+        {
+          queryKey: ["work-orders"],
+          predicate: (query) =>
+            !query.queryKey.includes("receivables") &&
+            !query.queryKey.includes("detail") &&
+            !query.queryKey.includes("summary") &&
+            !query.queryKey.includes("receivables-summary"),
+        },
+        (old) => {
+          if (!isInfinitePages<WorkOrderItem>(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter((item) => !deletedSet.has(item.id)),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<ReceivablesPage>>(
+        { queryKey: ["work-orders", "receivables"] },
+        (old) => {
+          if (!isInfinitePages(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data
+                .map((group) => ({
+                  ...group,
+                  workOrders: group.workOrders.filter(
+                    (wo) => !deletedSet.has(wo.id),
+                  ),
+                }))
+                .filter((group) => group.workOrders.length > 0),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<FinanceFeedPage>>(
+        { queryKey: ["expenses", "feed"] },
+        (old) => {
+          if (!isInfinitePages(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter(
+                (item) =>
+                  item.workOrderId === null || !deletedSet.has(item.workOrderId),
+              ),
+            })),
+          };
+        },
+      );
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<ExpenseItem>>>(
+        { queryKey: ["expenses", "list"] },
+        (old) => {
+          if (!isInfinitePages<ExpenseItem>(old)) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              data: page.data.filter(
+                (item) =>
+                  item.workOrderId === null || !deletedSet.has(item.workOrderId),
+              ),
+            })),
+          };
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["work-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+        queryClient.invalidateQueries({ queryKey: ["allocation", "report"] }),
+      ]);
+      onSuccess?.();
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+    },
+  });
+}
+
 export function useBulkSettleMutation(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({

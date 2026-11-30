@@ -13,3 +13,6 @@ export type BulkSettleInput = z.infer<typeof bulkSettleSchema>;
 
 export const bulkMarkHutangSchema = z.object({ ids: bulkPaymentSchema.shape.ids, branchId: bulkPaymentSchema.shape.branchId }).strict();
 export type BulkMarkHutangInput = z.infer<typeof bulkMarkHutangSchema>;
+
+export const bulkDeleteReceivablesSchema = z.object({ ids: bulkPaymentSchema.shape.ids, branchId: bulkPaymentSchema.shape.branchId }).strict();
+export type BulkDeleteReceivablesInput = z.infer<typeof bulkDeleteReceivablesSchema>;

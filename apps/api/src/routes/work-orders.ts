@@ -6,6 +6,7 @@ import {
   PERMISSIONS,
   paginationQuerySchema,
   receivablesQuerySchema,
+  bulkDeleteReceivablesSchema,
   bulkMarkHutangSchema,
   bulkPaymentSchema,
   bulkSettleSchema,
@@ -19,6 +20,7 @@ import { workOrderAccess } from "../lib/work-order-access";
 import { getActiveAttendance } from "../services/attendance-service";
 import { getDashboardWorkSummary } from "../services/dashboard-service";
 import {
+  bulkDeleteReceivables,
   bulkUpdatePayment,
   bulkSettleWorkOrders,
   acceptWorkOrder,
@@ -482,6 +484,40 @@ woRoute.post(
         409,
       );
     return c.json({ updated: ids.length });
+  },
+);
+
+woRoute.post(
+  "/receivables/bulk-delete",
+  requirePermission(PERMISSIONS.EXP_VIEW_ALL),
+  requirePermission(PERMISSIONS.WO_DELETE),
+  zValidator("json", bulkDeleteReceivablesSchema),
+  async (c) => {
+    const user = c.get("user");
+    const { ids, branchId } = c.req.valid("json");
+    const canViewAll =
+      user.roleName === "super-admin" ||
+      user.permissions.includes(PERMISSIONS.BRANCH_VIEW_ALL);
+    const db = c.get("db");
+    const storage = getStorageProvider(c.env, db);
+    const deleted = await bulkDeleteReceivables(
+      db,
+      storage,
+      ids,
+      Number(user.sub),
+      canViewAll,
+      user.branchIds,
+      branchId,
+    );
+    if (deleted === null)
+      return c.json(
+        {
+          error:
+            "Sebagian piutang tidak lagi valid, sudah tutup buku, sudah lunas, atau di luar cabang Anda. Muat ulang daftar.",
+        },
+        409,
+      );
+    return c.json({ deleted });
   },
 );
 

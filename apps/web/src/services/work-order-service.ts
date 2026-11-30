@@ -1,5 +1,6 @@
 import type { PaginatedResponse } from "@bengkel/shared";
 import type {
+  BulkDeleteReceivablesInput,
   BulkMarkHutangInput,
   BulkPaymentInput,
   BulkSettleInput,
@@ -154,6 +155,13 @@ export const workOrderService = {
     api
       .post<{ updated: number }>(
         "/api/work-orders/receivables/bulk-hutang",
+        payload,
+      )
+      .then((r) => r.data),
+  bulkDeleteReceivables: (payload: BulkDeleteReceivablesInput) =>
+    api
+      .post<{ deleted: number }>(
+        "/api/work-orders/receivables/bulk-delete",
         payload,
       )
       .then((r) => r.data),

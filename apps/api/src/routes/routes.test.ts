@@ -1246,6 +1246,88 @@ describe("Work Orders Routes", () => {
     ).toBe(200);
   });
 
+  it("bulk deletes valid NA and HUTANG receivables while rejecting closed, paid, or unauthorized items", async () => {
+    const clientId = await seedClient("Fajar");
+    await pg.pglite.query(
+      `INSERT INTO monthly_closings (id, branch_id, period, total_income, total_expense, net_profit, closed_by)
+       VALUES (50, 1, '2026-10', 0, 0, 0, 1)`,
+    );
+    await pg.pglite.query(
+      `INSERT INTO work_orders (id, branch_id, client_id, plate_number, work_status, payment_status, closing_id, total_amount, created_by)
+       VALUES
+         (21, 1, $1, 'B 2101 AA', 'DONE', 'NA', NULL, 100000, 1),
+         (22, 1, $1, 'B 2202 BB', 'DONE', 'HUTANG', NULL, 150000, 1),
+         (23, 1, $1, 'B 2303 CC', 'DONE', 'HUTANG', 50, 200000, 1),
+         (24, 1, $1, 'B 2404 DD', 'DONE', 'LUNAS', NULL, 250000, 1)`,
+      [clientId],
+    );
+
+    const noDeleteToken = await makeToken(
+      [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.WO_STATUS_LUNAS],
+      [1],
+      "owner",
+    );
+    expect(
+      (
+        await req(
+          "/api/work-orders/receivables/bulk-delete",
+          { method: "POST", body: JSON.stringify({ ids: [21] }) },
+          noDeleteToken,
+        )
+      ).status,
+    ).toBe(403);
+
+    const deleteToken = await makeToken(
+      [PERMISSIONS.EXP_VIEW_ALL, PERMISSIONS.WO_DELETE],
+      [1],
+      "owner",
+    );
+
+    // Rejects when any selected item is closed (atomic: 21 remains intact).
+    expect(
+      (
+        await req(
+          "/api/work-orders/receivables/bulk-delete",
+          { method: "POST", body: JSON.stringify({ ids: [21, 23] }) },
+          deleteToken,
+        )
+      ).status,
+    ).toBe(409);
+
+    // Rejects when any selected item is already LUNAS.
+    expect(
+      (
+        await req(
+          "/api/work-orders/receivables/bulk-delete",
+          { method: "POST", body: JSON.stringify({ ids: [21, 24] }) },
+          deleteToken,
+        )
+      ).status,
+    ).toBe(409);
+
+    // Succeeds for valid open NA + HUTANG receivables.
+    const okRes = await req(
+      "/api/work-orders/receivables/bulk-delete",
+      { method: "POST", body: JSON.stringify({ ids: [21, 22] }) },
+      deleteToken,
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ deleted: 2 });
+
+    const remaining = await pg.pglite.query<{ id: number }>(
+      `SELECT id FROM work_orders WHERE id IN (21, 22, 23, 24) ORDER BY id`,
+    );
+    expect(remaining.rows.map((r) => r.id)).toEqual([23, 24]);
+
+    const audits = await pg.pglite.query<{ entity_id: number; action: string }>(
+      `SELECT entity_id, action FROM audit_logs WHERE entity = 'work_orders' AND entity_id IN (21, 22) ORDER BY entity_id`,
+    );
+    expect(audits.rows).toEqual([
+      { entity_id: 21, action: "DELETE" },
+      { entity_id: 22, action: "DELETE" },
+    ]);
+  });
+
   it("allows adding, replacing, and deleting expense receipt until closed", async () => {
     const token = await makeToken([PERMISSIONS.EXP_CREATE], [1], "owner");
     const createExpRes = await req(

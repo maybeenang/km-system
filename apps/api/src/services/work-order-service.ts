@@ -1571,3 +1571,100 @@ export async function bulkSettleWorkOrders(
     return true;
   });
 }
+
+export async function bulkDeleteReceivables(
+  db: AppDb,
+  storage: StorageProvider,
+  ids: number[],
+  userId: number,
+  canViewAll: boolean,
+  branchIds: number[],
+  branchId?: number,
+) {
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return null;
+  if (branchId !== undefined && !canViewAll && !branchIds.includes(branchId))
+    return null;
+
+  const outcome = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: workOrders.id,
+        branchId: workOrders.branchId,
+        workStatus: workOrders.workStatus,
+        paymentStatus: workOrders.paymentStatus,
+        closingId: workOrders.closingId,
+      })
+      .from(workOrders)
+      .where(inArray(workOrders.id, uniqueIds))
+      .for("update");
+
+    if (rows.length !== uniqueIds.length) return null;
+    if (
+      rows.some(
+        (w) =>
+          w.workStatus !== "DONE" ||
+          !["HUTANG", "NA"].includes(w.paymentStatus) ||
+          w.closingId !== null ||
+          (branchId !== undefined
+            ? w.branchId !== branchId
+            : !canViewAll && !branchIds.includes(w.branchId)),
+      )
+    ) {
+      return null;
+    }
+
+    const photos = await tx
+      .select({ storageKey: workOrderPhotos.storageKey })
+      .from(workOrderPhotos)
+      .where(inArray(workOrderPhotos.workOrderId, uniqueIds));
+
+    const deletedIncomes = await tx
+      .delete(expenses)
+      .where(
+        and(
+          inArray(expenses.workOrderId, uniqueIds),
+          eq(expenses.type, "INCOME"),
+        ),
+      )
+      .returning({ id: expenses.id, workOrderId: expenses.workOrderId });
+
+    const deleted = await tx
+      .delete(workOrders)
+      .where(and(inArray(workOrders.id, uniqueIds), isNull(workOrders.closingId)))
+      .returning({ id: workOrders.id });
+
+    if (deleted.length !== uniqueIds.length) return null;
+
+    const deletedIncomeIdsByWo = new Map<number, number[]>();
+    for (const income of deletedIncomes) {
+      if (income.workOrderId === null) continue;
+      const list = deletedIncomeIdsByWo.get(income.workOrderId) ?? [];
+      list.push(income.id);
+      deletedIncomeIdsByWo.set(income.workOrderId, list);
+    }
+
+    await tx.insert(auditLogs).values(
+      rows.map((w) => ({
+        userId,
+        action: "DELETE",
+        entity: "work_orders",
+        entityId: w.id,
+        payload: JSON.stringify({
+          source: "receivables_bulk_delete",
+          deletedIncomeIds: deletedIncomeIdsByWo.get(w.id) ?? [],
+        }),
+      })),
+    );
+
+    return { deletedCount: deleted.length, photos };
+  });
+
+  if (!outcome) return null;
+
+  await Promise.allSettled(
+    outcome.photos.map((p) => storage.delete(p.storageKey)),
+  );
+
+  return outcome.deletedCount;
+}
