@@ -1,5 +1,12 @@
 # PROGRESS.md — bengkel-erp
 
+## Perbaikan input mobile pada BottomSheet & bypass PWA gate di dev — 7 Desember 2026
+
+- **Web (`apps/web/src/components/ui/drawer.tsx`)**: menyetel default `initialFocus={(openType) => openType === "keyboard"}` dan `finalFocus={(closeType) => closeType === "keyboard"}` pada `DrawerContent` agar `FloatingFocusManager` tidak mencuri fokus ke `drawer-popup` saat dibuka lewat sentuhan atau ketika sheet bertumpuk ditutup; serta menghapus `transform-[translate3d(...)]` dan `will-change-transform` permanen saat popup diam (hanya aktif saat `data-swiping`, `data-nested-drawer-open`, `data-nested-drawer-swiping`, `data-snap-points`, `data-starting-style`, dan `data-ending-style`) untuk mencegah desinkronisasi caret/IME pada iOS & Android.
+- **Web (`apps/web/src/components/ui/input.tsx`, `apps/web/src/components/clients/client-select.tsx`, `apps/web/src/index.css`)**: menambahkan `data-base-ui-swipe-ignore=""` dan `select-text` pada `Input`, membungkus `ClientSelect` (`react-select`) dengan `data-base-ui-swipe-ignore=""`, serta menetapkan `-webkit-user-select: text; user-select: text;` pada `input, textarea, [contenteditable="true"]` di `@layer base`.
+- **Web (`apps/web/src/app.tsx`)**: mengecualikan `import.meta.env.MODE === "development"` dari `PwaInstallGate` agar dev server lokal dapat langsung diakses dan diuji lewat browser HP melalui IP LAN (produksi tetap wajib PWA *standalone*).
+- **Verifikasi**: `pnpm --filter @bengkel/web exec tsc --noEmit` lulus (`0` error) dan Vitest `@bengkel/web` (**18 files / 52 tests**, termasuk 3 test baru di `apps/web/src/components/ui/bottom-sheet.test.tsx`) lulus.
+
 ## Hapus piutang satuan & bulk select — 30 November 2026
 
 - **Shared (`packages/shared/src/bulk-payment.ts`)**: menambahkan `bulkDeleteReceivablesSchema` dan `BulkDeleteReceivablesInput`.

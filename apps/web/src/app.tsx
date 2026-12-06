@@ -98,7 +98,8 @@ export function App() {
   const isLocalhost = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(
     window.location.hostname,
   );
-  const canOpenApp = pwa.isStandalone || isLocalhost;
+  const canOpenApp =
+    pwa.isStandalone || isLocalhost || import.meta.env.MODE === "development";
   useSyncSession();
   const isInitialized = useAuthStore((s) => s.isInitialized);
   const online = useOnlineStatus();

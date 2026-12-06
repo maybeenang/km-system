@@ -86,6 +86,13 @@
   [role="switch"] {
     touch-action: manipulation;
   }
+
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 :root {

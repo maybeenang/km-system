@@ -72,7 +72,8 @@ export function ClientSelect({
 
   return (
     <LoadMoreContext.Provider value={loadMore}>
-      <Select<ClientItem, false>
+      <div data-base-ui-swipe-ignore="">
+        <Select<ClientItem, false>
         inputId={id}
         instanceId={id}
         aria-invalid={invalid}
@@ -133,11 +134,12 @@ export function ClientSelect({
           loadingMessage: () =>
             "px-3 py-3 text-center text-sm text-muted-foreground",
         }}
-        styles={{
-          control: (base) => ({ ...base, height: "3.25rem", minHeight: "3.25rem" }),
-          menu: (base) => ({ ...base, zIndex: 40 }),
-        }}
-      />
+          styles={{
+            control: (base) => ({ ...base, height: "3.25rem", minHeight: "3.25rem" }),
+            menu: (base) => ({ ...base, zIndex: 40 }),
+          }}
+        />
+      </div>
     </LoadMoreContext.Provider>
   );
 }
